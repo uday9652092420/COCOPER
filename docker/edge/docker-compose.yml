@@ -1,0 +1,61 @@
+# =============================================================================
+#  Edge reverse proxy - the ONLY component that publishes a host port.
+#
+#  Runs as its own compose project so that it stays up while either application
+#  environment is being redeployed, and so a broken production deploy cannot
+#  take uat.cocoper.com offline with it.
+#
+#  It joins both application networks as an external member, which is how it can
+#  reach cocoper-{frontend,backend}-{prod,uat} by container name without those
+#  containers publishing any port.
+#
+#  Start order: docker/scripts/bootstrap-server.sh creates the two networks,
+#  brings this up with ONLY 00-acme.conf active, obtains certificates, then
+#  copies the vhost files into nginx/conf.d/ and reloads. That sequence exists
+#  because 10-cocoper.conf and 20-uat.conf reference certificate files, and
+#  nginx refuses to start at all if a ssl_certificate path cannot be loaded.
+# =============================================================================
+
+name: cocoper-edge
+
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: cocoper-edge-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      # Active site configuration. Only files present here are loaded, which is
+      # what makes the pre-certificate bootstrap possible.
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      # HTTP-01 challenge webroot. certbot runs on the HOST and writes here;
+      # the container only needs to read it.
+      - ./certbot/www:/var/www/certbot:ro
+      # Certificates issued by the host certbot. Read-only: the container has no
+      # business modifying them, and renewal is done by the host systemd timer.
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+    networks:
+      - prod
+      - uat
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/nginx-health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  prod:
+    name: cocoper_prod_net
+    external: true
+  uat:
+    name: cocoper_uat_net
+    external: true

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import healthRoutes from '../modules/health/health.routes.js';
 import warehouseRoutes from '../modules/warehouse/warehouse.routes.js';
 import itemRoutes from "../modules/item/item.routes.js";
 import gunnyBagRoutes from "../modules/gunnybag/gunnybag.routes.js";
@@ -28,6 +29,7 @@ import mobileRoutes from "../modules/mobile/mobile.routes.js";
 const router = Router();
 
 
+router.use('/health', healthRoutes);
 router.use('/warehouses', warehouseRoutes);
 router.use("/items", itemRoutes);
 router.use("/gunny-bags", gunnyBagRoutes);

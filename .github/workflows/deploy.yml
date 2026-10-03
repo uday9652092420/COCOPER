@@ -1,0 +1,340 @@
+# =============================================================================
+#  Cocoper build & deploy pipeline.
+#
+#    push to uat            -> build, push to GHCR, deploy uat.cocoper.com
+#    push to main           -> build, push to GHCR, deploy cocoper.com
+#    pull request into main -> build, push to GHCR, deploy cocoper.com
+#    workflow_dispatch      -> manual run against the branch you pick
+#
+#  A pull request into main deploys production. That was an explicit choice: it
+#  matches the uat -> main promotion flow, but it does mean an open, unreviewed
+#  or broken PR goes straight to live clients. The `verify` job below exists to
+#  catch that, and deploy.sh records the previous tag so
+#  `bash rollback.sh` on the server undoes it in seconds. If you later want a
+#  human gate, add a required reviewer to the `production` GitHub Environment -
+#  no workflow change is needed.
+#
+#  Configuration lives in GitHub Environments, so DB_PASSWORD and JWT_SECRET
+#  share one name but hold different values per environment, and a uat run
+#  cannot read production secrets even by accident. Everything else is derived
+#  from the branch name; see DEPLOYMENT.md for the full list.
+# =============================================================================
+
+name: build-and-deploy
+
+on:
+  push:
+    branches: [main, uat]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # Required to push to ghcr.io with the built-in GITHUB_TOKEN (no PAT needed).
+  packages: write
+
+# One deploy per environment at a time. A second push queues rather than
+# cancelling, so an in-flight production deploy is never interrupted halfway.
+concurrency:
+  group: deploy-${{ github.ref == 'refs/heads/uat' && 'uat' || 'production' }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "22"
+
+jobs:
+  # ---------------------------------------------------------------------------
+  resolve:
+    name: Resolve target environment
+    runs-on: ubuntu-latest
+    outputs:
+      environment: ${{ steps.env.outputs.environment }}
+      env_name: ${{ steps.env.outputs.env_name }}
+      image_tag: ${{ steps.env.outputs.image_tag }}
+      image_prefix: ${{ steps.env.outputs.image_prefix }}
+    steps:
+      - id: env
+        run: |
+          set -euo pipefail
+
+          if [ "${{ github.ref }}" = "refs/heads/uat" ]; then
+            ENVIRONMENT=uat
+            ENV_NAME=uat
+            IMAGE_TAG=uat
+          else
+            # push to main, and every pull request targeting main
+            ENVIRONMENT=production
+            ENV_NAME=prod
+            IMAGE_TAG=prod
+          fi
+
+          # GHCR requires a lowercase namespace.
+          OWNER="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+
+          echo "environment=${ENVIRONMENT}" >> "$GITHUB_OUTPUT"
+          echo "env_name=${ENV_NAME}"       >> "$GITHUB_OUTPUT"
+          echo "image_tag=${IMAGE_TAG}"     >> "$GITHUB_OUTPUT"
+          echo "image_prefix=ghcr.io/${OWNER}/cocoper" >> "$GITHUB_OUTPUT"
+
+          echo "trigger     : ${{ github.event_name }}"
+          echo "ref         : ${{ github.ref }}"
+          echo "environment : ${ENVIRONMENT}"
+          echo "env_name    : ${ENV_NAME}"
+          echo "image_tag   : ${IMAGE_TAG}"
+          echo "image_prefix: ghcr.io/${OWNER}/cocoper"
+
+  # ---------------------------------------------------------------------------
+  build:
+    name: Build and push images
+    needs: resolve
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute image tags
+        id: tags
+        run: |
+          set -euo pipefail
+          PREFIX="${{ needs.resolve.outputs.image_prefix }}"
+          SHORT_SHA="${GITHUB_SHA::7}"
+
+          FRONTEND_TAGS="${PREFIX}-frontend:${{ needs.resolve.outputs.image_tag }}"
+          FRONTEND_TAGS="${FRONTEND_TAGS},${PREFIX}-frontend:sha-${SHORT_SHA}"
+          BACKEND_TAGS="${PREFIX}-backend:${{ needs.resolve.outputs.image_tag }}"
+          BACKEND_TAGS="${BACKEND_TAGS},${PREFIX}-backend:sha-${SHORT_SHA}"
+
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            FRONTEND_TAGS="${FRONTEND_TAGS},${PREFIX}-frontend:pr-${{ github.event.pull_request.number }}"
+            BACKEND_TAGS="${BACKEND_TAGS},${PREFIX}-backend:pr-${{ github.event.pull_request.number }}"
+          fi
+
+          echo "frontend=${FRONTEND_TAGS}" >> "$GITHUB_OUTPUT"
+          echo "backend=${BACKEND_TAGS}"   >> "$GITHUB_OUTPUT"
+          echo "frontend tags: ${FRONTEND_TAGS}"
+          echo "backend tags : ${BACKEND_TAGS}"
+
+      # Context is the repository root for both images: the frontend needs
+      # src/, scripts/, tsconfig.json (esbuild reads the "@/*" path alias from
+      # it) and index.html, while the backend needs backend/. .dockerignore
+      # excludes db/, so the production dump can never enter an image.
+      - name: Build and push frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/frontend/Dockerfile
+          push: true
+          tags: ${{ steps.tags.outputs.frontend }}
+          provenance: false
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,scope=frontend,mode=max
+
+      - name: Build and push backend
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/backend/Dockerfile
+          push: true
+          tags: ${{ steps.tags.outputs.backend }}
+          provenance: false
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+
+      # The server pulls these without credentials, so they have to be public.
+      # First push creates a package as private; this flips it. Fails harmlessly
+      # if it is already public or if the token lacks the right.
+      - name: Ensure packages are public
+        continue-on-error: true
+        run: |
+          OWNER="${{ github.repository_owner }}"
+          for pkg in cocoper-frontend cocoper-backend; do
+            gh api -X PATCH "/orgs/${OWNER}/packages/container/${pkg}" \
+              -f visibility=public 2>/dev/null \
+            || gh api -X PATCH "/users/${OWNER}/packages/container/${pkg}" \
+                 -f visibility=public 2>/dev/null \
+            || echo "could not set ${pkg} public via API - do it once in the GitHub UI"
+          done
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # ---------------------------------------------------------------------------
+  deploy:
+    name: Deploy to server
+    needs: [resolve, build]
+    runs-on: ubuntu-latest
+    # Declaring the environment is what scopes vars.* and secrets.* below.
+    environment:
+      name: ${{ needs.resolve.outputs.environment }}
+      url: ${{ vars.PUBLIC_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Assembled here rather than stored on the server, so the GitHub
+      # Environment stays the single source of truth for configuration and
+      # secrets never live in the repository.
+      #
+      # The heredoc delimiter is QUOTED ('EOF') on purpose. GitHub substitutes
+      # the ${{ }} expressions before bash ever sees the script, so a quoted
+      # heredoc costs us nothing and stops bash from re-expanding a "$" or a
+      # backtick that happens to appear inside DB_PASSWORD or JWT_SECRET.
+      - name: Generate the server .env
+        run: |
+          set -euo pipefail
+          cat > app.env <<'EOF'
+          # Generated by GitHub Actions run ${{ github.run_id }} from
+          # ${{ github.ref }} @ ${{ github.sha }}. Do not edit by hand -
+          # the next deploy overwrites this file.
+          ENV_NAME=${{ needs.resolve.outputs.env_name }}
+          COMPOSE_PROJECT_NAME=cocoper-${{ needs.resolve.outputs.env_name }}
+          NETWORK=cocoper_${{ needs.resolve.outputs.env_name }}_net
+          PGDATA_VOLUME=cocoper_pgdata_${{ needs.resolve.outputs.env_name }}
+          IMAGE_PREFIX=${{ needs.resolve.outputs.image_prefix }}
+          IMAGE_TAG=${{ needs.resolve.outputs.image_tag }}
+          DB_USER=${{ vars.DB_USER }}
+          DB_PASSWORD=${{ secrets.DB_PASSWORD }}
+          DB_NAME=${{ vars.DB_NAME }}
+          BACKEND_PORT=${{ vars.BACKEND_PORT }}
+          JWT_SECRET=${{ secrets.JWT_SECRET }}
+          LOG_LEVEL=${{ vars.LOG_LEVEL || 'info' }}
+          PUBLIC_URL=${{ vars.PUBLIC_URL }}
+          API_BASE_URL=/api
+          TZ=${{ vars.TZ || 'Europe/Madrid' }}
+          DB_INIT_DIR=./db/initial
+          DB_MIGRATE_DIR=./db/migrate
+          EOF
+          echo "Generated app.env for ${{ needs.resolve.outputs.env_name }}"
+
+      # Mirrors /opt/cocoper on the server. Uploaded as app.env and renamed to
+      # .env by the SSH step, because dotfiles inside a copied tree are easy to
+      # lose in transit.
+      - name: Stage the server file tree
+        run: |
+          set -euo pipefail
+          ENV_NAME="${{ needs.resolve.outputs.env_name }}"
+          ROOT="stage/${ENV_NAME}"
+
+          mkdir -p "${ROOT}/db/initial" "${ROOT}/db/migrate"
+          mkdir -p stage/edge/nginx/available stage/scripts
+
+          cp docker/compose/app.yml "${ROOT}/docker-compose.yml"
+          cp app.env                "${ROOT}/app.env"
+          cp docker/scripts/deploy.sh   "${ROOT}/deploy.sh"
+          cp docker/scripts/rollback.sh "${ROOT}/rollback.sh"
+
+          # The production dump. Bind-mounted into /docker-entrypoint-initdb.d,
+          # never baked into an image.
+          cp db/initial/backup.sql "${ROOT}/db/initial/"
+          cp db/migrate/*          "${ROOT}/db/migrate/"
+
+          cp docker/edge/docker-compose.yml stage/edge/docker-compose.yml
+          cp docker/edge/nginx/nginx.conf   stage/edge/nginx/nginx.conf
+          cp docker/edge/nginx/conf.d/*.conf stage/edge/nginx/available/
+
+          cp docker/scripts/sync-edge.sh        stage/scripts/
+          cp docker/scripts/bootstrap-server.sh stage/scripts/
+          cp docker/scripts/seed-from-live.sh   stage/scripts/
+
+          find stage -type f | sort
+
+      - name: Upload to server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ vars.SERVER_HOST }}
+          username: ${{ vars.SERVER_USER }}
+          port: ${{ vars.SERVER_SSH_PORT || 22 }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          source: "stage/*"
+          target: "/opt/cocoper"
+          strip_components: 1
+          overwrite: true
+          timeout: 60s
+
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ vars.SERVER_HOST }}
+          username: ${{ vars.SERVER_USER }}
+          port: ${{ vars.SERVER_SSH_PORT || 22 }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          command_timeout: 20m
+          script_stop: true
+          script: |
+            set -eu
+            ENV_NAME="${{ needs.resolve.outputs.env_name }}"
+
+            cd "/opt/cocoper/${ENV_NAME}"
+            mv -f app.env .env
+            chmod +x deploy.sh rollback.sh db/migrate/run-migrations.sh
+
+            bash deploy.sh
+
+            # Keep the edge proxy's vhosts in sync. sync-edge.sh validates with
+            # nginx -t and restores the previous configuration on failure, so
+            # this cannot take both environments offline.
+            cd /opt/cocoper
+            chmod +x scripts/*.sh
+            bash scripts/sync-edge.sh
+
+  # ---------------------------------------------------------------------------
+  verify:
+    name: Verify the deployment
+    needs: [resolve, deploy]
+    runs-on: ubuntu-latest
+    environment: ${{ needs.resolve.outputs.environment }}
+    steps:
+      - name: API reports healthy
+        run: |
+          set -euo pipefail
+          URL="${{ vars.PUBLIC_URL }}/api/health"
+          for attempt in $(seq 1 24); do
+            if curl -fsS --max-time 10 "$URL"; then
+              echo
+              echo "healthy after ${attempt} attempt(s)"
+              exit 0
+            fi
+            echo "attempt ${attempt} failed, retrying in 5s..."
+            sleep 5
+          done
+          echo "ERROR: ${URL} never became healthy" >&2
+          echo "On the server run: cd /opt/cocoper/${{ needs.resolve.outputs.env_name }} && docker compose logs --tail=100 backend" >&2
+          exit 1
+
+      - name: Frontend serves the runtime API config
+        run: |
+          set -euo pipefail
+          echo "--> app-config.js"
+          curl -fsS --max-time 10 "${{ vars.PUBLIC_URL }}/app-config.js" | tee /dev/stderr
+          echo
+          curl -fsS --max-time 10 "${{ vars.PUBLIC_URL }}/app-config.js" | grep -q '"/api"'
+
+      - name: Bundle carries no hard-coded legacy host
+        run: |
+          set -euo pipefail
+          if curl -fsS --max-time 20 "${{ vars.PUBLIC_URL }}/main.js" | grep -q '109\.199\.106\.107'; then
+            echo "ERROR: main.js still references the legacy pm2 server." >&2
+            exit 1
+          fi
+          echo "main.js is clean"
+
+      - name: Dev-only live-reload script is stripped
+        run: |
+          set -euo pipefail
+          if curl -fsS --max-time 10 "${{ vars.PUBLIC_URL }}/" | grep -q "EventSource('/esbuild')"; then
+            echo "ERROR: the esbuild dev reload snippet reached production." >&2
+            exit 1
+          fi
+          echo "index.html is clean"
+
+      - name: Cache headers allow a new release to be picked up
+        run: |
+          set -euo pipefail
+          curl -fsSI --max-time 10 "${{ vars.PUBLIC_URL }}/main.js" | tee /dev/stderr | grep -qi 'cache-control: no-cache'

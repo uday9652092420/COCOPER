@@ -12,6 +12,25 @@ dist
 dist-ssr
 *.local
 
+# Environment / secrets
+# NOTE: .env and backend/.env are already tracked by git, so ignoring them here
+# only stops NEW env files from being committed. To stop tracking the existing
+# ones (they contain database passwords) run:
+#   git rm --cached .env backend/.env
+# and commit. The files stay on disk; every developer then keeps their own copy
+# from backend/.env.example. Committed values also remain in git history, so
+# rotate JWT_SECRET and all database passwords after doing this.
+.env
+.env.*
+!.env.example
+!.env.prod.example
+!.env.uat.example
+backend/.env
+docker/compose/.env
+*.pem
+*.key
+*.p12
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

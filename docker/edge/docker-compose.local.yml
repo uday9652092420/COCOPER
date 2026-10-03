@@ -1,0 +1,46 @@
+# =============================================================================
+#  LOCAL VALIDATION ONLY - a plain-HTTP stand-in for docker/edge/docker-compose.yml
+#
+#  You need this to test the application locally. The frontend container serves
+#  ONLY static files and has no /api proxy, so hitting its published port
+#  directly makes every API call fall through its `try_files` and return
+#  index.html with HTTP 200 - a silently wrong answer that looks exactly like a
+#  broken login. This proxy performs the same routing the real edge does.
+#
+#  It deliberately reuses docker/edge/nginx/nginx.conf so the resolver,
+#  client_max_body_size 20m and gzip settings under test are the production ones.
+#
+#  Start it AFTER the application stack (see DEPLOYMENT.md section 3, Phase 2):
+#    docker network create cocoper_uat_net
+#    docker compose -f docker/compose/app.yml -f docker/compose/local.override.yml \
+#      --env-file docker/compose/.env.uat.example up -d --build
+#    docker compose -f docker/edge/docker-compose.local.yml up -d
+#
+#  Then browse to  http://127.0.0.1:8080
+# =============================================================================
+
+name: cocoper-edge-local
+
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: cocoper-edge-nginx-local
+    ports:
+      # Loopback only. This is the URL you actually use.
+      - "127.0.0.1:${LOCAL_EDGE_PORT:-8080}:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx-local:/etc/nginx/conf.d:ro
+    networks:
+      - uat
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/nginx-health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+networks:
+  uat:
+    name: ${NETWORK:-cocoper_uat_net}
+    external: true

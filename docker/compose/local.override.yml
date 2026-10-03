@@ -1,0 +1,32 @@
+# =============================================================================
+#  LOCAL DEVELOPMENT / VALIDATION OVERRIDE - never use this file on the server.
+#
+#  app.yml pulls images from GHCR and publishes no ports, because on the server
+#  the edge nginx is the only entry point. This override adds the two things you
+#  need to validate the stack from a repository checkout:
+#    1. build the images locally instead of pulling them
+#    2. publish frontend and backend on 127.0.0.1 for direct debugging
+#
+#  These published ports are for poking at containers individually. They are NOT
+#  how you use the application - the frontend container has no /api proxy, so
+#  the app only works behind an edge. Start docker/edge/docker-compose.local.yml
+#  as well and browse to http://127.0.0.1:8080.
+#
+#  Full sequence in DEPLOYMENT.md section 3, Phase 2.
+# =============================================================================
+
+services:
+  frontend:
+    build:
+      context: ../..
+      dockerfile: docker/frontend/Dockerfile
+    ports:
+      # 8081, not 8080 - the local edge proxy owns 8080.
+      - "127.0.0.1:${LOCAL_FRONTEND_PORT:-8081}:80"
+
+  backend:
+    build:
+      context: ../..
+      dockerfile: docker/backend/Dockerfile
+    ports:
+      - "127.0.0.1:${LOCAL_BACKEND_PORT:-4014}:${BACKEND_PORT}"

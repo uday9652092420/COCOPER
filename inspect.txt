@@ -1,0 +1,25 @@
+### Inspect a running environment
+
+```bash
+cd /opt/cocoper/uat
+docker compose ps
+docker compose logs -f backend
+docker compose exec db psql -U postgres -d CoconutCocktailDB_UAT
+docker compose exec backend node -e "console.log(process.env.DB_NAME, process.env.PORT)"
+curl -k https://uat.cocoper.com/api/health
+curl -k https://uat.cocoper.com/app-config.js
+```
+
+***Local development***
+
+Unchanged from before:
+
+```bash
+npm install
+cd backend && npm install && cd ..
+npm run dev:all        # esbuild watch + tsx watch backend
+```
+
+`.env` keeps the local default `VITE_BASE_API_URL=http://localhost:4004/api`.
+
+docker logs --tail 200 cocoper-db-uat

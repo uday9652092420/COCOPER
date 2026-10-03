@@ -113,8 +113,35 @@ const esbuildOpts = {
   ],
 }
 
+/**
+ * Production-only rewrite of dist/index.html.
+ *
+ *  - drops the esbuild live-reload snippet, which only works against the
+ *    dev server and otherwise fires a failing /esbuild request on every load
+ *  - loads /app-config.js before the bundle so the API base URL is resolved
+ *    when the container starts (see src/config/api.ts -> getRuntimeApiUrl)
+ *    instead of being frozen into main.js at build time
+ */
+async function prepareProductionHtml() {
+  const htmlPath = path.resolve('dist', 'index.html')
+  let html = await fs.promises.readFile(htmlPath, 'utf8')
+
+  html = html.replace(
+    /[ \t]*<script>\s*new EventSource\(['"]\/esbuild['"]\)[\s\S]*?<\/script>\r?\n?/g,
+    ''
+  )
+
+  html = html.replace(
+    /<script src="main\.js"><\/script>/,
+    '<script src="/app-config.js"></script>\n    <script src="main.js"></script>'
+  )
+
+  await fs.promises.writeFile(htmlPath, html)
+}
+
 if (isProd) {
   await esbuild.build(esbuildOpts)
+  await prepareProductionHtml()
 } else {
   const ctx =
     await esbuild.context(esbuildOpts)

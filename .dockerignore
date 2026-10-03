@@ -1,0 +1,50 @@
+# Docker build context exclusions.
+#
+# Both image builds use the repository root as their context
+# (docker/frontend/Dockerfile and docker/backend/Dockerfile), so this file is
+# what keeps the context small AND keeps sensitive data out of any image.
+#
+# IMPORTANT: db/ is excluded on purpose. db/initial/backup.sql is a real
+# production dump containing client data and must never end up in an image that
+# gets pushed to a public GHCR registry. The database container gets it through
+# a bind mount declared in docker/compose/app.yml instead.
+
+# VCS / CI
+.git
+.gitignore
+.github
+
+# Dependencies and build output (rebuilt inside the image)
+node_modules
+**/node_modules
+dist
+**/dist
+
+# Environment files - images must be environment agnostic
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.prod.example
+!**/.env.uat.example
+
+# Database dumps and migrations (mounted at runtime, never baked in)
+db
+
+# Logs
+logs
+**/logs
+*.log
+
+# Editor / OS noise
+.vscode
+.idea
+.qwen
+.DS_Store
+
+# Docs and local deployment notes
+DeploymentGuide.txt
+FileDescription.txt
+github-actions-variables
+DEPLOYMENT.md

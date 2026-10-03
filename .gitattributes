@@ -1,0 +1,18 @@
+# Shell scripts and container entrypoints are executed on Linux. A CRLF checkout
+# (git's core.autocrlf on Windows) makes them fail with
+#   /bin/bash^M: bad interpreter: No such file or directory
+# so force LF regardless of the developer's platform.
+*.sh          text eol=lf
+docker-entrypoint.sh text eol=lf
+
+# SQL is consumed by psql inside a Linux container.
+*.sql         text eol=lf
+
+# Config files rendered by nginx / compose on Linux.
+*.conf        text eol=lf
+*.yml         text eol=lf
+*.yaml        text eol=lf
+
+# The production dump is large and already in a text format psql expects; never
+# let git rewrite its line endings or it will no longer restore byte-for-byte.
+db/initial/backup.sql -text

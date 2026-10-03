@@ -1,0 +1,149 @@
+# =============================================================================
+#  Cocoper application stack - shared by BOTH environments.
+#
+#  There is intentionally only one compose file. prod and uat differ solely by
+#  the .env sitting next to it, so the two environments can never drift apart
+#  structurally.
+#
+#    repo:  docker compose -f docker/compose/app.yml --env-file .env.uat.example up -d
+#    server: cd /opt/cocoper/prod && docker compose up -d      (uses ./.env)
+#
+#  Nothing here publishes a host port. The edge nginx
+#  (docker/edge/docker-compose.yml) joins ${NETWORK} and is the only thing
+#  reachable from the internet, on 80/443.
+# =============================================================================
+
+name: ${COMPOSE_PROJECT_NAME}
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    # Unbounded container logs have taken down more than one small server.
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # ---------------------------------------------------------------------------
+  db:
+    # postgres:18 is mandatory: db/initial/backup.sql contains the \restrict /
+    # \unrestrict meta-commands emitted by pg_dump 18.3 and a 16/17 client
+    # aborts the restore. See docker/db/Dockerfile for the full rationale.
+    image: postgres:18-alpine
+    container_name: cocoper-db-${ENV_NAME}
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+      # CURRENT_DATE drives attendance_date and several created_at defaults, so
+      # the timezone decides which day a shift belongs to. Confirm this matches
+      # the old production server before cutover - the dump header records CEST.
+      TZ: ${TZ:-Europe/Madrid}
+      PGTZ: ${TZ:-Europe/Madrid}
+    volumes:
+      # PostgreSQL 18 stores cluster data under a major-version directory.
+      # Mount the parent directory so upgrades do not conflict with the image layout.
+      - pgdata:/var/lib/postgresql
+      # Scripts here run ONLY when the data directory is empty, i.e. on the very
+      # first boot of this environment. Editing backup.sql afterwards has no
+      # effect on an existing volume - which is what you want once real client
+      # data lives in it. Re-seeding means an explicit, deliberate volume reset
+      # (docker/scripts/seed-from-live.sh).
+      - ${DB_INIT_DIR}:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+    networks:
+      - app
+
+  # ---------------------------------------------------------------------------
+  # One-shot migration runner. Not started by "up -d"; deploy.sh invokes it
+  # explicitly with `docker compose run --rm migrate` so that newly added
+  # migration files are always picked up on a deploy.
+  migrate:
+    image: postgres:18-alpine
+    profiles: ["tools"]
+    logging: *default-logging
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      MIGRATE_DIR: /migrations
+    volumes:
+      - ${DB_MIGRATE_DIR}:/migrations:ro
+    entrypoint: ["/bin/bash", "/migrations/run-migrations.sh"]
+    restart: "no"
+    networks:
+      - app
+
+  # ---------------------------------------------------------------------------
+  backend:
+    image: ${IMAGE_PREFIX}-backend:${IMAGE_TAG}
+    container_name: cocoper-backend-${ENV_NAME}
+    restart: unless-stopped
+    logging: *default-logging
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: ${BACKEND_PORT}
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      # DATABASE_URL is deliberately NOT set. backend/src/config/db.ts passes
+      # both the discrete fields and connectionString to pg, and connectionString
+      # wins - so a password containing "@", "#" or ":" would silently produce a
+      # malformed DSN. The discrete fields have no such escaping problem.
+      API_BASE_URL: ${PUBLIC_URL}
+      FRONTEND_URL: ${PUBLIC_URL}
+      JWT_SECRET: ${JWT_SECRET}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TZ: ${TZ:-Europe/Madrid}
+    networks:
+      - app
+    # HEALTHCHECK is baked into docker/backend/Dockerfile (/api/health).
+
+  # ---------------------------------------------------------------------------
+  frontend:
+    image: ${IMAGE_PREFIX}-frontend:${IMAGE_TAG}
+    container_name: cocoper-frontend-${ENV_NAME}
+    restart: unless-stopped
+    logging: *default-logging
+    depends_on:
+      backend:
+        condition: service_started
+    environment:
+      # Written into /app-config.js at container start and read by
+      # src/config/api.ts as window.__APP_CONFIG__.apiBaseUrl. "/api" is
+      # same-origin, which the edge nginx proxies to THIS environment's backend,
+      # so one image serves both cocoper.com and uat.cocoper.com.
+      API_BASE_URL: ${API_BASE_URL:-/api}
+      TZ: ${TZ:-Europe/Madrid}
+    networks:
+      - app
+
+networks:
+  app:
+    # External and explicitly named so the separate edge compose project can
+    # join it and resolve cocoper-backend-${ENV_NAME} / cocoper-frontend-${ENV_NAME}
+    # by name. Created once by docker/scripts/bootstrap-server.sh.
+    name: ${NETWORK}
+    external: true
+
+volumes:
+  pgdata:
+    # Explicit name so the volume identity does not depend on COMPOSE_PROJECT_NAME
+    # and cannot be orphaned by a rename.
+    name: ${PGDATA_VOLUME}

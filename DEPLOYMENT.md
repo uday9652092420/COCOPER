@@ -28,27 +28,36 @@ used for rollback.
                             |
                    :80 / :443 only
                             |
-              +-------------v--------------+
-              |      cocoper-edge-nginx    |   own compose project
-              |   routes by Host header    |   so a broken prod deploy
-              +-----+----------------+-----+   cannot take uat down
-                    |                |
-        cocoper.com |                | uat.cocoper.com
-                    |                |
-     +--------------v---+      +-----v--------------+
-     | cocoper_prod_net |      | cocoper_uat_net    |   external named
-     |                  |      |                    |   networks
-     | frontend  :80    |      | frontend  :80      |
-     | backend   :4004  |      | backend   :4014    |
-     | db        :5432  |      | db        :5432    |
-     +------------------+      +--------------------+
+        +-------------------v--------------------+
+        |   HOST nginx 1.24 (systemd service)    |  already the TLS edge for
+        |   routes by Host header, terminates    |  OTHER websites on this box
+        |   TLS with /etc/letsencrypt certs      |  - cocoper vhosts are
+        +-----+------------------------+---------+    strictly additive
+              |                        |
+  cocoper.com |                        | uat.cocoper.com
+              |                        |
+   127.0.0.1:8080 / :4004   127.0.0.1:8081 / :4014     loopback only
+              |                        |
+     +--------v-------+      +---------v--------+
+     | cocoper-prod   |      | cocoper-uat      |   compose projects
+     | frontend  :80  |      | frontend  :80    |   (published on 127.0.0.1)
+     | backend  :4004 |      | backend  :4014   |
+     | db       :5432 |      | db       :5432   |
+     +----------------+      +------------------+
 ```
 
 Design points worth understanding before changing anything:
 
-**Only the edge publishes a port.** Frontend, backend and Postgres are attached
-to a private per-environment network and are unreachable from the internet. The
-backend is reached at `https://cocoper.com/api`, proxied by the edge.
+**The host nginx is the edge, not a container.** This server already runs nginx
+1.24 on `0.0.0.0:80/443` for other websites, so a containerised edge could never
+bind those ports. The Cocoper vhosts (`docker/host-nginx/*.conf`) are installed
+into `/etc/nginx/sites-available/` and are **strictly additive** — they declare no
+`default_server` and modify no existing block, so the other websites cannot be
+affected. The containers publish **loopback-only** ports, so they are unreachable
+from the internet; the host nginx is the sole way in.
+
+**Frontend, backend and Postgres are otherwise isolated per environment** —
+separate compose projects, networks, containers, databases and volumes.
 
 **One frontend image serves both environments.** `src/config/api.ts` reads
 `window.__APP_CONFIG__.apiBaseUrl` first. The frontend container's entrypoint
@@ -145,6 +154,7 @@ plain alphanumeric secrets are easier to reason about.
 | `DB_NAME` | `CoconutCocktailDB` |
 | `DB_USER` | `postgres` |
 | `BACKEND_PORT` | `4004` |
+| `FRONTEND_HOST_PORT` | `8080` |
 | `PUBLIC_URL` | `https://cocoper.com` |
 | `LOG_LEVEL` | *(optional)* `info` — defaults to `info` if unset |
 | `TZ` | *(optional)* `Europe/Madrid` — see §7 before changing |
@@ -160,6 +170,7 @@ plain alphanumeric secrets are easier to reason about.
 | `DB_NAME` | `CoconutCocktailDB_UAT` |
 | `DB_USER` | `postgres` |
 | `BACKEND_PORT` | `4014` |
+| `FRONTEND_HOST_PORT` | `8081` |
 | `PUBLIC_URL` | `https://uat.cocoper.com` |
 | `LOG_LEVEL` | *(optional)* `debug` |
 | `TZ` | *(optional)* `Europe/Madrid` — keep identical to production |
@@ -249,6 +260,7 @@ is configured, so it keeps working either way.
 - [ ] A records for `cocoper.com`, `www.cocoper.com`, `uat.cocoper.com` → `212.47.74.95`, and propagated (`dig +short cocoper.com`). Let's Encrypt HTTP-01 validation needs this before anything else.
 - [ ] Repository is **private**. `db/initial/backup.sql` is a real production dump containing client data.
 - [ ] Server has Docker Engine 24+ **with the compose plugin** (`docker compose version`) and `certbot` (`apt-get install -y certbot`).
+- [ ] The **host nginx stays in place** — it already owns `0.0.0.0:80/443` for other websites and is the edge for this design. Confirm `systemctl is-active nginx` prints `active`. Do **not** stop or replace it.
 - [ ] Ports 80 and 443 open in any cloud firewall / security group.
 - [ ] Deploy SSH key installed (§2.2) and `ssh deploy@212.47.74.95` works.
 - [ ] GitHub Environments and variables/secrets entered (§2.3, §2.4).
@@ -323,10 +335,9 @@ docker info --format '{{.ServerVersion}}'
 **Run, from the repository root:**
 
 ```bash
-docker network create cocoper_uat_net
-
 # 1. build and start db, backend, frontend. The first build compiles native
-#    bcrypt inside the backend image and takes several minutes.
+#    bcrypt inside the backend image and takes several minutes. app.yml creates
+#    the cocoper_uat_net network itself.
 docker compose -f docker/compose/app.yml -f docker/compose/local.override.yml \
   --env-file docker/compose/.env.uat.example up -d --build
 
@@ -335,12 +346,12 @@ docker compose -f docker/compose/app.yml -f docker/compose/local.override.yml \
 docker compose -f docker/compose/app.yml -f docker/compose/local.override.yml \
   --env-file docker/compose/.env.uat.example --profile tools run --rm migrate
 
-# 3. start the local edge proxy - THIS is the URL you browse to
+# 3. start the local stand-in for the host nginx - THIS is the URL you browse to
 docker compose -f docker/edge/docker-compose.local.yml up -d
 ```
 
-**Use http://127.0.0.1:8080 — the local edge nginx doing exactly what the
-production edge does: `/api/...` → backend, everything else → frontend.
+**Use http://127.0.0.1:8080** — the local proxy doing exactly what the host nginx
+does on the server: `/api/...` → backend, everything else → frontend.
 
 > Do **not** test the app at the frontend's own port (8081). That container only
 > serves static files; it has no `/api` proxy, so every API call falls through its
@@ -373,7 +384,6 @@ appears**.
 docker compose -f docker/edge/docker-compose.local.yml down
 docker compose -f docker/compose/app.yml \
   --env-file docker/compose/.env.uat.example down -v
-docker network rm cocoper_uat_net
 ```
 
 ### Phase 3 — CI
@@ -383,19 +393,33 @@ Check the images appear under the repository's **Packages**.
 
 ### Phase 4 — bootstrap the server
 
-One-time, after CI has uploaded `/opt/cocoper`:
+One-time, after CI has uploaded `/opt/cocoper` (the upload happens in the `deploy`
+job's scp step, which runs *before* the part that can fail — so the files are
+usually already there even after a failed run). **Run this before expecting a
+deploy to succeed**: the containers come up fine without it, but nothing is
+reachable until the vhosts and certificates exist.
 
 ```bash
 ssh root@212.47.74.95
+
+# gate: all three names must already resolve to this host
+getent hosts cocoper.com www.cocoper.com uat.cocoper.com
+
 export LETSENCRYPT_EMAIL=you@cocoper.com
 sudo -E bash /opt/cocoper/scripts/bootstrap-server.sh
 ```
 
-It creates the networks and directories, starts the edge nginx with the
-ACME-only config, obtains **two** certificates (`cocoper.com` + `www`, and
-`uat.cocoper.com` separately, matching the paths hard-coded in the vhosts),
-promotes the real vhosts behind an `nginx -t` gate, and installs the renewal
-deploy-hook. Safe to re-run.
+It verifies DNS, creates the directories and the ACME webroot, removes the
+obsolete `cocoper-edge-nginx` container left by the pre-redesign attempt,
+installs a **temporary** port-80 vhost serving only ACME challenges (the real
+vhosts reference certificate files and nginx will not load a config with a
+missing `ssl_certificate`), obtains **two** certificates (`cocoper.com` + `www`,
+and `uat.cocoper.com` separately), then installs the real vhosts through
+`sync-host-nginx.sh` behind an `nginx -t` gate and adds the renewal hook.
+
+It never stops or rewrites the existing nginx configuration — other websites on
+this box keep serving throughout. Safe to re-run; if certbot hits stale DNS just
+wait for propagation and run it again.
 
 ### Phase 5 — deploy UAT
 
@@ -538,23 +562,28 @@ curl -k https://uat.cocoper.com/api/health
 curl -k https://uat.cocoper.com/app-config.js
 ```
 
-### Update the edge proxy config
+### Update the host nginx vhosts
 
-`sync-edge.sh` promotes files from `nginx/available/` into `nginx/conf.d/`,
-validates with `nginx -t` and **restores the previous configuration on failure**,
-so a typo cannot take both environments offline. It also skips any vhost whose
-certificate does not exist yet, which is what makes it safe before certbot has
-run. CI calls it at the end of every deploy.
+`sync-host-nginx.sh` copies `/opt/cocoper/host-nginx/*.conf` into
+`/etc/nginx/sites-available/`, symlinks them into `/etc/nginx/sites-enabled/`,
+validates with `nginx -t` and reloads. On failure it removes **only its own
+symlinks** and reloads back to the previous state, so a bad vhost can never take
+the other websites on this box offline. CI calls it at the end of every deploy.
 
 ```bash
-sudo bash /opt/cocoper/scripts/sync-edge.sh
+sudo bash /opt/cocoper/scripts/sync-host-nginx.sh
 ```
+
+Vhosts whose certificate does not exist yet are **skipped**, not installed —
+that is the normal state before bootstrap has issued certificates, and it is what
+lets a deploy succeed before TLS exists. Once certificates are present the same
+script installs them on the next deploy.
 
 ### Renew certificates
 
 Automatic — the host `certbot.timer` renews and
-`/etc/letsencrypt/renewal-hooks/deploy/reload-cocoper-edge.sh` reloads the edge
-container. Test with:
+`/etc/letsencrypt/renewal-hooks/deploy/reload-host-nginx.sh` reloads the host
+nginx. Test with:
 
 ```bash
 sudo certbot renew --dry-run
@@ -588,13 +617,17 @@ CI generated and the stack comes up with the wrong credentials. `deploy.sh`
 `echo $DB_PASSWORD` if a value looks wrong — a developer machine with it exported
 will reproduce the symptom.
 
-**Upstreams are referenced through variables in `proxy_pass`.** With a literal
-hostname, nginx resolves it while loading the config and **refuses to start** if
-the container is missing (`host not found in upstream`) — which would take
-uat.cocoper.com down every time production was mid-deploy. The variables plus the
-`resolver 127.0.0.11` in `docker/edge/nginx/nginx.conf` defer resolution to
-request time, so a missing backend degrades to a 502 for that vhost only. Do not
-"simplify" this.
+**The host nginx vhosts are additive — keep them that way.** They proxy to
+`127.0.0.1:<port>` literals, so nginx needs no `resolver` and never fails to load
+because a container is down (a missing backend is a 502 for that vhost only).
+They declare no `default_server` and touch no existing block, which is what keeps
+the other websites on this box safe. Do not "tidy" them into the existing
+catch-all, and do not add `default_server` to a Cocoper block.
+
+**nginx on this server is 1.24, so HTTP/2 uses the listen parameter**
+(`listen 443 ssl http2;`), not the 1.25+ `http2 on;` directive. If the host nginx
+is ever upgraded past 1.25 the old form still works but logs a deprecation
+warning; that is the moment to switch.
 
 **`main.js` and `main.css` are not content-hashed.** `scripts/build.mjs` sets
 esbuild `entryNames: '[name]'`, so every release overwrites the same filenames.
@@ -649,23 +682,21 @@ docker/
 │   ├── app.yml                     THE stack, parameterised, both envs
 │   ├── .env.prod.example           reference values for production
 │   ├── .env.uat.example            reference values for uat
-│   └── local.override.yml          local-only: build + publish on 127.0.0.1
-├── edge/
-│   ├── docker-compose.yml          nginx + certbot webroot, joins both networks
-│   ├── docker-compose.local.yml    LOCAL ONLY: plain-HTTP edge on 127.0.0.1:8080
+│   └── local.override.yml          local-only: build images from source
+├── host-nginx/
+│   ├── cocoper.conf                production vhost for the HOST nginx
+│   └── uat.cocoper.conf            uat vhost for the HOST nginx
+├── edge/                           LOCAL VALIDATION ONLY (server uses host nginx)
+│   ├── docker-compose.local.yml    plain-HTTP stand-in edge on 127.0.0.1:8080
 │   ├── nginx-local/
-│   │   └── 00-local.conf           LOCAL ONLY: uat routing without TLS
+│   │   └── 00-local.conf           uat routing without TLS
 │   └── nginx/
-│       ├── nginx.conf              resolver, gzip, client_max_body_size
-│       └── conf.d/
-│           ├── 00-acme.conf        default_server: ACME + health, 444 otherwise
-│           ├── 10-cocoper.conf     production vhost
-│           └── 20-uat.conf         uat vhost
+│       └── nginx.conf              resolver, gzip, client_max_body_size
 └── scripts/
-    ├── bootstrap-server.sh         one-time: networks, dirs, TLS, renewal hook
+    ├── bootstrap-server.sh         one-time: dirs, ACME webroot, certs, vhosts
     ├── deploy.sh                   per-env: pull -> migrate -> up --wait
     ├── rollback.sh                 per-env: pin a previous image tag
-    ├── sync-edge.sh                validate-then-reload edge config
+    ├── sync-host-nginx.sh          validate-then-reload host nginx vhosts
     └── seed-from-live.sh           production cutover re-seed
 
 db/
@@ -681,7 +712,11 @@ Server layout:
 /opt/cocoper/
 ├── prod/                           docker-compose.yml, .env, deploy.sh, db/
 ├── uat/                            docker-compose.yml, .env, deploy.sh, db/
-├── edge/                           docker-compose.yml, nginx/, certbot/www/
-├── scripts/                        bootstrap, sync-edge, seed-from-live
+├── host-nginx/                     vhosts uploaded by CI for the host nginx
+├── scripts/                        bootstrap, sync-host-nginx, seed-from-live
 └── backups/                        volume snapshots from seed-from-live.sh
+
+/etc/nginx/sites-available/         cocoper.conf, uat.cocoper.conf (installed)
+/etc/nginx/sites-enabled/           symlinks to the two files above
+/var/www/cocoper-certbot/           ACME HTTP-01 webroot
 ```

@@ -236,6 +236,7 @@ jobs:
           DB_PASSWORD=${{ secrets.DB_PASSWORD }}
           DB_NAME=${{ vars.DB_NAME }}
           BACKEND_PORT=${{ vars.BACKEND_PORT }}
+          FRONTEND_HOST_PORT=${{ vars.FRONTEND_HOST_PORT }}
           JWT_SECRET=${{ secrets.JWT_SECRET }}
           LOG_LEVEL=${{ vars.LOG_LEVEL || 'info' }}
           PUBLIC_URL=${{ vars.PUBLIC_URL }}
@@ -256,7 +257,7 @@ jobs:
           ROOT="stage/${ENV_NAME}"
 
           mkdir -p "${ROOT}/db/initial" "${ROOT}/db/migrate"
-          mkdir -p stage/edge/nginx/available stage/scripts
+          mkdir -p stage/host-nginx stage/scripts
 
           cp docker/compose/app.yml "${ROOT}/docker-compose.yml"
           cp app.env                "${ROOT}/app.env"
@@ -268,11 +269,12 @@ jobs:
           cp db/initial/backup.sql "${ROOT}/db/initial/"
           cp db/migrate/*          "${ROOT}/db/migrate/"
 
-          cp docker/edge/docker-compose.yml stage/edge/docker-compose.yml
-          cp docker/edge/nginx/nginx.conf   stage/edge/nginx/nginx.conf
-          cp docker/edge/nginx/conf.d/*.conf stage/edge/nginx/available/
+          # Vhosts for the HOST nginx, which is the edge on this server (it
+          # already owns 80/443 for other websites). sync-host-nginx.sh installs
+          # them into /etc/nginx/sites-available behind an nginx -t gate.
+          cp docker/host-nginx/*.conf stage/host-nginx/
 
-          cp docker/scripts/sync-edge.sh        stage/scripts/
+          cp docker/scripts/sync-host-nginx.sh  stage/scripts/
           cp docker/scripts/bootstrap-server.sh stage/scripts/
           cp docker/scripts/seed-from-live.sh   stage/scripts/
 
@@ -334,12 +336,12 @@ jobs:
 
             bash deploy.sh
 
-            # Keep the edge proxy's vhosts in sync. sync-edge.sh validates with
-            # nginx -t and restores the previous configuration on failure, so
-            # this cannot take both environments offline.
+            # Keep the host nginx vhosts in sync. sync-host-nginx.sh validates
+            # with nginx -t and removes only its own symlinks on failure, so a
+            # bad vhost cannot take the other websites on this box offline.
             cd /opt/cocoper
             chmod +x scripts/*.sh
-            bash scripts/sync-edge.sh
+            bash scripts/sync-host-nginx.sh
 
   # ---------------------------------------------------------------------------
   verify:

@@ -1,16 +1,19 @@
 # =============================================================================
 #  LOCAL DEVELOPMENT / VALIDATION OVERRIDE - never use this file on the server.
 #
-#  app.yml pulls images from GHCR and publishes no ports, because on the server
-#  the edge nginx is the only entry point. This override adds the two things you
-#  need to validate the stack from a repository checkout:
-#    1. build the images locally instead of pulling them
-#    2. publish frontend and backend on 127.0.0.1 for direct debugging
+#  app.yml pulls images from GHCR. This override's only job locally is to BUILD
+#  them from source instead, so you can validate a checkout without pushing.
 #
-#  These published ports are for poking at containers individually. They are NOT
-#  how you use the application - the frontend container has no /api proxy, so
-#  the app only works behind an edge. Start docker/edge/docker-compose.local.yml
-#  as well and browse to http://127.0.0.1:8080.
+#  Ports are NOT published here: app.yml already publishes the frontend and
+#  backend on loopback-only addresses (FRONTEND_HOST_PORT / BACKEND_PORT), which
+#  is exactly what the host nginx uses on the server and what you want locally.
+#  With docker/compose/.env.uat.example those are:
+#      frontend  http://127.0.0.1:8081   (static only - no /api proxy!)
+#      backend   http://127.0.0.1:4014/api/health
+#
+#  To exercise the real request path (Host routing + /api proxy), also start the
+#  local stand-in edge and browse to http://127.0.0.1:8080:
+#      docker compose -f docker/edge/docker-compose.local.yml up -d
 #
 #  Full sequence in DEPLOYMENT.md section 3, Phase 2.
 # =============================================================================
@@ -20,13 +23,8 @@ services:
     build:
       context: ../..
       dockerfile: docker/frontend/Dockerfile
-    ports:
-      # 8081, not 8080 - the local edge proxy owns 8080.
-      - "127.0.0.1:${LOCAL_FRONTEND_PORT:-8081}:80"
 
   backend:
     build:
       context: ../..
       dockerfile: docker/backend/Dockerfile
-    ports:
-      - "127.0.0.1:${LOCAL_BACKEND_PORT:-4014}:${BACKEND_PORT}"

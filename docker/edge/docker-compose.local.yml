@@ -1,17 +1,21 @@
 # =============================================================================
-#  LOCAL VALIDATION ONLY - a plain-HTTP stand-in for docker/edge/docker-compose.yml
+#  LOCAL VALIDATION ONLY - a plain-HTTP stand-in for the server's host nginx.
 #
-#  You need this to test the application locally. The frontend container serves
+#  On the server the edge is the HOST nginx (it already owns 80/443 for other
+#  websites) and its vhosts live in docker/host-nginx/. Locally there is no host
+#  nginx, so this container plays that role: same routing rules, plain HTTP.
+#
+#  You need it to test the application end to end. The frontend container serves
 #  ONLY static files and has no /api proxy, so hitting its published port
 #  directly makes every API call fall through its `try_files` and return
 #  index.html with HTTP 200 - a silently wrong answer that looks exactly like a
-#  broken login. This proxy performs the same routing the real edge does.
+#  broken login. This proxy performs the routing the host nginx does in prod.
 #
-#  It deliberately reuses docker/edge/nginx/nginx.conf so the resolver,
-#  client_max_body_size 20m and gzip settings under test are the production ones.
+#  It reuses docker/edge/nginx/nginx.conf so the resolver, client_max_body_size
+#  20m and gzip settings under test match the ones used in nginx-local/.
 #
-#  Start it AFTER the application stack (see DEPLOYMENT.md section 3, Phase 2):
-#    docker network create cocoper_uat_net
+#  Start it AFTER the application stack - app.yml creates the named network this
+#  file joins (see DEPLOYMENT.md section 3, Phase 2):
 #    docker compose -f docker/compose/app.yml -f docker/compose/local.override.yml \
 #      --env-file docker/compose/.env.uat.example up -d --build
 #    docker compose -f docker/edge/docker-compose.local.yml up -d

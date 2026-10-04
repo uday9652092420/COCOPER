@@ -18,6 +18,15 @@
 #  share one name but hold different values per environment, and a uat run
 #  cannot read production secrets even by accident. Everything else is derived
 #  from the branch name; see DEPLOYMENT.md for the full list.
+#
+#  GHCR AUTHENTICATION (this is the part that is easy to get wrong):
+#    The packages are PRIVATE, so credentials are needed at BOTH ends.
+#      build job  -> GHCR_PAT       (write:packages) to push
+#      server     -> GHCR_READ_PAT  (read:packages)  to pull, falling back to
+#                  GHCR_PAT if the read-only token is not configured
+#    A missing server-side login shows up as
+#      Image ghcr.io/.../cocoper-backend:uat Error error from registry: unauthorized
+#    in the deploy step, NOT in the build step - the push already succeeded.
 # =============================================================================
 
 name: build-and-deploy
@@ -30,9 +39,10 @@ on:
   workflow_dispatch:
 
 permissions:
+  # Least privilege. GITHUB_TOKEN is only used by actions/checkout to fetch the
+  # repository. All GHCR traffic uses the GHCR_PAT / GHCR_READ_PAT secrets, so
+  # packages: write is deliberately NOT requested here.
   contents: read
-  # Required to push to ghcr.io with the built-in GITHUB_TOKEN (no PAT needed).
-  packages: write
 
 # One deploy per environment at a time. A second push queues rather than
 # cancelling, so an in-flight production deploy is never interrupted halfway.
@@ -90,16 +100,31 @@ jobs:
     needs: resolve
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: docker/setup-buildx-action@v3
+
+      # GHCR push credentials. A classic PAT with write:packages is used rather
+      # than GITHUB_TOKEN so that the pushed package is owned by a real account.
+      #
+      # The username MUST be the GitHub login that owns the PAT - not necessarily
+      # whoever triggered the run. github.actor breaks the moment a teammate
+      # pushes, because their login does not match your token. Set the
+      # GHCR_USERNAME repository variable if the owner is not the repo owner
+      # (e.g. the repo lives under an org but the PAT belongs to a member).
+      - name: Check GHCR credentials are configured
+        run: |
+          if [ -z "${{ secrets.GHCR_PAT }}" ]; then
+            echo "::error::GHCR_PAT is not set. Add it under Settings -> Secrets and variables -> Actions -> Secrets, with the write:packages scope."
+            exit 1
+          fi
 
       - name: Log in to GHCR
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          username: ${{ vars.GHCR_USERNAME || github.repository_owner }}
+          password: ${{ secrets.GHCR_PAT }}
 
       - name: Compute image tags
         id: tags
@@ -149,22 +174,30 @@ jobs:
           cache-from: type=gha,scope=backend
           cache-to: type=gha,scope=backend,mode=max
 
-      # The server pulls these without credentials, so they have to be public.
-      # First push creates a package as private; this flips it. Fails harmlessly
-      # if it is already public or if the token lacks the right.
-      - name: Ensure packages are public
-        continue-on-error: true
-        run: |
-          OWNER="${{ github.repository_owner }}"
-          for pkg in cocoper-frontend cocoper-backend; do
-            gh api -X PATCH "/orgs/${OWNER}/packages/container/${pkg}" \
-              -f visibility=public 2>/dev/null \
-            || gh api -X PATCH "/users/${OWNER}/packages/container/${pkg}" \
-                 -f visibility=public 2>/dev/null \
-            || echo "could not set ${pkg} public via API - do it once in the GitHub UI"
-          done
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # ---------------------------------------------------------------------
+      # NOTE ON PACKAGE VISIBILITY
+      #
+      # There used to be an "Ensure packages are public" step here that called
+      # PATCH /orgs|users/{owner}/packages/container/{pkg} with visibility=public.
+      # It could never work and has been removed:
+      #
+      #   - Changing a package's visibility requires ADMIN rights on that
+      #     package. GITHUB_TOKEN cannot be granted them, and a classic PAT needs
+      #     delete:packages (there is no admin:packages scope).
+      #   - Packages created by a push from a private repository inherit private
+      #     visibility, so the very first deploy always races an API call it is
+      #     not authorised to make.
+      #
+      # The images therefore stay PRIVATE, and the deploy job below logs the
+      # server into GHCR with a read-scoped token before pulling. That is both
+      # guaranteed to work and better security: the images are not world-readable.
+      #
+      # If you would rather have anonymous pulls, flip visibility ONCE by hand at
+      # https://github.com/maiprosoft/cocoper-frontend/settings and .../cocoper-backend/settings
+      # (Package settings -> Danger Zone -> Change visibility -> Public), then
+      # delete the GHCR_READ_PAT secret. The deploy script skips login when no
+      # read token is configured, so it keeps working either way.
+      # ---------------------------------------------------------------------
 
   # ---------------------------------------------------------------------------
   deploy:
@@ -176,7 +209,7 @@ jobs:
       name: ${{ needs.resolve.outputs.environment }}
       url: ${{ vars.PUBLIC_URL }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # Assembled here rather than stored on the server, so the GitHub
       # Environment stays the single source of truth for configuration and
@@ -266,14 +299,38 @@ jobs:
           port: ${{ vars.SERVER_SSH_PORT || 22 }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           command_timeout: 20m
-          script_stop: true
+          # NOTE: `script_stop` is NOT a valid input for ssh-action v1 - passing
+          # it produces an "Unexpected input(s)" warning and is ignored. Error
+          # handling comes from `set -eu` on the first line of the script below,
+          # which is what actually aborted the run on the pull failure.
           script: |
             set -eu
             ENV_NAME="${{ needs.resolve.outputs.env_name }}"
+            GHCR_USER="${{ vars.GHCR_USERNAME || github.repository_owner }}"
+            GHCR_TOKEN="${{ secrets.GHCR_READ_PAT || secrets.GHCR_PAT }}"
 
             cd "/opt/cocoper/${ENV_NAME}"
             mv -f app.env .env
             chmod +x deploy.sh rollback.sh db/migrate/run-migrations.sh
+
+            # The packages are private, so the server has to authenticate before
+            # `docker compose pull`. Without this the deploy dies with
+            # "error from registry: unauthorized".
+            #
+            # --password-stdin keeps the token out of the process list. docker
+            # persists it to ~/.docker/config.json, so manual pulls on the box
+            # work afterwards too.
+            #
+            # A READ-only token is preferred here: if the server is compromised,
+            # an attacker should not be able to PUSH an image that the next
+            # deploy would happily roll out to production. Set GHCR_READ_PAT with
+            # only read:packages and it is used in preference to the write-scoped
+            # GHCR_PAT.
+            if [ -n "$GHCR_TOKEN" ]; then
+              echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+            else
+              echo "No GHCR_READ_PAT or GHCR_PAT configured - assuming the packages are public."
+            fi
 
             bash deploy.sh
 

@@ -60,6 +60,27 @@ else
   echo "No running backend container found - treating this as a first deploy."
 fi
 
+# Preflight. app.yml declares the network as external so the separate edge proxy
+# project can join it, which means compose aborts with a cryptic
+# "network X declared as external, but could not be found" when the one-time
+# server bootstrap has not run yet. Say something actionable instead.
+NETWORK_NAME="$(env_value NETWORK)"
+if ! docker network inspect "$NETWORK_NAME" >/dev/null 2>&1; then
+  echo "ERROR: Docker network '${NETWORK_NAME}' does not exist." >&2
+  echo >&2
+  echo "  It is created by the one-time server bootstrap, which also brings up the" >&2
+  echo "  edge nginx and issues the TLS certificates. Run that first:" >&2
+  echo >&2
+  echo "    export LETSENCRYPT_EMAIL=you@cocoper.com" >&2
+  echo "    sudo -E bash /opt/cocoper/scripts/bootstrap-server.sh" >&2
+  echo >&2
+  echo "  Or, to create only the network and defer TLS (the stack will start but" >&2
+  echo "  will not be reachable from the internet until the edge is configured):" >&2
+  echo >&2
+  echo "    docker network create ${NETWORK_NAME}" >&2
+  exit 1
+fi
+
 echo
 echo "--> Pulling frontend and backend images"
 docker compose pull frontend backend

@@ -77,25 +77,47 @@ Everything below is entered once in the repository's
 | Name | Value |
 |---|---|
 | `SERVER_HOST` | `212.47.74.95` |
-| `SERVER_USER` | `deploy` (or `root`) |
+| `SERVER_USER` | `root` (currently) or `deploy` |
 | `SERVER_SSH_PORT` | `22` |
+| `GHCR_USERNAME` | *(optional)* the GitHub login that **owns the PAT**. Defaults to `maiprosoft` (the repo owner) if unset. |
+
+Set `GHCR_USERNAME` only if `maiprosoft` is an **organisation** and the PAT
+belongs to one of its members — in that case it must be the member's personal
+login, because GHCR authenticates a token against a user account, not an org.
 
 ### 2.2 Repository secrets
 
-| Name | Value |
-|---|---|
-| `SERVER_SSH_KEY` | The **private** key, including the `-----BEGIN OPENSSH PRIVATE KEY-----` and `-----END-----` lines and the trailing newline |
+| Name | Scope needed | Used by |
+|---|---|---|
+| `SERVER_SSH_KEY` | — | scp + ssh in the `deploy` job |
+| `GHCR_PAT` | `write:packages` | `build` job — pushes images to GHCR |
+| `GHCR_READ_PAT` | `read:packages` only | `deploy` job — the server's `docker login` before `docker compose pull` |
 
-Generate the pair with:
+**Both GHCR tokens are required**, because the packages are private and
+credentials are needed at each end separately. If `GHCR_READ_PAT` is absent the
+workflow falls back to `GHCR_PAT`, so a single token works — but see the security
+note below.
+
+Generate the SSH pair with:
 
 ```bash
 ssh-keygen -t ed25519 -f cocoper_deploy -N '' -C "github-actions@cocoper"
 ssh-copy-id -i cocoper_deploy.pub deploy@212.47.74.95   # append to authorized_keys
 ```
 
-`GITHUB_TOKEN` is supplied automatically. The workflow sets
-`permissions: packages: write`, so **no personal access token is needed** to
-push to GHCR.
+Create the PATs at **Settings → Developer settings → Personal access tokens →
+Tokens (classic)**. Two separate tokens, not one:
+
+> **Why split read from write.** `GHCR_PAT` is only ever handled by GitHub's
+> runner. `GHCR_READ_PAT` is written into `~/.docker/config.json` on your server
+> (base64, not encrypted). If the server is compromised and that file holds a
+> *write* token, an attacker can push a malicious image to
+> `ghcr.io/maiprosoft/cocoper-backend:prod` and your next deploy ships it to live
+> clients. A read-only token caps the damage at reading your images.
+
+`GITHUB_TOKEN` is supplied automatically and now only needs `contents: read` for
+`actions/checkout` — the workflow no longer asks for `packages: write`, since all
+registry traffic goes through the PATs.
 
 > The old `github-actions-variables` file in the repository root listed a
 > different, partly obsolete set of names (`DB_CONTAINER_NAME`,
@@ -166,19 +188,57 @@ Note both environments share the **same two GHCR packages** and are separated by
 tag, not by separate repositories. Every build also pushes an immutable
 `sha-<short>` tag alongside, which is what `rollback.sh` pins.
 
-### 2.6 Making the GHCR packages public
+### 2.6 Package visibility — they stay private, and that is fine
 
-The server pulls without credentials, so both packages must be public. The
-workflow attempts this via the API after the first push (step
-`Ensure packages are public`, non-fatal). If it fails, do it once by hand at
-`https://github.com/orgs/maiprosoft/packages` →
-**Package settings → Danger Zone → Change visibility → Public** for
-`cocoper-frontend` and `cocoper-backend`.
+Both packages are **private**, created that way because the repository is private.
+The `deploy` job logs the server into GHCR before pulling, so no visibility change
+is needed.
 
-Until they are public, the server's `docker compose pull` fails with `denied`.
-The alternative is a GHCR read token stored as a secret and a `docker login`
-step on the server — more moving parts for no benefit here, since the images
-contain no secrets (all configuration is injected at runtime).
+An earlier revision of the workflow tried to flip them to public through the REST
+API after each push. That step could never work and has been removed:
+
+- Changing a package's visibility requires **admin** rights on the package.
+  `GITHUB_TOKEN` cannot be granted them, and a classic PAT would need
+  `delete:packages` — there is no `admin:packages` scope.
+- Packages created by a push from a private repo inherit private visibility, so
+  the first deploy always raced an API call it was not authorised to make.
+
+Keeping them private is also the better outcome: the images are not
+world-readable, and the pull credential is scoped to read-only.
+
+**Troubleshooting `unauthorized` on pull.** The failure looks like this, in the
+`Deploy over SSH` step — *not* in the build step, because the push already
+succeeded:
+
+```
+ Image ghcr.io/maiprosoft/cocoper-backend:uat Pulling
+ Image ghcr.io/maiprosoft/cocoper-backend:uat Error error from registry: unauthorized
+Error response from daemon: error from registry: unauthorized
+```
+
+Work through these in order:
+
+| Check | How |
+|---|---|
+| `GHCR_READ_PAT` (or `GHCR_PAT`) is set as a **repository** secret, not an environment secret | The deploy script reads it before the environment matters. Environment-scoped secrets are invisible to it. |
+| The token has `read:packages` | A token with only `repo` or `write:packages` still needs `read:packages` to pull. |
+| The token is not expired | Classic PATs expire; an expired token gives exactly this error. |
+| `GHCR_USERNAME` matches the token owner | Defaults to `maiprosoft`. Wrong username = `unauthorized`, not "user not found". |
+| The username owns or has been granted access to the packages | Package settings → Manage Actions access / Manage roles. |
+
+Reproduce it by hand on the server to isolate CI from the problem:
+
+```bash
+echo "$GHCR_READ_PAT" | docker login ghcr.io -u maiprosoft --password-stdin
+docker pull ghcr.io/maiprosoft/cocoper-backend:uat
+cat ~/.docker/config.json      # confirms the login persisted
+```
+
+If you would genuinely prefer anonymous pulls, change visibility **once by hand**
+at `https://github.com/maiprosoft?tab=packages` → each package →
+**Package settings → Danger Zone → Change visibility → Public**, then delete the
+`GHCR_READ_PAT` secret. The deploy script skips `docker login` when no read token
+is configured, so it keeps working either way.
 
 ---
 
@@ -279,7 +339,7 @@ docker compose -f docker/compose/app.yml -f docker/compose/local.override.yml \
 docker compose -f docker/edge/docker-compose.local.yml up -d
 ```
 
-**Use http://127.0.0.1:8080** — the local edge nginx doing exactly what the
+**Use http://127.0.0.1:8080 — the local edge nginx doing exactly what the
 production edge does: `/api/...` → backend, everything else → frontend.
 
 > Do **not** test the app at the frontend's own port (8081). That container only
@@ -326,7 +386,7 @@ Check the images appear under the repository's **Packages**.
 One-time, after CI has uploaded `/opt/cocoper`:
 
 ```bash
-ssh deploy@212.47.74.95
+ssh root@212.47.74.95
 export LETSENCRYPT_EMAIL=you@cocoper.com
 sudo -E bash /opt/cocoper/scripts/bootstrap-server.sh
 ```

@@ -490,19 +490,34 @@ Then:
 | Event | Environment | Deploys? |
 |---|---|---|
 | push to `uat` | `uat` | yes → uat.cocoper.com |
-| push to `main` | `production` | yes → cocoper.com |
-| pull request targeting `main` | `production` | **yes → cocoper.com** |
+| push to `main` (an accepted merge) | `production` | yes → cocoper.com |
+| opening / updating a pull request | — | **nothing runs** |
 | `workflow_dispatch` | branch you pick | yes |
 
-> ⚠️ **A pull request into `main` deploys production.** This was an explicit
-> choice that matches the uat → main promotion flow, but it means an open,
-> unreviewed or broken PR goes straight to live clients. The `verify` job exists
-> to catch that, and `deploy.sh` records the previous tag so
-> `bash rollback.sh` undoes it in seconds.
->
-> If you want a human gate later, add a required reviewer to the `production`
-> GitHub Environment. No workflow change is needed — GitHub will simply pause the
-> `deploy` job until someone approves it.
+There is deliberately **no `pull_request` trigger**. Promotion to production is
+the *merge* — a push to `main` — and that is the only thing that deploys
+cocoper.com. An earlier revision had a `pull_request` trigger, which deployed
+production the moment a PR was opened *and* fired a second redundant production
+deploy when the same PR was merged; both behaviours are gone.
+
+> **Reading the Actions list.** A `pull_request` run is labelled with the PR's
+> *head* branch, so it appears under `uat` even though it targets `main`. If you
+> ever see an unexpected `uat`-labelled run, check its **Event** column before
+> assuming someone pushed.
+
+### Enforcing "only after the client accepts UAT"
+
+The workflow cannot judge acceptance; that is a branch rule. Add one so nobody
+can bypass UAT by pushing straight to `main`:
+
+**Settings → Branches → Add branch ruleset** (or classic branch protection):
+
+- Branch name pattern: `main`
+- Require a pull request before merging: **on**, approvals required: **1**
+- Optionally: require status checks to pass (the `verify` job)
+
+With that rule, the only path to a production deploy is: push `uat` → client
+tests uat.cocoper.com → open PR → approve → merge → production deploys.
 
 Concurrency is grouped per environment with `cancel-in-progress: false`, so an
 in-flight deploy is never interrupted; a second push queues.

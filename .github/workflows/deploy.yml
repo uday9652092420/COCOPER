@@ -1,18 +1,22 @@
 # =============================================================================
 #  Cocoper build & deploy pipeline.
 #
-#    push to uat            -> build, push to GHCR, deploy uat.cocoper.com
-#    push to main           -> build, push to GHCR, deploy cocoper.com
-#    pull request into main -> build, push to GHCR, deploy cocoper.com
-#    workflow_dispatch      -> manual run against the branch you pick
+#    push to uat   -> build, push to GHCR, deploy uat.cocoper.com
+#    push to main  -> build, push to GHCR, deploy cocoper.com
+#                     (i.e. an ACCEPTED merge from uat, after client sign-off)
+#    workflow_dispatch -> manual run against the branch you pick
 #
-#  A pull request into main deploys production. That was an explicit choice: it
-#  matches the uat -> main promotion flow, but it does mean an open, unreviewed
-#  or broken PR goes straight to live clients. The `verify` job below exists to
-#  catch that, and deploy.sh records the previous tag so
-#  `bash rollback.sh` on the server undoes it in seconds. If you later want a
-#  human gate, add a required reviewer to the `production` GitHub Environment -
-#  no workflow change is needed.
+#  There is deliberately NO pull_request trigger. Opening a PR from uat to main
+#  must not touch production: the promotion step is the MERGE, which is a push to
+#  main and is the only thing that deploys cocoper.com. A pull_request trigger
+#  would deploy production the moment a PR is opened - including broken or
+#  unreviewed code - and would also fire a second, redundant production deploy
+#  alongside the merge push.
+#
+#  Enforcement of "only after the client accepts UAT" is a human/branch-rule
+#  matter, not a workflow matter: add a branch protection rule on main requiring
+#  a pull request with approvals, so nobody can push straight to main and skip
+#  UAT. See DEPLOYMENT.md section 4.
 #
 #  Configuration lives in GitHub Environments, so DB_PASSWORD and JWT_SECRET
 #  share one name but hold different values per environment, and a uat run
@@ -34,8 +38,6 @@ name: build-and-deploy
 on:
   push:
     branches: [main, uat]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -73,7 +75,7 @@ jobs:
             ENV_NAME=uat
             IMAGE_TAG=uat
           else
-            # push to main, and every pull request targeting main
+            # push to main - i.e. an accepted merge from uat
             ENVIRONMENT=production
             ENV_NAME=prod
             IMAGE_TAG=prod
@@ -137,11 +139,6 @@ jobs:
           FRONTEND_TAGS="${FRONTEND_TAGS},${PREFIX}-frontend:sha-${SHORT_SHA}"
           BACKEND_TAGS="${PREFIX}-backend:${{ needs.resolve.outputs.image_tag }}"
           BACKEND_TAGS="${BACKEND_TAGS},${PREFIX}-backend:sha-${SHORT_SHA}"
-
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            FRONTEND_TAGS="${FRONTEND_TAGS},${PREFIX}-frontend:pr-${{ github.event.pull_request.number }}"
-            BACKEND_TAGS="${BACKEND_TAGS},${PREFIX}-backend:pr-${{ github.event.pull_request.number }}"
-          fi
 
           echo "frontend=${FRONTEND_TAGS}" >> "$GITHUB_OUTPUT"
           echo "backend=${BACKEND_TAGS}"   >> "$GITHUB_OUTPUT"

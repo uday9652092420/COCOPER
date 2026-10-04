@@ -150,18 +150,45 @@ jobs:
           cache-to: type=gha,scope=backend,mode=max
 
       # The server pulls these without credentials, so they have to be public.
-      # First push creates a package as private; this flips it. Fails harmlessly
-      # if it is already public or if the token lacks the right.
+      # GitHub creates packages as private on first push. This step waits for
+      # the packages to exist, then flips them to public via the API.
+      - name: Wait for packages to be created
+        run: sleep 10
+
       - name: Ensure packages are public
-        continue-on-error: true
         run: |
+          set -euo pipefail
           OWNER="${{ github.repository_owner }}"
+          MAX_RETRIES=3
+          RETRY_DELAY=5
+          
           for pkg in cocoper-frontend cocoper-backend; do
-            gh api -X PATCH "/orgs/${OWNER}/packages/container/${pkg}" \
-              -f visibility=public 2>/dev/null \
-            || gh api -X PATCH "/users/${OWNER}/packages/container/${pkg}" \
-                 -f visibility=public 2>/dev/null \
-            || echo "could not set ${pkg} public via API - do it once in the GitHub UI"
+            echo "Setting ${pkg} to public..."
+            
+            for attempt in $(seq 1 $MAX_RETRIES); do
+              echo "  Attempt $attempt/$MAX_RETRIES..."
+              
+              # Try organization-level packages first
+              if gh api -X PATCH "/orgs/${OWNER}/packages/container/${pkg}" \
+                -f visibility=public > /dev/null 2>&1; then
+                echo "✓ ${pkg} is now public (org-level)"
+                break
+              fi
+              
+              # Fall back to user-level packages
+              if gh api -X PATCH "/users/${OWNER}/packages/container/${pkg}" \
+                -f visibility=public > /dev/null 2>&1; then
+                echo "✓ ${pkg} is now public (user-level)"
+                break
+              fi
+              
+              if [ $attempt -lt $MAX_RETRIES ]; then
+                echo "  Retrying in ${RETRY_DELAY}s..."
+                sleep $RETRY_DELAY
+              else
+                echo "⚠ ${pkg} - could not update visibility. Check GitHub UI or re-run workflow."
+              fi
+            done
           done
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

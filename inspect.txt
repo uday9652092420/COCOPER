@@ -23,3 +23,4 @@ npm run dev:all        # esbuild watch + tsx watch backend
 `.env` keeps the local default `VITE_BASE_API_URL=http://localhost:4004/api`.
 
 docker logs --tail 200 cocoper-db-uat
+ok

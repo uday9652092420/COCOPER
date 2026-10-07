@@ -155,6 +155,7 @@ plain alphanumeric secrets are easier to reason about.
 | `DB_USER` | `postgres` |
 | `BACKEND_PORT` | `4004` |
 | `FRONTEND_HOST_PORT` | `8080` |
+| `DB_HOST_PORT` | *(optional)* `15443` — workflow defaults to this if unset (§5) |
 | `PUBLIC_URL` | `https://cocoper.com` |
 | `LOG_LEVEL` | *(optional)* `info` — defaults to `info` if unset |
 | `TZ` | *(optional)* `Europe/Madrid` — see §7 before changing |
@@ -171,6 +172,7 @@ plain alphanumeric secrets are easier to reason about.
 | `DB_USER` | `postgres` |
 | `BACKEND_PORT` | `4014` |
 | `FRONTEND_HOST_PORT` | `8081` |
+| `DB_HOST_PORT` | *(optional)* `15442` — workflow defaults to this if unset (§5) |
 | `PUBLIC_URL` | `https://uat.cocoper.com` |
 | `LOG_LEVEL` | *(optional)* `debug` |
 | `TZ` | *(optional)* `Europe/Madrid` — keep identical to production |
@@ -575,6 +577,97 @@ docker compose exec db psql -U postgres -d CoconutCocktailDB_UAT
 docker compose exec backend node -e "console.log(process.env.DB_NAME, process.env.PORT)"
 curl -k https://uat.cocoper.com/api/health
 curl -k https://uat.cocoper.com/app-config.js
+```
+
+### Database access for developers (pgAdmin over an SSH tunnel)
+
+The `db` container publishes **`127.0.0.1:${DB_HOST_PORT}` → 5432** (uat `15442`,
+prod `15443`). Loopback-only, so it is unreachable from the internet; a client
+must already have SSH access to the host. The ports are not 5432/5433 because
+other projects share this server.
+
+**One-time, on the server** — a restricted account that can forward to those two
+ports and nothing else:
+
+```bash
+useradd -m -s /usr/sbin/nologin cocoperdb
+install -d -m 700 -o cocoperdb -g cocoperdb /home/cocoperdb/.ssh
+cat > /home/cocoperdb/.ssh/authorized_keys <<'EOF'
+no-pty,no-agent-forwarding,no-X11-forwarding,permitopen="127.0.0.1:15442",permitopen="127.0.0.1:15443" ssh-ed25519 AAAA...dev-pubkey... who@laptop
+EOF
+chmod 600 /home/cocoperdb/.ssh/authorized_keys
+chown -R cocoperdb:cocoperdb /home/cocoperdb/.ssh
+```
+
+Rules that matter:
+
+- **One `authorized_keys` line per developer**, each with a comment naming them,
+  so one person leaving is a one-line revoke.
+- Do **not** use the `restrict` keyword — it implies `no-port-forwarding` and
+  breaks this. If you use it, append `,port-forwarding`.
+- `permitopen` destinations must be written as `127.0.0.1:<port>`, matching what
+  the client requests literally.
+- Do not reuse another project's tunnel user; widening its `permitopen` list
+  would let one key reach both projects' production databases.
+
+**Production is live client data.** Create a read-only role and use it instead of
+the `postgres` superuser:
+
+```bash
+docker exec -it cocoper-db-prod psql -U postgres -d CoconutCocktailDB <<'SQL'
+CREATE ROLE cocoper_read LOGIN PASSWORD '<strong-password>';
+GRANT CONNECT ON DATABASE "CoconutCocktailDB" TO cocoper_read;
+GRANT USAGE ON SCHEMA public TO cocoper_read;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO cocoper_read;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO cocoper_read;
+SQL
+```
+
+**Developer machine** — `~/.ssh/config` (`C:\Users\<you>\.ssh\config` on Windows):
+
+```
+Host cocoper-db
+    HostName 212.47.74.95
+    User cocoperdb
+    IdentityFile ~/.ssh/cocoper_dev_key
+    LocalForward 15442 127.0.0.1:15442
+    LocalForward 15443 127.0.0.1:15443
+    ExitOnForwardFailure yes
+    ServerAliveInterval 30
+    ServerAliveCountMax 3
+```
+
+`ExitOnForwardFailure yes` matters: without it, if the local port is already
+taken ssh connects but forwards nothing, and pgAdmin reports a misleading
+"connection refused".
+
+```powershell
+ssh -N cocoper-db                              # leave running
+Test-NetConnection 127.0.0.1 -Port 15442       # second window
+```
+
+**pgAdmin** — register both inside your server group with **"Use SSH tunneling"
+left OFF** (the tunnel is external, so pgAdmin connects plainly to loopback):
+
+| Field | Cocoper UAT | Cocoper PROD |
+|---|---|---|
+| Host name/address | `127.0.0.1` | `127.0.0.1` |
+| Port | `15442` | `15443` |
+| Maintenance database | `CoconutCocktailDB_UAT` | `CoconutCocktailDB` |
+| Username | `postgres` | `cocoper_read` |
+| Password | the `uat` env's `DB_PASSWORD` | the role's password |
+| SSL mode | `prefer` | `prefer` |
+
+Two gotchas: GitHub **never reveals** a secret's value, so if `DB_PASSWORD` is
+forgotten it cannot be read back. And because the volume is already initialised,
+changing that secret alone does nothing — `POSTGRES_PASSWORD` is honoured only on
+first init. To actually change it, run `ALTER ROLE postgres PASSWORD '<new>'`
+inside the container, then update the secret and redeploy.
+
+Without a tunnel, quick CLI access:
+
+```bash
+ssh root@212.47.74.95 "docker exec -it cocoper-db-uat psql -U postgres -d CoconutCocktailDB_UAT"
 ```
 
 ### Update the host nginx vhosts

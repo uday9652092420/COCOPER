@@ -31,6 +31,23 @@ docker/compose/.env
 *.key
 *.p12
 
+# SSH key material.
+# WARNING: cocoper_deploy and cocoper_deploy.pub were ALREADY committed (a64b090)
+# and pushed to origin/uat, so they are on GitHub. Ignoring them here only stops
+# future commits - it does NOT un-publish what is already in history. Treat that
+# key as compromised: remove its public half from the server's authorized_keys,
+# generate a new pair, update the SERVER_SSH_KEY secret, then untrack with
+#   git rm --cached cocoper_deploy cocoper_deploy.pub
+cocoper_deploy
+cocoper_deploy.pub
+*_deploy
+*_deploy.pub
+*_dev_key
+*_dev_key.pub
+id_rsa
+id_ed25519
+*.ppk
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
@@ -43,3 +60,4 @@ docker/compose/.env
 *.sw?
 *.svn
 .snv/
+pgadmin.txt

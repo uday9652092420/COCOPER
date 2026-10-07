@@ -78,9 +78,4 @@ If you have your own server:
 - After deployment, test your website across different devices
 
 ---
-
-🆘 Troubleshooting:
-1. Make sure you upload the contents of dist/, not the whole project
-2. Check that index.html is in the root directory
-3. Review error logs on the hosting platform
-4. Ensure all files were correctly uploaded
+ 

@@ -234,6 +234,10 @@ jobs:
           DB_NAME=${{ vars.DB_NAME }}
           BACKEND_PORT=${{ vars.BACKEND_PORT }}
           FRONTEND_HOST_PORT=${{ vars.FRONTEND_HOST_PORT }}
+          # Optional override. Falls back to the architecture defaults
+          # (15443 prod / 15442 uat) so a deploy cannot break merely because the
+          # variable was never created. Set it only if you need to move the port.
+          DB_HOST_PORT=${{ vars.DB_HOST_PORT || (needs.resolve.outputs.env_name == 'prod' && '15443' || '15442') }}
           JWT_SECRET=${{ secrets.JWT_SECRET }}
           LOG_LEVEL=${{ vars.LOG_LEVEL || 'info' }}
           PUBLIC_URL=${{ vars.PUBLIC_URL }}

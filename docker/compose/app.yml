@@ -59,6 +59,20 @@ services:
       timeout: 5s
       retries: 6
       start_period: 60s
+    ports:
+      # Loopback ONLY, and only so developers can reach the database through an
+      # SSH tunnel (see DEPLOYMENT.md "Database access for developers"). Because
+      # it is bound to 127.0.0.1 it is unreachable from the internet; a client
+      # must already have SSH access to this host.
+      #
+      # Ports are deliberately NOT 5432/5433: this server also runs other
+      # projects whose databases already use the low ports. cocoper uses
+      # 15442 (uat) / 15443 (prod). Confirm nothing else holds them with:
+      #   ss -ltnp | grep -E ':154[0-9][0-9]'
+      #
+      # The backend is unaffected by this mapping - it connects to the service
+      # name "db" on the container-internal port 5432.
+      - "127.0.0.1:${DB_HOST_PORT}:5432"
     networks:
       - app
 

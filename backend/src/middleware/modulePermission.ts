@@ -2,6 +2,30 @@ import type { NextFunction, Request, Response } from 'express';
 import { verifyAuthToken } from '../modules/auth/auth.token.js';
 import { pool } from '../config/db.js';
 
+const LEGACY_REPORT_MODULES = new Set([
+  'purchase-register',
+  'sales-register',
+  'supplier-statement',
+  'customer-statement',
+  'labour-attendance-report',
+  'pending-dispatch',
+  'profit-loss',
+  'outstanding',
+]);
+
+async function hasModulePermission(userId: string, moduleCode: string, action: string): Promise<boolean> {
+  const permissions = [`${moduleCode}.${action}`];
+  if (action === 'read' && LEGACY_REPORT_MODULES.has(moduleCode)) {
+    permissions.push('reports.read');
+  }
+
+  const result = await pool.query(
+    'SELECT 1 FROM user_permissions WHERE user_id = $1 AND permission_code = ANY($2::text[]) LIMIT 1',
+    [userId, permissions],
+  );
+  return Boolean(result.rowCount);
+}
+
 export function requireModulePermission(moduleCode: string, action: string) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const authorization = req.header('authorization') ?? '';
@@ -30,14 +54,8 @@ export function requireModulePermission(moduleCode: string, action: string) {
       return;
     }
 
-    const permission = `${moduleCode}.${action}`;
-    const result = await pool.query(
-      'SELECT 1 FROM user_permissions WHERE user_id = $1 AND permission_code = $2 LIMIT 1',
-      [claims.sub, permission],
-    );
-
-    if (!result.rowCount) {
-      res.status(403).json({ success: false, message: `Permission required: ${permission}` });
+    if (!await hasModulePermission(claims.sub, moduleCode, action)) {
+      res.status(403).json({ success: false, message: `Permission required: ${moduleCode}.${action}` });
       return;
     }
 
@@ -73,11 +91,7 @@ export function requireModulePermissionForBody(
       next();
       return;
     }
-    const result = await pool.query(
-      'SELECT 1 FROM user_permissions WHERE user_id = $1 AND permission_code = $2 LIMIT 1',
-      [claims.sub, `${moduleCode}.${action}`],
-    );
-    if (!result.rowCount) {
+    if (!await hasModulePermission(claims.sub, moduleCode, action)) {
       res.status(403).json({ success: false, message: `Permission required: ${moduleCode}.${action}` });
       return;
     }

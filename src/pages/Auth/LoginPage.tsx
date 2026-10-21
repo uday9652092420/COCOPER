@@ -244,7 +244,7 @@ const LoginPage: React.FC = () => {
             </button>
 
             <p className="mt-3 text-[10px] text-slate-400">
-              Super admin:{" "}
+              {/* Super admin:{" "} */}
               <span className="font-medium text-slate-600">
               </span>
             </p>

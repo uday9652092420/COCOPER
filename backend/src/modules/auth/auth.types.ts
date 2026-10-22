@@ -17,6 +17,8 @@ export interface AuthUserResult {
   role: string;
   is_super_admin: boolean;
   organization_id: string | null;
+  mobile_app_login?: boolean;
+  mobile_app_labour_attendance?: boolean;
 }
 
 export interface LoginResult {

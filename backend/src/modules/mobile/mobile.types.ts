@@ -14,6 +14,8 @@ export interface MobileBootstrapResponse {
     full_name: string | null;
     email: string | null;
     role: string;
+    mobile_app_login: boolean;
+    mobile_app_labour_attendance: boolean;
   };
   organization: {
     id: string;

@@ -10,17 +10,22 @@ import { generateAuthToken } from './auth.token.js';
 import { createAuthSession } from './auth.session.js';
 import {
   findOrgUserByEmail,
-  hasMobileLoginPermission,
+  getMobileAppPermissions,
   listUserPermissions,
   findSuperUserByUsername,
   toAuthUserResult,
   updateOrgUserLastLogin,
   updateSuperUserLastLogin,
 } from './auth.repository.js';
+import type { MobilePermissionDiagnostics } from './auth.repository.js';
 
-export async function loginService(payload: LoginPayload): Promise<LoginResult> {
+export async function loginService(
+  payload: LoginPayload,
+  diagnostics?: MobilePermissionDiagnostics,
+): Promise<LoginResult> {
   const email = String(payload.email ?? '').trim().toLowerCase();
   const password = String(payload.password ?? '');
+  const isMobileClient = payload.client === 'mobile';
 
   if (!email || !password) {
     throw new AppError('Email and password are required', 400);
@@ -33,16 +38,20 @@ export async function loginService(payload: LoginPayload): Promise<LoginResult> 
     const valid = await bcrypt.compare(password, superUser.password_hash);
 
     if (valid) {
+      if (isMobileClient) {
+        throw new AppError('Mobile app access is not enabled for this user.', 403);
+      }
+
       await updateSuperUserLastLogin(superUser.id);
 
       const user = toAuthUserResult(
-          superUser.id,
-          superUser.username,
-          superUser.full_name,
-          superUser.role,
-          true,
-          null
-        );
+        superUser.id,
+        superUser.username,
+        superUser.full_name,
+        superUser.role,
+        true,
+        null
+      );
       const token = generateAuthToken({ id: user.id, username: user.username, role: user.role, isSuperAdmin: user.is_super_admin, organizationId: user.organization_id });
       await createAuthSession(token.jti, user.id, token.exp);
       console.info('auth.login', { userId: user.id, username: user.username, tokenId: token.jti });
@@ -59,23 +68,26 @@ export async function loginService(payload: LoginPayload): Promise<LoginResult> 
     const valid = await bcrypt.compare(password, orgUser.password_hash);
 
     if (valid) {
-      if (payload.client === 'mobile') {
-        const canLoginToMobileApp = await hasMobileLoginPermission(orgUser.id);
-        if (!canLoginToMobileApp) {
-          throw new AppError('Mobile app access is not enabled for this user.', 403);
-        }
+      const mobilePermissions = isMobileClient
+        ? await getMobileAppPermissions(orgUser.id, orgUser.organization_id, diagnostics)
+        : null;
+      if (isMobileClient && !mobilePermissions?.mobile_app_login) {
+        throw new AppError('Mobile app access is not enabled for this user.', 403);
       }
 
       await updateOrgUserLastLogin(orgUser.id);
 
-      const user = toAuthUserResult(
+      const user = {
+        ...toAuthUserResult(
           orgUser.id,
           orgUser.username,
           orgUser.full_name,
           orgUser.role,
           false,
           orgUser.organization_id
-        );
+        ),
+        ...(mobilePermissions ?? {}),
+      };
       const permissions = await listUserPermissions(user.id);
       const token = generateAuthToken({ id: user.id, username: user.username, role: user.role, isSuperAdmin: user.is_super_admin, organizationId: user.organization_id, permissions });
       await createAuthSession(token.jti, user.id, token.exp);

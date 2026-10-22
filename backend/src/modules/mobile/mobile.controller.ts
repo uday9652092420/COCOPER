@@ -1,5 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
+import { randomUUID } from 'node:crypto';
 import { verifyAuthToken } from '../auth/auth.token.js';
+import { hashDiagnosticUserId } from '../auth/auth.repository.js';
 import { AppError } from '../../utils/AppError.js';
 import { getMobileBootstrap as getMobileBootstrapService } from './mobile.service.js';
 import {
@@ -19,22 +21,87 @@ export async function getMobileBootstrapHandler(
   res: Response,
   next: NextFunction
 ) {
+  const requestId = randomUUID();
+  res.setHeader('x-request-id', requestId);
+  let diagnosticUserIdHash: string | null = null;
+  let diagnosticOrganizationId: string | null = null;
+
   try {
     const token = getBearerToken(req);
     const claims = token ? await verifyAuthToken(token) : null;
 
     if (!claims) {
-      return next(new AppError('A valid Bearer token is required', 401));
+      console.info('mobile.permission_response', {
+        requestId,
+        clientType: 'mobile',
+        endpoint: 'GET /api/mobile/bootstrap',
+        httpStatus: 401,
+        userIdHash: diagnosticUserIdHash,
+        userFieldsPresent: false,
+      });
+      return next(new AppError('A valid bearer token is required', 401));
     }
+    diagnosticUserIdHash = hashDiagnosticUserId(claims.sub);
 
-    const bootstrap = await getMobileBootstrapService(claims.sub);
+    const bootstrap = await getMobileBootstrapService(claims.sub, requestId);
 
     if (!bootstrap) {
+      console.info('mobile.permission_response', {
+        requestId,
+        clientType: 'mobile',
+        endpoint: 'GET /api/mobile/bootstrap',
+        httpStatus: 401,
+        userIdHash: diagnosticUserIdHash,
+        userFieldsPresent: false,
+      });
       return next(new AppError('Authenticated organization user not found', 401));
     }
+    diagnosticOrganizationId = bootstrap.organization.id;
+
+    if (!bootstrap.user.mobile_app_login) {
+      console.info('mobile.permission_response', {
+        requestId,
+        clientType: 'mobile',
+        endpoint: 'GET /api/mobile/bootstrap',
+        httpStatus: 403,
+        userIdHash: diagnosticUserIdHash,
+        organizationId: diagnosticOrganizationId,
+        userFieldsPresent: true,
+        mobile_app_login_type: typeof bootstrap.user.mobile_app_login,
+        mobile_app_labour_attendance_type: typeof bootstrap.user.mobile_app_labour_attendance,
+        mobile_app_login: bootstrap.user.mobile_app_login,
+        mobile_app_labour_attendance: bootstrap.user.mobile_app_labour_attendance,
+      });
+      return next(new AppError('Mobile app access is not enabled for this user.', 403));
+    }
+
+    console.info('mobile.permission_response', {
+      requestId,
+      clientType: 'mobile',
+      userIdHash: hashDiagnosticUserId(bootstrap.user.id),
+      organizationId: diagnosticOrganizationId,
+      endpoint: 'GET /api/mobile/bootstrap',
+      httpStatus: 200,
+      mobile_app_login_present: typeof bootstrap.user.mobile_app_login === 'boolean',
+      mobile_app_login_type: typeof bootstrap.user.mobile_app_login,
+      mobile_app_labour_attendance_present:
+        typeof bootstrap.user.mobile_app_labour_attendance === 'boolean',
+      mobile_app_labour_attendance_type: typeof bootstrap.user.mobile_app_labour_attendance,
+      mobile_app_login: bootstrap.user.mobile_app_login,
+      mobile_app_labour_attendance: bootstrap.user.mobile_app_labour_attendance,
+    });
 
     return res.status(200).json(bootstrap);
   } catch (error) {
+    console.info('mobile.permission_response', {
+      requestId,
+      clientType: 'mobile',
+      endpoint: 'GET /api/mobile/bootstrap',
+      httpStatus: error instanceof AppError ? error.statusCode : 500,
+      userIdHash: diagnosticUserIdHash,
+      organizationId: diagnosticOrganizationId,
+      userFieldsPresent: false,
+    });
     if (error instanceof AppError) return next(error);
     return next(new AppError('Failed to load mobile bootstrap data', 500, { cause: error }));
   }
@@ -43,7 +110,7 @@ export async function getMobileBootstrapHandler(
 async function getClaims(req: Request) {
   const token = getBearerToken(req);
   const claims = token ? await verifyAuthToken(token) : null;
-  if (!claims) throw new AppError('A valid Bearer token is required', 401);
+  if (!claims) throw new AppError('A valid bearer token is required', 401);
   return claims;
 }
 

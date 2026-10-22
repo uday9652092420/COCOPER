@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { verifyAuthToken } from '../modules/auth/auth.token.js';
+import { getMobileAppPermissions } from '../modules/auth/auth.repository.js';
 import { pool } from '../config/db.js';
 
 const LEGACY_REPORT_MODULES = new Set([
@@ -13,7 +14,18 @@ const LEGACY_REPORT_MODULES = new Set([
   'outstanding',
 ]);
 
-async function hasModulePermission(userId: string, moduleCode: string, action: string): Promise<boolean> {
+async function hasModulePermission(
+  userId: string,
+  moduleCode: string,
+  action: string,
+  organizationId: string | null,
+): Promise<boolean> {
+  if (moduleCode === 'mobile-app' && action === 'labour-attendance') {
+    if (!organizationId) return false;
+    const permissions = await getMobileAppPermissions(userId, organizationId);
+    return permissions.mobile_app_login && permissions.mobile_app_labour_attendance;
+  }
+
   const permissions = [`${moduleCode}.${action}`];
   if (action === 'read' && LEGACY_REPORT_MODULES.has(moduleCode)) {
     permissions.push('reports.read');
@@ -49,12 +61,13 @@ export function requireModulePermission(moduleCode: string, action: string) {
       return;
     }
 
-    if (claims.isSuperAdmin || claims.role.trim().toUpperCase() === 'OWNER') {
+    const requiresMobileAttendancePermission = moduleCode === 'mobile-app' && action === 'labour-attendance';
+    if (!requiresMobileAttendancePermission && (claims.isSuperAdmin || claims.role.trim().toUpperCase() === 'OWNER')) {
       next();
       return;
     }
 
-    if (!await hasModulePermission(claims.sub, moduleCode, action)) {
+    if (!await hasModulePermission(claims.sub, moduleCode, action, claims.organizationId)) {
       res.status(403).json({ success: false, message: `Permission required: ${moduleCode}.${action}` });
       return;
     }
@@ -87,11 +100,12 @@ export function requireModulePermissionForBody(
       res.status(403).json({ success: false, message: 'Organization access is not allowed.' });
       return;
     }
-    if (claims.isSuperAdmin || claims.role.trim().toUpperCase() === 'OWNER') {
+    const requiresMobileAttendancePermission = moduleCode === 'mobile-app' && action === 'labour-attendance';
+    if (!requiresMobileAttendancePermission && (claims.isSuperAdmin || claims.role.trim().toUpperCase() === 'OWNER')) {
       next();
       return;
     }
-    if (!await hasModulePermission(claims.sub, moduleCode, action)) {
+    if (!await hasModulePermission(claims.sub, moduleCode, action, claims.organizationId)) {
       res.status(403).json({ success: false, message: `Permission required: ${moduleCode}.${action}` });
       return;
     }

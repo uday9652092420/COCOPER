@@ -36,10 +36,32 @@ const LabourAttendanceReportPage: React.FC = () => {
     void loadRows()
   }, [loadRows])
 
-  const formatDate = (value: string) =>
-    value ? new Date(`${value}T00:00:00`).toLocaleDateString() : '-'
-  const formatTime = (value: string | null) =>
-    value ? new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '-'
+  const formatDate = (value: string) => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
+    if (!match) return '-'
+
+    const [, year, month, day] = match
+    const date = new Date(Number(year), Number(month) - 1, Number(day))
+    if (date.getFullYear() !== Number(year) || date.getMonth() !== Number(month) - 1 || date.getDate() !== Number(day)) {
+      return '-'
+    }
+    return date.toLocaleDateString()
+  }
+  const formatTime = (value: string | null) => {
+    if (!value) return '-'
+
+    let time = new Date(value)
+    if (Number.isNaN(time.getTime())) {
+      const match = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(value)
+      if (!match) return '-'
+      const hours = Number(match[1])
+      const minutes = Number(match[2])
+      if (hours > 23 || minutes > 59) return '-'
+      time = new Date(2000, 0, 1, hours, minutes)
+    }
+
+    return time.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })
+  }
 
   return (
     <div>

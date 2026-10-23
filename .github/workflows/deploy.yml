@@ -269,6 +269,10 @@ jobs:
           # never baked into an image.
           cp db/initial/backup.sql "${ROOT}/db/initial/"
           cp db/migrate/*          "${ROOT}/db/migrate/"
+          cp db/27_branch_attendance_geofence.sql "${ROOT}/db/"
+          cp db/28_labour_loading_amount_columns.sql "${ROOT}/db/"
+          cp db/29_labour_attendance_schema.sql "${ROOT}/db/"
+          cp db/30_startup_schema_compatibility.sql "${ROOT}/db/"
 
           # Vhosts for the HOST nginx, which is the edge on this server (it
           # already owns 80/443 for other websites). sync-host-nginx.sh installs

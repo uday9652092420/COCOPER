@@ -15,9 +15,8 @@
 # applied on an environment it is skipped forever - edit it in place will NOT
 # re-run it. Ship a new numbered file instead.
 #
-# Note that backend/src/config/db.ts also runs a large block of idempotent DDL
-# on every boot. Anything added here is applied BEFORE that, so prefer this
-# folder for new schema work and treat db.ts as legacy.
+# The backend no longer runs schema DDL during startup. Keep schema changes in
+# this versioned migration directory so deployment and tracking stay explicit.
 #
 # Required environment: DB_HOST, DB_USER, DB_NAME, DB_PASSWORD
 # Optional:              DB_PORT (5432), MIGRATE_DIR (script's own directory)

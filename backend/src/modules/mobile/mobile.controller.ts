@@ -7,9 +7,13 @@ import { getMobileBootstrap as getMobileBootstrapService } from './mobile.servic
 import {
   checkoutMobileAttendanceRepo,
   createMobileAttendanceRepo,
-  listMobileAttendanceRepo,
+  getTodayMobileAttendanceRepo,
+  getOpenMobileAttendanceContextRepo,
+  listAssignedAttendanceBranchesRepo,
+  listMyMobileAttendanceRepo,
   resolveAssignedBranchRepo,
 } from './mobileAttendance.repository.js';
+import { isWithinAttendanceGeofence, parseCoordinates } from './geofence.js';
 
 function getBearerToken(req: Request): string {
   const authorization = req.header('authorization') ?? '';
@@ -118,54 +122,193 @@ function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
+async function recordMobileCheckIn(req: Request) {
+  const claims = await getClaims(req);
+  const scope = await resolveAttendanceBranchScope(req, claims.sub, claims.organizationId, claims.isSuperAdmin);
+  validateAttendanceLocation(req, scope);
+  const attendance = await createMobileAttendanceRepo(
+    claims.sub, scope.organization_id, scope.branch_id, scope.labour_id!, scope.labour_name!,
+  );
+  return { scope, attendance };
+}
+
 export async function createMobileAttendanceHandler(req: Request, res: Response, next: NextFunction) {
   try {
-    const claims = await getClaims(req);
-    if (claims.isSuperAdmin || !claims.organizationId) {
-      return next(new AppError('Only organization users can record mobile attendance', 403));
-    }
-
-    const labourName = String(req.body?.labour_name ?? '').trim();
-    const branchId = String(req.header('x-branch-id') ?? '').trim();
-    if (!labourName || labourName.length > 200 || !branchId || !isUuid(branchId)) {
-      return next(new AppError('A valid labour_name and x-branch-id are required', 422));
-    }
-
-    const scope = await resolveAssignedBranchRepo(claims.sub, branchId);
-    if (!scope) return next(new AppError('Branch is not assigned to this user', 403));
-
-    const row = await createMobileAttendanceRepo(claims.sub, scope.organization_id, scope.branch_id, labourName);
-    return res.status(201).json({ success: true, data: row });
+    const { scope, attendance } = await recordMobileCheckIn(req);
+    return res.status(201).json({
+      success: true,
+      data: {
+        branch_id: scope.branch_id,
+        business_date: attendance.attendance_date,
+        status: 'CHECKED_IN',
+        attendance,
+      },
+    });
   } catch (error) {
     return next(error instanceof AppError ? error : new AppError('Failed to record mobile attendance', 500, { cause: error }));
   }
 }
 
-export async function checkoutMobileAttendanceHandler(req: Request<{ id: string }>, res: Response, next: NextFunction) {
+function statusForAttendance(attendance: { out_time: string | null } | null): string {
+  if (!attendance) return 'NOT_CHECKED_IN';
+  return attendance.out_time === null ? 'CHECKED_IN' : 'CHECKED_OUT';
+}
+
+async function resolveAttendanceBranchScope(
+  req: Request,
+  userId: string,
+  organizationId: string | null,
+  isSuperAdmin: boolean,
+) {
+  if (isSuperAdmin || !organizationId) {
+    throw new AppError('Only organization users can access mobile attendance', 403, { code: 'ORGANIZATION_USER_REQUIRED' });
+  }
+  const branchId = String(req.header('x-branch-id') ?? '').trim();
+  if (!branchId || !isUuid(branchId)) {
+    throw new AppError('A valid x-branch-id header is required', 422, { code: 'BRANCH_ID_REQUIRED' });
+  }
+  const scope = await resolveAssignedBranchRepo(userId, organizationId, branchId);
+  if (!scope) {
+    throw new AppError('Branch is not assigned to this user in the active organization', 403, { code: 'BRANCH_NOT_ASSIGNED' });
+  }
+  if (!scope.labour_id || !scope.labour_name) {
+    throw new AppError('This mobile user is not linked to an active labour master record', 403, { code: 'LABOUR_LINK_REQUIRED' });
+  }
+  return scope;
+}
+
+function validateAttendanceLocation(
+  req: Request,
+  scope: { latitude: number | null; longitude: number | null; attendance_radius_meters: number; attendance_geofence_enabled: boolean },
+): void {
+  if (!scope.attendance_geofence_enabled) return;
+  const coordinates = parseCoordinates(req.body?.latitude, req.body?.longitude);
+  if (!isWithinAttendanceGeofence(coordinates, scope)) {
+    throw new AppError('Device location is outside the assigned branch attendance geofence', 403, { code: 'GEOFENCE_VIOLATION' });
+  }
+}
+
+export async function getTodayMobileAttendanceHandler(req: Request, res: Response, next: NextFunction) {
   try {
     const claims = await getClaims(req);
-    if (!isUuid(req.params.id)) {
-      return next(new AppError('A valid attendance id is required', 422));
+    const scope = await resolveAttendanceBranchScope(req, claims.sub, claims.organizationId, claims.isSuperAdmin);
+    const today = await getTodayMobileAttendanceRepo(
+      claims.sub, scope.organization_id, scope.branch_id, scope.labour_id!,
+    );
+    return res.status(200).json({
+      success: true,
+      data: {
+        branch_id: scope.branch_id,
+        business_date: today.business_date,
+        status: statusForAttendance(today.attendance),
+        attendance: today.attendance,
+      },
+    });
+  } catch (error) {
+    return next(error instanceof AppError ? error : new AppError('Failed to load today attendance', 500, { cause: error }));
+  }
+}
+
+export async function checkoutMobileAttendanceHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const claims = await getClaims(req);
+    const scope = await resolveAttendanceBranchScope(req, claims.sub, claims.organizationId, claims.isSuperAdmin);
+    const today = await getTodayMobileAttendanceRepo(
+      claims.sub, scope.organization_id, scope.branch_id, scope.labour_id!,
+    );
+    if (!today.attendance) {
+      return next(new AppError('No check-in exists for this branch and business date', 404, { code: 'CHECK_IN_NOT_FOUND' }));
     }
-    const row = await checkoutMobileAttendanceRepo(claims.sub, req.params.id);
-    if (!row) return next(new AppError('Open attendance record not found', 404));
-    return res.status(200).json({ success: true, data: row });
+    if (today.attendance.out_time !== null) {
+      return next(new AppError('Attendance has already been checked out', 409, { code: 'ATTENDANCE_ALREADY_CHECKED_OUT' }));
+    }
+    validateAttendanceLocation(req, scope);
+    const attendance = await checkoutMobileAttendanceRepo(
+      claims.sub, scope.organization_id, scope.branch_id, scope.labour_id!,
+    );
+    if (!attendance) {
+      return next(new AppError('Attendance has already been checked out', 409, { code: 'ATTENDANCE_ALREADY_CHECKED_OUT' }));
+    }
+    return res.status(200).json({
+      success: true,
+      data: {
+        branch_id: scope.branch_id,
+        business_date: attendance.attendance_date,
+        status: 'CHECKED_OUT',
+        attendance,
+      },
+    });
   } catch (error) {
     return next(error instanceof AppError ? error : new AppError('Failed to close mobile attendance', 500, { cause: error }));
+  }
+}
+
+export async function legacyCheckoutMobileAttendanceHandler(
+  req: Request<{ id: string }>,
+  res: Response,
+  next: NextFunction,
+) {
+  res.setHeader('Deprecation', 'true');
+  res.setHeader('Link', '</api/mobile/labour-attendance/check-out>; rel="successor-version"');
+  try {
+    const claims = await getClaims(req);
+    if (claims.isSuperAdmin || !claims.organizationId) {
+      return next(new AppError('Only organization users can close mobile attendance', 403));
+    }
+    if (!isUuid(req.params.id)) {
+      return next(new AppError('A valid attendance id is required', 422, { code: 'ATTENDANCE_ID_INVALID' }));
+    }
+    const openAttendance = await getOpenMobileAttendanceContextRepo(
+      claims.sub, claims.organizationId, req.params.id,
+    );
+    if (!openAttendance) return next(new AppError('Open attendance record not found', 404, { code: 'ATTENDANCE_NOT_FOUND' }));
+    const scope = await resolveAssignedBranchRepo(
+      claims.sub, claims.organizationId, openAttendance.branch_id,
+    );
+    if (!scope || !scope.labour_id || !scope.labour_name) {
+      return next(new AppError('Attendance branch is not assigned to this user', 403, { code: 'BRANCH_NOT_ASSIGNED' }));
+    }
+    validateAttendanceLocation(req, scope);
+    const attendance = await checkoutMobileAttendanceRepo(
+      claims.sub, claims.organizationId, scope.branch_id, scope.labour_id, req.params.id,
+    );
+    if (!attendance) return next(new AppError('Open attendance record not found', 404, { code: 'ATTENDANCE_NOT_FOUND' }));
+    return res.status(200).json({ success: true, data: attendance });
+  } catch (error) {
+    return next(error instanceof AppError ? error : new AppError('Failed to close mobile attendance', 500, { cause: error }));
+  }
+}
+
+export function legacyCreateMobileAttendanceHandler(req: Request, res: Response, next: NextFunction) {
+  res.setHeader('Deprecation', 'true');
+  res.setHeader('Link', '</api/mobile/labour-attendance/check-in>; rel="successor-version"');
+  return recordMobileCheckIn(req)
+    .then(({ attendance }) => res.status(201).json({ success: true, data: attendance }))
+    .catch((error) => next(error instanceof AppError
+      ? error
+      : new AppError('Failed to record mobile attendance', 500, { cause: error })));
+}
+
+export async function listAssignedAttendanceBranchesHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const claims = await getClaims(req);
+    if (claims.isSuperAdmin || !claims.organizationId) {
+      return next(new AppError('Only organization users can view attendance branch configuration', 403));
+    }
+    const branches = await listAssignedAttendanceBranchesRepo(claims.sub, claims.organizationId);
+    return res.status(200).json({ success: true, data: branches });
+  } catch (error) {
+    return next(error instanceof AppError ? error : new AppError('Failed to load attendance branch configuration', 500, { cause: error }));
   }
 }
 
 export async function listMobileAttendanceHandler(req: Request, res: Response, next: NextFunction) {
   try {
     const claims = await getClaims(req);
-    if (claims.isSuperAdmin || !claims.organizationId) {
-      return next(new AppError('Only organization users can view mobile attendance', 403));
-    }
-    const branchId = String(req.header('x-branch-id') ?? '').trim() || undefined;
-    if (branchId && !(await resolveAssignedBranchRepo(claims.sub, branchId))) {
-      return next(new AppError('Branch is not assigned to this user', 403));
-    }
-    const rows = await listMobileAttendanceRepo(claims.organizationId, branchId);
+    const scope = await resolveAttendanceBranchScope(req, claims.sub, claims.organizationId, claims.isSuperAdmin);
+    const rows = await listMyMobileAttendanceRepo(
+      claims.sub, scope.organization_id, scope.branch_id, scope.labour_id!,
+    );
     return res.status(200).json({ success: true, data: rows });
   } catch (error) {
     return next(error instanceof AppError ? error : new AppError('Failed to load mobile attendance', 500, { cause: error }));

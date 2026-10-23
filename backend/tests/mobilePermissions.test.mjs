@@ -5,7 +5,7 @@ import test from 'node:test';
 
 process.env.JWT_SECRET = 'mobile-permission-test-secret';
 
-const [{ default: express }, { default: bcrypt }, { pool }, { default: authRoutes }, { default: mobileRoutes }, { default: labourAttendanceRoutes }, { errorHandler }] =
+const [{ default: express }, { default: bcrypt }, { pool }, { default: authRoutes }, { default: mobileRoutes }, { default: labourAttendanceRoutes }, { default: branchesRoutes }, { errorHandler }] =
   await Promise.all([
     import('express'),
     import('bcryptjs'),
@@ -13,6 +13,7 @@ const [{ default: express }, { default: bcrypt }, { pool }, { default: authRoute
     import('../src/modules/auth/auth.routes.ts'),
     import('../src/modules/mobile/mobile.routes.ts'),
     import('../src/modules/labour-attendance/labourAttendance.routes.ts'),
+    import('../src/modules/branches/branches.routes.ts'),
     import('../src/middleware/errorHandler.ts'),
   ]);
 
@@ -59,6 +60,10 @@ function installDatabaseStub(users) {
     if (sql.includes('FROM labour_attendance')) return { rows: [], rowCount: 0 };
 
     if (sql.includes('FROM mobile_labour_attendance')) return { rows: [], rowCount: 0 };
+
+    if (sql.includes('FROM user_branches ub') && sql.includes('ORDER BY ub.is_default')) {
+      return { rows: [], rowCount: 0 };
+    }
 
     if (sql.includes('BOOL_OR(up.permission_code')) {
       const [userId, organizationId, loginPermission, attendancePermission] = values;
@@ -185,6 +190,7 @@ async function startApi() {
   app.use('/api/auth', authRoutes);
   app.use('/api/mobile', mobileRoutes);
   app.use('/api/labour-attendance', labourAttendanceRoutes);
+  app.use('/api/branches', branchesRoutes);
   app.use(errorHandler);
   const server = createServer(app);
   server.listen(0, '127.0.0.1');
@@ -300,7 +306,10 @@ test('mobile permission response contract and access rules', async (t) => {
   }
 
   await t.test('explicit web login preserves its existing response shape', async () => {
-    const user = createUser('user-web', 'org-a', 'web@example.test', []);
+    const user = createUser('user-web', 'org-a', 'web@example.test', [
+      'dashboard.read',
+      'item.read',
+    ]);
     installDatabaseStub([user]);
     const api = await startApi();
     try {
@@ -313,6 +322,7 @@ test('mobile permission response contract and access rules', async (t) => {
       const result = await response.json();
       assert.equal('mobile_app_login' in result.user, false);
       assert.equal('mobile_app_labour_attendance' in result.user, false);
+      assert.deepEqual(result.user.permissions, ['dashboard.read', 'item.read']);
 
       const bootstrapResponse = await fetch(`${api.baseUrl}/mobile/bootstrap`, {
         headers: { authorization: `Bearer ${result.token}` },
@@ -404,7 +414,7 @@ test('mobile permission response contract and access rules', async (t) => {
       const allowed = await fetch(`${api.baseUrl}/mobile/labour-attendance`, {
         headers: { authorization: `Bearer ${tokens.get(users[0].id)}` },
       });
-      assert.equal(allowed.status, 200);
+      assert.equal(allowed.status, 422);
 
       const deniedRequests = [
         { method: 'GET', path: '/mobile/labour-attendance' },
@@ -594,7 +604,7 @@ test('web and mobile Labour Attendance authorization remain independent', async 
       const mobileAllowed = await fetch(`${api.baseUrl}/mobile/labour-attendance`, {
         headers: { authorization: `Bearer ${granted.body.token}` },
       });
-      assert.equal(mobileAllowed.status, 200);
+      assert.equal(mobileAllowed.status, 422);
 
       const denied = await login(users[3], 'mobile');
       assert.equal(denied.response.status, 200);
@@ -604,6 +614,65 @@ test('web and mobile Labour Attendance authorization remain independent', async 
       });
       assert.equal(mobileDenied.status, 403);
     });
+  } finally {
+    await api.close();
+  }
+});
+
+test('branch geofence updates require permission and cannot change organization scope', async () => {
+  const unauthorized = createUser(
+    'branch-no-edit',
+    'org-a',
+    'branch-no-edit@example.test',
+    [],
+  );
+  const authorized = createUser(
+    'branch-edit',
+    'org-a',
+    'branch-edit@example.test',
+    ['branches.edit'],
+  );
+  installDatabaseStub([unauthorized, authorized]);
+  const api = await startApi();
+
+  try {
+    const login = async (user) => {
+      const response = await fetch(`${api.baseUrl}/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: user.email, password, client: 'web' }),
+      });
+      assert.equal(response.status, 200);
+      return (await response.json()).token;
+    };
+    const unauthorizedToken = await login(unauthorized);
+    const authorizedToken = await login(authorized);
+    const branchId = '123e4567-e89b-42d3-a456-426614174000';
+
+    const denied = await fetch(`${api.baseUrl}/branches/${branchId}`, {
+      method: 'PUT',
+      headers: {
+        authorization: `Bearer ${unauthorizedToken}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ branch_name: 'North', latitude: 17, longitude: 78 }),
+    });
+    assert.equal(denied.status, 403);
+
+    const crossOrganization = await fetch(`${api.baseUrl}/branches/${branchId}`, {
+      method: 'PUT',
+      headers: {
+        authorization: `Bearer ${authorizedToken}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        organization_id: 'org-b',
+        branch_name: 'North',
+        latitude: 17,
+        longitude: 78,
+      }),
+    });
+    assert.equal(crossOrganization.status, 403);
   } finally {
     await api.close();
   }

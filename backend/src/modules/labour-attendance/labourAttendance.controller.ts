@@ -21,9 +21,10 @@ export async function listLabourAttendanceDetailsHandler(req: Request, res: Resp
   try {
     const organizationId = requireOrganizationId(req);
     const branchId = req.header("x-branch-id") || undefined;
-    const rows = await listMobileAttendanceRepo(organizationId, branchId);
+    const rows = await listMobileAttendanceRepo(organizationId, branchId ? [branchId] : undefined);
     const details = rows.map((row) => ({
       id: row.id,
+      labour_id: row.labour_id,
       labour_name: row.labour_name,
       user_id: row.user_id,
       attendance_date: row.attendance_date,

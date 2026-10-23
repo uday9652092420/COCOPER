@@ -6,7 +6,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { AUTH_TOKEN_STORAGE_KEY, login as loginApi, logout as logoutApi } from '../services/authservices/auth.service'
-import { getUserPermissions } from '../services/usersservices/users.service'
 
 /**
  * @description Authenticated user shape.
@@ -61,16 +60,6 @@ export const useAuthStore = create<AuthState>()(
     try {
       const data = await loginApi(username, password)
 
-      // Organization users: load their granted permission codes.
-      let permissions: string[] = []
-      if (!data.user.isSuperAdmin && data.user.id) {
-        try {
-          permissions = await getUserPermissions(data.user.id)
-        } catch {
-          permissions = []
-        }
-      }
-
       const user: AuthUser = {
         id: data.user.id,
         username: data.user.username,
@@ -78,7 +67,7 @@ export const useAuthStore = create<AuthState>()(
         role: data.user.role,
         isSuperAdmin: data.user.isSuperAdmin,
         organizationId: data.user.organizationId,
-        permissions,
+        permissions: data.user.permissions ?? [],
       }
 
       set({

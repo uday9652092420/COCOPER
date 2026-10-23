@@ -15,7 +15,7 @@ import {
 } from '../../services/organizationservices/organization.service'
 import {
   getBranches,
-  getUserBranches,
+  getMyAssignedBranches,
   type Branch,
 } from '../../services/branchesservices/branches.service'
 import { notifyScopeChange } from '../../utils/scopeEvents'
@@ -85,46 +85,42 @@ export const TopBar: React.FC = () => {
   useEffect(() => {
     if (!user) return
 
-    getBranches()
-      .then((list) => {
-        // Super admins see all branches of the currently selected
-        // organization (or all branches when no org is selected).
-        if (user.isSuperAdmin) {
-          setBranches(list)
-          return
-        }
+    const setActiveBranch = (assigned: Branch[], defaultId: string | null) => {
+      setBranches(assigned)
+      const assignedIds = new Set(assigned.map((branch) => branch.id))
+      const storedBranchId = localStorage.getItem('cocoper_branch_id') ?? ''
 
-        // Organization users can only see and access the branches
-        // that have been assigned to them in the User Branches master.
-        getUserBranches(user.id)
-          .then((assignment) => {
-            const assignedIds = new Set(assignment.branch_ids ?? [])
-            const assigned = list.filter((branch) => assignedIds.has(branch.id))
+      if (defaultId && assignedIds.has(defaultId)) {
+        setSelectedBranchId(defaultId)
+        localStorage.setItem('cocoper_branch_id', defaultId)
+      } else if (storedBranchId && assignedIds.has(storedBranchId)) {
+        setSelectedBranchId(storedBranchId)
+      } else if (assigned.length === 1) {
+        setSelectedBranchId(assigned[0].id)
+        localStorage.setItem('cocoper_branch_id', assigned[0].id)
+      } else {
+        setSelectedBranchId('')
+        localStorage.removeItem('cocoper_branch_id')
+      }
+      notifyScopeChange()
+    }
 
-            setBranches(assigned)
+    if (user.isSuperAdmin) {
+      getBranches()
+        .then((list) => setBranches(list))
+        .catch(() => setBranches([]))
+      return
+    }
 
-            const defaultId = assignment.default_branch_id
-            const storedBranchId = localStorage.getItem('cocoper_branch_id') ?? ''
-
-            if (defaultId && assignedIds.has(defaultId)) {
-              setSelectedBranchId(defaultId)
-              localStorage.setItem('cocoper_branch_id', defaultId)
-            } else if (storedBranchId && assignedIds.has(storedBranchId)) {
-              setSelectedBranchId(storedBranchId)
-            } else if (assigned.length > 0) {
-              const first = assigned[0].id
-              setSelectedBranchId(first)
-              localStorage.setItem('cocoper_branch_id', first)
-            } else {
-              setSelectedBranchId('')
-              localStorage.removeItem('cocoper_branch_id')
-            }
-
-            notifyScopeChange()
-          })
-          .catch(() => setBranches(list))
+    getMyAssignedBranches()
+      .then(({ branches: assigned, default_branch_id: defaultId }) =>
+        setActiveBranch(assigned, defaultId),
+      )
+      .catch(() => {
+        setBranches([])
+        setSelectedBranchId('')
+        localStorage.removeItem('cocoper_branch_id')
       })
-      .catch(() => setBranches([]))
   }, [user?.id, user?.isSuperAdmin, selectedOrganizationId])
 
   const handleOrganizationChange = (value: string) => {

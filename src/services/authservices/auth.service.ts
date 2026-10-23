@@ -14,6 +14,7 @@ export interface AuthUserResponse {
   role: string;
   isSuperAdmin: boolean;
   organizationId: string | null;
+  permissions?: string[];
 }
 
 export interface LoginResponse {
@@ -35,6 +36,7 @@ interface LoginRawResponse {
     role: string;
     is_super_admin: boolean;
     organization_id: string | null;
+    permissions?: string[];
   };
   token: string;
   tokenId: string;
@@ -77,6 +79,7 @@ export async function login(
       role: data.user.role,
       isSuperAdmin: data.user.is_super_admin,
       organizationId: data.user.organization_id,
+      permissions: data.user.permissions,
     },
   };
 }

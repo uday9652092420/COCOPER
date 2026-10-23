@@ -4,12 +4,14 @@
  */
 
 import express from 'express';
+import { requireModulePermission } from '../../middleware/modulePermission.js';
 import {
   createBranchHandler,
   deleteBranchHandler,
   getBranchHandler,
   getNextBranchCodeHandler,
   getUserBranchesHandler,
+  listMyAssignedBranchesHandler,
   listBranchesHandler,
   setUserBranchesHandler,
   updateBranchHandler,
@@ -17,13 +19,14 @@ import {
 
 const router = express.Router();
 
-router.get('/', listBranchesHandler);
-router.get('/next-code', getNextBranchCodeHandler);
-router.get('/user-branches/:userId', getUserBranchesHandler);
-router.put('/user-branches/:userId', setUserBranchesHandler);
-router.get('/:id', getBranchHandler);
-router.post('/', createBranchHandler);
-router.put('/:id', updateBranchHandler);
-router.delete('/:id', deleteBranchHandler);
+router.get('/', requireModulePermission('branches', 'read'), listBranchesHandler);
+router.get('/my-branches', listMyAssignedBranchesHandler);
+router.get('/next-code', requireModulePermission('branches', 'create'), getNextBranchCodeHandler);
+router.get('/user-branches/:userId', requireModulePermission('branches', 'read'), getUserBranchesHandler);
+router.put('/user-branches/:userId', requireModulePermission('branches', 'edit'), setUserBranchesHandler);
+router.get('/:id', requireModulePermission('branches', 'read'), getBranchHandler);
+router.post('/', requireModulePermission('branches', 'create'), createBranchHandler);
+router.put('/:id', requireModulePermission('branches', 'edit'), updateBranchHandler);
+router.delete('/:id', requireModulePermission('branches', 'delete'), deleteBranchHandler);
 
 export default router;

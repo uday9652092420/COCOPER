@@ -23,6 +23,7 @@ import {
 import { getRoles, type Role } from '../../services/rolesservices/roles.service'
 import { getStoredOrganizationId } from '../../services/organizationservices/organization.service'
 import { usePermissions } from '../../hooks/usePermissions'
+import { getLabours, type LabourResponse } from '../../services/labourstaffservices/labour.service'
 
 interface UserFormValues {
   username: string
@@ -32,6 +33,7 @@ interface UserFormValues {
   mobileNo: string
   role: string
   status: 'ACTIVE' | 'INACTIVE'
+  labourId: string
 }
 
 const EXISTING_PASSWORD_MASK = '********'
@@ -40,6 +42,7 @@ const UserMasterPage: React.FC = () => {
   const { can } = usePermissions()
   const [records, setRecords] = useState<OrgUser[]>([])
   const [roles, setRoles] = useState<Role[]>([])
+  const [labours, setLabours] = useState<LabourResponse[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [modalOpen, setModalOpen] = useState(false)
@@ -50,12 +53,14 @@ const UserMasterPage: React.FC = () => {
   const loadData = async () => {
     try {
       setLoading(true)
-      const [users, rolesList] = await Promise.all([
+      const [users, rolesList, labourList] = await Promise.all([
         getUsers(),
         getRoles(),
+        getLabours(),
       ])
       setRecords(users)
       setRoles(rolesList)
+      setLabours(labourList)
     } catch (error) {
       console.error(error)
       toast.error('Failed to load users')
@@ -97,6 +102,15 @@ const UserMasterPage: React.FC = () => {
       options: roles.map((r) => ({ label: r.role_name, value: r.role_name })),
     },
     {
+      name: 'labourId',
+      label: 'Linked Labour',
+      type: 'select',
+      options: labours.map((labour) => ({
+        label: `${labour.labour_name} (${labour.id})${labour.status === 'Active' ? '' : ' - Inactive'}`,
+        value: labour.id,
+      })),
+    },
+    {
       name: 'status',
       label: 'Status',
       type: 'select',
@@ -120,6 +134,7 @@ const UserMasterPage: React.FC = () => {
           mobile_no: values.mobileNo,
           role: values.role,
           status: values.status,
+          labour_id: values.labourId || null,
           password: values.password && values.password !== EXISTING_PASSWORD_MASK
             ? values.password
             : undefined,
@@ -150,6 +165,7 @@ const UserMasterPage: React.FC = () => {
           mobile_no: values.mobileNo,
           role: values.role,
           status: values.status,
+          labour_id: values.labourId || null,
         })
         toast.success('User created successfully')
       }
@@ -190,6 +206,7 @@ const UserMasterPage: React.FC = () => {
     { key: 'full_name', label: 'Full Name' },
     { key: 'email', label: 'Email' },
     { key: 'role', label: 'Role' },
+    { key: 'labour_name', label: 'Linked Labour' },
     {
       key: 'status',
       label: 'Status',
@@ -255,6 +272,7 @@ const UserMasterPage: React.FC = () => {
                 email: editing.email ?? '',
                 mobileNo: editing.mobile_no ?? '',
                 role: editing.role ?? '',
+                labourId: editing.labour_id ?? '',
                 status: String(editing.status).toUpperCase() === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE',
               }
             : {
@@ -264,6 +282,7 @@ const UserMasterPage: React.FC = () => {
                 email: '',
                 mobileNo: '',
                 role: roles[0]?.role_name ?? '',
+                labourId: '',
                 status: 'ACTIVE',
               }
         }

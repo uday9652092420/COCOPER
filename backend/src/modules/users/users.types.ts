@@ -13,6 +13,8 @@ export interface OrgUser {
   role: string;
   branch_id: string | null;
   branch_name: string | null;
+  labour_id: string | null;
+  labour_name: string | null;
   status: string;
   is_primary_user: boolean;
   last_login_at: string | null;
@@ -29,6 +31,7 @@ export interface UserCreateDTO {
   mobile_no?: string | null;
   role?: string | null;
   branch_id?: string | null;
+  labour_id?: string | null;
   status?: string;
 }
 
@@ -38,6 +41,7 @@ export interface UserUpdateDTO {
   mobile_no?: string | null;
   role?: string | null;
   branch_id?: string | null;
+  labour_id?: string | null;
   status?: string;
   password?: string | null;
 }

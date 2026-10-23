@@ -293,6 +293,121 @@ Already applied in this repository:
 | Remove broken dep | `"web-creator": "file:.."` deleted from `backend/package.json`; `backend/package-lock.json` regenerated |
 | Secrets out of git | `.gitignore` extended, `.env` reset to the local-dev default |
 
+### Existing UAT database migration
+
+The UAT workflow stages and runs only SQL migrations in `db/migrate/`; it does
+not run `db/deploy_fresh.sql`. For this change, push the application together
+with `db/migrate/27_branch_attendance_geofence.sql` and
+`db/migrate/28_labour_loading_amount_columns.sql` and
+`db/migrate/29_labour_attendance_schema.sql` and
+`db/migrate/30_startup_schema_compatibility.sql`. The migration runner applies
+these files in lexical order, records each filename in `schema_migrations`, and
+skips them on subsequent deployments. The workflow stages each runner file and
+its shared SQL definition at `db/27_branch_attendance_geofence.sql` and
+`db/28_labour_loading_amount_columns.sql`,
+`db/29_labour_attendance_schema.sql`, and
+`db/30_startup_schema_compatibility.sql`.
+
+Before deploying, back up UAT and inspect assignment/attendance conflicts. The
+migration aborts without changing historical attendance if existing
+cross-organization `user_branches`, duplicate user-to-labour mappings, multiple
+open attendance rows for one user/branch/date, or duplicate mapped attendance
+rows are found. Do not resolve
+those automatically; investigate and correct them with an approved data
+procedure, then retry the deploy. These read-only preflight queries can be run
+against the intended database before deployment:
+
+```sql
+-- User-to-branch assignments that cross organization boundaries.
+SELECT ub.user_id, ub.branch_id, ou.organization_id AS user_organization_id,
+       b.organization_id AS branch_organization_id,
+       ub.organization_id AS assignment_organization_id
+FROM user_branches ub
+JOIN organization_users ou ON ou.id = ub.user_id
+JOIN branches b ON b.id = ub.branch_id
+WHERE (ub.organization_id IS NOT NULL AND ub.organization_id <> ou.organization_id)
+   OR b.organization_id IS NULL
+   OR b.organization_id <> ou.organization_id;
+
+-- A labour record must not be assigned to multiple organization users.
+SELECT labour_id, COUNT(*) AS user_count
+FROM organization_users
+WHERE labour_id IS NOT NULL
+GROUP BY labour_id
+HAVING COUNT(*) > 1;
+
+-- More than one open attendance row for a user/branch/business date.
+SELECT user_id, branch_id, attendance_date, COUNT(*) AS row_count
+FROM mobile_labour_attendance
+WHERE out_time IS NULL
+GROUP BY user_id, branch_id, attendance_date
+HAVING COUNT(*) > 1;
+
+-- More than one mapped attendance row for a labour/branch/business date.
+SELECT labour_id, branch_id, attendance_date, COUNT(*) AS row_count
+FROM mobile_labour_attendance
+WHERE labour_id IS NOT NULL
+GROUP BY labour_id, branch_id, attendance_date
+HAVING COUNT(*) > 1;
+
+-- Duplicate values that can block migration 30 unique indexes.
+SELECT LOWER(email) AS normalized_email, COUNT(*) AS row_count
+FROM organizations
+WHERE email IS NOT NULL
+GROUP BY LOWER(email)
+HAVING COUNT(*) > 1;
+
+SELECT organization_id, code, COUNT(*) AS row_count
+FROM customers
+WHERE organization_id IS NOT NULL AND code IS NOT NULL
+GROUP BY organization_id, code
+HAVING COUNT(*) > 1;
+
+SELECT organization_id, code, COUNT(*) AS row_count
+FROM suppliers
+WHERE organization_id IS NOT NULL AND code IS NOT NULL
+GROUP BY organization_id, code
+HAVING COUNT(*) > 1;
+
+SELECT organization_id, COUNT(*) AS row_count
+FROM roles
+WHERE is_system_role = TRUE AND role_name = 'OWNER'
+GROUP BY organization_id
+HAVING COUNT(*) > 1;
+
+SELECT LOWER(email) AS normalized_email, COUNT(*) AS row_count
+FROM organization_users
+WHERE email IS NOT NULL
+GROUP BY LOWER(email)
+HAVING COUNT(*) > 1;
+
+SELECT source_id, item_id, stock_type, COUNT(*) AS row_count
+FROM item_stock_ledger
+GROUP BY source_id, item_id, stock_type
+HAVING COUNT(*) > 1;
+
+SELECT organization_id, receipt_no, COUNT(*) AS row_count
+FROM customer_receipts
+WHERE organization_id IS NOT NULL AND receipt_no IS NOT NULL
+GROUP BY organization_id, receipt_no
+HAVING COUNT(*) > 1;
+
+SELECT organization_id, payment_number, COUNT(*) AS row_count
+FROM supplier_payments
+WHERE organization_id IS NOT NULL
+GROUP BY organization_id, payment_number
+HAVING COUNT(*) > 1;
+```
+
+Existing UAT installs must **never** run `db/deploy_fresh.sql`.
+
+The migration is transaction-wrapped by `db/migrate/run-migrations.sh` and
+tracked by filename. Rollback is not automatic: roll back application code
+first, preserve any administrator-entered coordinates or labour mappings, and
+use a separately reviewed reverse migration if removal is truly necessary.
+Removing a migration's tracking row alone causes it to run again; it is not a
+schema rollback.
+
 **Still to do by hand** — `.env` and `backend/.env` are already tracked, so
 `.gitignore` alone does not untrack them:
 
@@ -563,9 +678,12 @@ Rules:
 - Write idempotent DDL where practical (`IF NOT EXISTS`, `IF EXISTS`) — the whole
   file is wrapped in one transaction, but a retry after a partial failure is
   still easier to reason about.
-- Note that `backend/src/config/db.ts` `initializeDatabase()` **also** runs a
-  large block of idempotent DDL on every boot, before the server listens. That is
-  legacy. New schema work belongs in `db/migrate/`, which runs first.
+- `backend/src/config/db.ts` `initializeDatabase()` now performs connectivity
+  and required-column preflight only. Schema changes are applied by the
+  migration runner before application startup. Migration 30 carries forward
+  legacy compatibility DDL without repeating startup data backfills; migration
+  09 owns the primary-user email backfill, and migration 12 owns the
+  purchase-invoice outstanding-balance backfill.
 
 ### Inspect a running environment
 
@@ -771,6 +889,12 @@ npm run dev:all        # esbuild watch + tsx watch backend
 **Do not** set it to a relative `/api` — the esbuild dev server has no `/api`
 proxy, so every request would 404. The container build writes its own `.env`;
 this file is not used by Docker (`.dockerignore` excludes it).
+
+Browser geolocation requires a secure context. When running locally, use the
+`http://localhost:<port>` URL printed by the dev server on the same computer;
+the `http://<LAN-IP>:<port>` URL is not trusted for location access. Other
+devices on the LAN need the app served over HTTPS. Branch coordinates can also
+be entered manually.
 
 To run the full containerised stack locally, see Phase 2 in §3.
 

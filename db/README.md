@@ -27,9 +27,13 @@ following files in dependency order:
 1. Core types and extensions
 2. Organizations, users, roles, branches, permissions and profile documents
 3. Master tables and their child tables
-4. Direct Sales base tables
-5. `06_transaction_tables.sql` for Purchase Orders, Purchase Invoices, Sales Orders and direct-sale gunny bags
-6. Loading & Dispatch, Customer Receipts and Supplier Payments
+4. `28_labour_loading_amount_columns.sql` after `labour_master.sql`
+5. `27_branch_attendance_geofence.sql` after the branch, labour, organization-user and mobile attendance tables
+6. `18_labour_payment_batches.sql` and `29_labour_attendance_schema.sql`
+7. Direct Sales base tables
+8. `06_transaction_tables.sql` for Purchase Orders, Purchase Invoices, Sales Orders and direct-sale gunny bags
+9. Loading & Dispatch, Customer Receipts and Supplier Payments
+10. `30_startup_schema_compatibility.sql` for legacy startup schema compatibility
 
 ## Optional / legacy files
 
@@ -52,6 +56,43 @@ following files in dependency order:
   item codes are unique within each organization rather than globally. Run
   this migration once when upgrading; fresh installs get the same indexes
   directly from `item_master.sql`.
+- `27_branch_attendance_geofence.sql` adds per-branch geofence settings,
+  the nullable legacy `organization_users.branch_id` field when absent,
+  organization-scoped user-branch assignment constraints, optional
+  organization-user-to-labour mapping, and attendance integrity indexes. It is
+  included by `deploy_fresh.sql` for a fresh install. Existing UAT databases
+  must use `db/migrate/27_branch_attendance_geofence.sql` through the migration
+  runner; **never run `deploy_fresh.sql` against an existing UAT database**.
+  Existing branches receive no coordinates and remain geofence-disabled;
+  existing mobile attendance rows remain unmapped and unchanged.
+  The migration aborts if cross-organization branch assignments or duplicate
+  open/linked attendance are found. Review those records before retrying; it
+  never rewrites or deletes historical attendance.
+  Rollback is not automatic: after application code rollback, manually remove
+  the `schema_migrations` entry and run a reviewed reverse migration only if
+  data written to the new columns can be safely discarded. Do not drop the
+  mapping or geofence columns after administrators have populated them.
+- `28_labour_loading_amount_columns.sql` adds the split labour loading fields
+  and conditionally copies legacy `loading_amount` values. It never drops the
+  legacy column. Conflicting non-zero values abort for manual review. Fresh
+  installs already define the split fields in `labour_master.sql`; this
+  migration is safe there because it uses `ADD COLUMN IF NOT EXISTS`.
+- `29_labour_attendance_schema.sql` moves the legacy Web attendance table
+  creation and compatibility changes out of backend startup. It adds missing
+  columns without removing existing constraints or modifying attendance rows.
+- `30_startup_schema_compatibility.sql` moves the remaining legacy startup DDL
+  into the versioned migration runner. It is additive, transactional, and does
+  not drop columns or tables. It intentionally does not repeat legacy data
+  backfills: primary-user email and purchase-invoice outstanding balances are
+  handled by migrations 09 and 12, and repeating the latter could overwrite a
+  legitimately zero outstanding balance.
+  Unique-index creation can fail on existing duplicate business keys; the
+  transaction then rolls back and requires preflight/manual review rather than
+  deleting or rewriting records. Fresh installs include it after all base
+  tables.
+- `17_labour_loading_amounts.sql` is a legacy script that drops
+  `labours.loading_amount`. Do not run it against existing databases. Migration
+  28 preserves that column and blocks on conflicting values for manual review.
 - `06_purchase_invoice_sales_tables.sql` is an old destructive migration that
   drops transaction tables. Do not use it for releases; use the canonical
   `06_transaction_tables.sql` instead.

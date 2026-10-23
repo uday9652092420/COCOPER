@@ -16,6 +16,8 @@ export interface OrgUser {
   role: string;
   branch_id: string | null;
   branch_name: string | null;
+  labour_id: string | null;
+  labour_name: string | null;
   status: string;
   is_primary_user: boolean;
   last_login_at: string | null;
@@ -32,6 +34,7 @@ export interface UserPayload {
   mobile_no?: string | null;
   role?: string | null;
   branch_id?: string | null;
+  labour_id?: string | null;
   status?: string;
 }
 
@@ -55,7 +58,7 @@ export async function createUser(payload: UserPayload): Promise<OrgUser> {
 export async function updateUser(id: string, payload: Partial<UserPayload>): Promise<OrgUser> {
   const response = await fetch(`${API}/users/${id}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getOrgHeader() },
     body: JSON.stringify(payload),
   });
   const data = await response.json();
@@ -64,7 +67,7 @@ export async function updateUser(id: string, payload: Partial<UserPayload>): Pro
 }
 
 export async function deleteUser(id: string): Promise<void> {
-  const response = await fetch(`${API}/users/${id}`, { method: "DELETE" });
+  const response = await fetch(`${API}/users/${id}`, { method: "DELETE", headers: getOrgHeader() });
   if (!response.ok) throw await response.json().catch(() => ({ message: "Failed to delete user" }));
 }
 
@@ -90,13 +93,13 @@ export interface PermissionOptions {
 }
 
 export async function getPermissionOptions(): Promise<PermissionOptions> {
-  const response = await fetch(`${API}/users/permission-options`);
+  const response = await fetch(`${API}/users/permission-options`, { headers: getOrgHeader() });
   if (!response.ok) throw await response.json().catch(() => ({ message: "Failed to load permission options" }));
   return response.json();
 }
 
 export async function getUserPermissions(userId: string): Promise<string[]> {
-  const response = await fetch(`${API}/users/${userId}/permissions`);
+  const response = await fetch(`${API}/users/${userId}/permissions`, { headers: getOrgHeader() });
   if (!response.ok) throw await response.json().catch(() => ({ message: "Failed to load user permissions" }));
   return response.json();
 }
@@ -104,7 +107,7 @@ export async function getUserPermissions(userId: string): Promise<string[]> {
 export async function setUserPermissions(userId: string, permissions: string[]): Promise<string[]> {
   const response = await fetch(`${API}/users/${userId}/permissions`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getOrgHeader() },
     body: JSON.stringify({ permissions }),
   });
   const data = await response.json();

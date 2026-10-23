@@ -22,12 +22,15 @@
 \ir gunny_bag_master.sql
 \ir gunny_bag_bharthi_types.sql
 \ir supplier_master.sql
-\ir 10_customer_supplier_organization_scoping.sql
 \ir customer_master.sql
+\ir 10_customer_supplier_organization_scoping.sql
 \ir labour_master.sql
+\ir 28_labour_loading_amount_columns.sql
 \ir labour_attendance.sql
 \ir mobile_labour_attendance.sql
+\ir 27_branch_attendance_geofence.sql
 \ir 18_labour_payment_batches.sql
+\ir 29_labour_attendance_schema.sql
 \ir bag_purchase.sql
 \ir direct_sales.sql
 \ir 06_transaction_tables.sql
@@ -36,3 +39,4 @@
 \ir 19_loading_dispatch_entries.sql
 \ir customer_receipt.sql
 \ir supplier_payment.sql
+\ir 30_startup_schema_compatibility.sql

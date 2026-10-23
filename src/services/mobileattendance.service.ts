@@ -3,6 +3,7 @@ import { getBranchHeader, getOrgHeader } from '../utils/apiHeaders'
 
 export interface MobileAttendanceDetails {
   id: string
+  labour_id: string | null
   labour_name: string
   user_id: string | null
   attendance_date: string

@@ -26,6 +26,7 @@ import {
   type FieldValues,
   type Path,
   type DefaultValues,
+  type UseFormSetValue,
 } from "react-hook-form";
 import { Eye, EyeOff, X } from "lucide-react";
 
@@ -44,6 +45,9 @@ export interface FormFieldConfig {
     label: string;
     value: string | number;
   }[];
+  min?: number;
+  max?: number;
+  step?: number | "any";
 }
 
 /**
@@ -78,7 +82,9 @@ export interface MasterFormModalProps<
    *
    * Used by Gunny Bag Master for the Bharthi Details grid.
    */
-  customSection?: React.ReactNode;
+  customSection?:
+    | React.ReactNode
+    | ((helpers: { setValue: UseFormSetValue<TValues> }) => React.ReactNode);
 
   onClose: () => void;
 
@@ -342,6 +348,9 @@ export const MasterFormModal = <
                   /* Text / Number */
                   <input
                     type={field.type}
+                    min={field.min}
+                    max={field.max}
+                    step={field.step}
                     readOnly={field.readOnly}
                     className={`w-full rounded-full border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800
                     focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]
@@ -386,7 +395,9 @@ export const MasterFormModal = <
           */}
           {customSection && (
             <div className="mt-0.5">
-              {customSection}
+              {typeof customSection === "function"
+                ? customSection({ setValue })
+                : customSection}
             </div>
           )}
 

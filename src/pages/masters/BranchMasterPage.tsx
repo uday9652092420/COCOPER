@@ -28,7 +28,13 @@ interface BranchFormValues {
   address: string
   contactNo: string
   status: 'ACTIVE' | 'INACTIVE'
+  latitude: string
+  longitude: string
+  attendanceRadiusMeters: string
+  attendanceGeofenceEnabled: 'true' | 'false'
 }
+
+const MAX_ATTENDANCE_RADIUS_METERS = 5000
 
 const BranchMasterPage: React.FC = () => {
   const { can } = usePermissions()
@@ -85,6 +91,45 @@ const BranchMasterPage: React.FC = () => {
         { label: 'Inactive', value: 'INACTIVE' },
       ],
     },
+    {
+      name: 'latitude',
+      label: 'Latitude',
+      type: 'number',
+      section: 'Attendance Geofence',
+      min: -90,
+      max: 90,
+      step: 'any',
+    },
+    {
+      name: 'longitude',
+      label: 'Longitude',
+      type: 'number',
+      section: 'Attendance Geofence',
+      min: -180,
+      max: 180,
+      step: 'any',
+    },
+    {
+      name: 'attendanceRadiusMeters',
+      label: 'Attendance Radius (meters)',
+      type: 'number',
+      section: 'Attendance Geofence',
+      min: 1,
+      max: MAX_ATTENDANCE_RADIUS_METERS,
+      step: 1,
+      required: true,
+    },
+    {
+      name: 'attendanceGeofenceEnabled',
+      label: 'Attendance Geofence',
+      type: 'select',
+      section: 'Attendance Geofence',
+      required: true,
+      options: [
+        { label: 'Enabled', value: 'true' },
+        { label: 'Disabled', value: 'false' },
+      ],
+    },
   ]
 
   const handleAdd = async () => {
@@ -100,7 +145,35 @@ const BranchMasterPage: React.FC = () => {
   }
 
   const handleSave = async (values: BranchFormValues) => {
+    const latitude = values.latitude.trim() === '' ? null : Number(values.latitude)
+    const longitude = values.longitude.trim() === '' ? null : Number(values.longitude)
+    const radius = Number(values.attendanceRadiusMeters)
+    const geofenceEnabled = values.attendanceGeofenceEnabled === 'true'
+
+    if (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) {
+      toast.error('Latitude must be between -90 and 90')
+      return
+    }
+    if (longitude !== null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180)) {
+      toast.error('Longitude must be between -180 and 180')
+      return
+    }
+    if (!Number.isInteger(radius) || radius < 1 || radius > MAX_ATTENDANCE_RADIUS_METERS) {
+      toast.error(`Attendance radius must be between 1 and ${MAX_ATTENDANCE_RADIUS_METERS} meters`)
+      return
+    }
+    if (geofenceEnabled && (latitude === null || longitude === null)) {
+      toast.error('Latitude and longitude are required when attendance geofencing is enabled')
+      return
+    }
+
     try {
+      const geofence = {
+        latitude,
+        longitude,
+        attendance_radius_meters: radius,
+        attendance_geofence_enabled: geofenceEnabled,
+      }
       if (editing) {
         await updateBranch(editing.id, {
           branch_code: values.branchCode,
@@ -108,6 +181,7 @@ const BranchMasterPage: React.FC = () => {
           address: values.address,
           contact_no: values.contactNo,
           status: values.status,
+          ...geofence,
         })
         toast.success('Branch updated successfully')
       } else {
@@ -117,6 +191,7 @@ const BranchMasterPage: React.FC = () => {
           address: values.address,
           contact_no: values.contactNo,
           status: values.status,
+          ...geofence,
         })
         toast.success('Branch created successfully')
       }
@@ -149,6 +224,13 @@ const BranchMasterPage: React.FC = () => {
     { key: 'branch_name', label: 'Branch Name' },
     { key: 'address', label: 'Address' },
     { key: 'contact_no', label: 'Contact No.' },
+    {
+      key: 'attendance_geofence',
+      label: 'Attendance Geofence',
+      render: (row: Branch) => row.attendance_geofence_enabled && row.latitude !== null && row.longitude !== null
+        ? <span>{row.attendance_radius_meters} m · {row.latitude}, {row.longitude}</span>
+        : <span className="text-amber-700">{row.latitude === null || row.longitude === null ? 'Needs configuration' : 'Disabled'}</span>,
+    },
     {
       key: 'status',
       label: 'Status',
@@ -207,9 +289,76 @@ const BranchMasterPage: React.FC = () => {
                 address: editing.address ?? '',
                 contactNo: editing.contact_no ?? '',
                 status: String(editing.status).toUpperCase() === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE',
+                latitude: editing.latitude == null ? '' : String(editing.latitude),
+                longitude: editing.longitude == null ? '' : String(editing.longitude),
+                attendanceRadiusMeters: String(editing.attendance_radius_meters || 100),
+                attendanceGeofenceEnabled: editing.attendance_geofence_enabled ? 'true' : 'false',
               }
-            : { branchCode: nextCode, branchName: '', address: '', contactNo: '', status: 'ACTIVE' }
+            : {
+                branchCode: nextCode,
+                branchName: '',
+                address: '',
+                contactNo: '',
+                status: 'ACTIVE',
+                latitude: '',
+                longitude: '',
+                attendanceRadiusMeters: '100',
+                attendanceGeofenceEnabled: 'true',
+              }
         }
+        customSection={({ setValue }) => (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-2 text-[11px] text-slate-600">
+            <button
+              type="button"
+              onClick={() => {
+                if (!window.isSecureContext) {
+                  toast.error(
+                    'Live location is blocked because this page is not secure. Open http://localhost:8000 on this computer or access Cocoper over HTTPS.',
+                  )
+                  return
+                }
+                if (!navigator.geolocation) {
+                  toast.error('This browser does not support location capture')
+                  return
+                }
+                navigator.geolocation.getCurrentPosition(
+                  ({ coords }) => {
+                    setValue('latitude', coords.latitude.toFixed(6))
+                    setValue('longitude', coords.longitude.toFixed(6))
+                    toast.success('Branch coordinates captured')
+                  },
+                  (error) => {
+                    const message = error.code === error.PERMISSION_DENIED
+                      ? 'Location permission was denied. Allow location access for this site or enter coordinates manually.'
+                      : error.code === error.POSITION_UNAVAILABLE
+                        ? 'This device could not determine its location. Check location services or enter coordinates manually.'
+                        : 'Location request timed out. Try again or enter coordinates manually.'
+                    toast.error(message)
+                  },
+                  { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+                )
+              }}
+              className="rounded-full border border-emerald-200 bg-white px-3 py-1.5 font-medium text-emerald-700 hover:bg-emerald-50"
+            >
+              Capture current location
+            </button>
+            <span>
+              {window.isSecureContext
+                ? 'Location access is requested only after clicking; you may also enter coordinates manually.'
+                : 'This HTTP network address cannot access live location. On this computer, open the secure localhost version; other devices need HTTPS. You can also enter coordinates manually.'}
+            </span>
+            {!window.isSecureContext && window.location.protocol === 'http:' && window.location.hostname !== 'localhost' && (
+              <a
+                href={`http://localhost:${window.location.port}${window.location.pathname}${window.location.search}${window.location.hash}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-emerald-700 underline"
+              >
+                Open localhost version
+              </a>
+            )}
+          </div>
+        )}
         onClose={() => { setModalOpen(false); setEditing(null) }}
         onSave={handleSave}
       />

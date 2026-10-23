@@ -4,6 +4,7 @@
  */
 
 import express from 'express';
+import { requireModulePermission } from '../../middleware/modulePermission.js';
 import {
   createUserHandler,
   deleteUserHandler,
@@ -17,13 +18,13 @@ import {
 
 const router = express.Router();
 
-router.get('/', listUsersHandler);
-router.get('/permission-options', getPermissionOptionsHandler);
-router.get('/:id', getUserHandler);
-router.get('/:id/permissions', getUserPermissionsHandler);
-router.put('/:id/permissions', setUserPermissionsHandler);
-router.post('/', createUserHandler);
-router.put('/:id', updateUserHandler);
-router.delete('/:id', deleteUserHandler);
+router.get('/', requireModulePermission('users', 'read'), listUsersHandler);
+router.get('/permission-options', requireModulePermission('users', 'read'), getPermissionOptionsHandler);
+router.get('/:id', requireModulePermission('users', 'read'), getUserHandler);
+router.get('/:id/permissions', requireModulePermission('users', 'read'), getUserPermissionsHandler);
+router.put('/:id/permissions', requireModulePermission('users', 'edit'), setUserPermissionsHandler);
+router.post('/', requireModulePermission('users', 'create'), createUserHandler);
+router.put('/:id', requireModulePermission('users', 'edit'), updateUserHandler);
+router.delete('/:id', requireModulePermission('users', 'delete'), deleteUserHandler);
 
 export default router;

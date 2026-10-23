@@ -14,6 +14,10 @@ export interface Branch {
   address: string | null;
   contact_no: string | null;
   status: string;
+  latitude: number | null;
+  longitude: number | null;
+  attendance_radius_meters: number;
+  attendance_geofence_enabled: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -25,6 +29,10 @@ export interface BranchPayload {
   address?: string | null;
   contact_no?: string | null;
   status?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  attendance_radius_meters?: number;
+  attendance_geofence_enabled?: boolean;
 }
 
 export async function getBranches(): Promise<Branch[]> {
@@ -54,7 +62,7 @@ export async function createBranch(payload: BranchPayload): Promise<Branch> {
 export async function updateBranch(id: string, payload: Partial<BranchPayload>): Promise<Branch> {
   const response = await fetch(`${API}/branches/${id}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getOrgHeader() },
     body: JSON.stringify(payload),
   });
   const data = await response.json();
@@ -63,13 +71,26 @@ export async function updateBranch(id: string, payload: Partial<BranchPayload>):
 }
 
 export async function deleteBranch(id: string): Promise<void> {
-  const response = await fetch(`${API}/branches/${id}`, { method: "DELETE" });
+  const response = await fetch(`${API}/branches/${id}`, { method: "DELETE", headers: getOrgHeader() });
   if (!response.ok) throw await response.json().catch(() => ({ message: "Failed to delete branch" }));
 }
 
 export interface UserBranchAssignment {
   branch_ids: string[];
   default_branch_id: string | null;
+}
+
+export interface MyAssignedBranches {
+  branches: Branch[];
+  default_branch_id: string | null;
+}
+
+export async function getMyAssignedBranches(): Promise<MyAssignedBranches> {
+  const response = await fetch(`${API}/branches/my-branches`, {
+    headers: getOrgHeader(),
+  });
+  if (!response.ok) throw await response.json().catch(() => ({ message: "Failed to load assigned branches" }));
+  return response.json();
 }
 
 export async function getUserBranches(userId: string): Promise<UserBranchAssignment> {

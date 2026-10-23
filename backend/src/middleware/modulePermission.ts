@@ -40,6 +40,14 @@ async function hasModulePermission(
 
 export function requireModulePermission(moduleCode: string, action: string) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const mobileAttendance = moduleCode === 'mobile-app' && action === 'labour-attendance';
+    const deny = (status: number, code: string, message: string) => {
+      if (mobileAttendance) {
+        res.status(status).json({ success: false, error: { code, message } });
+      } else {
+        res.status(status).json({ success: false, message });
+      }
+    };
     const authorization = req.header('authorization') ?? '';
     const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
     let claims;
@@ -51,28 +59,31 @@ export function requireModulePermission(moduleCode: string, action: string) {
     }
 
     if (!claims) {
-      res.status(401).json({ success: false, message: 'Authentication is required.' });
+      deny(401, 'AUTHENTICATION_REQUIRED', 'Authentication is required.');
       return;
     }
 
     const requestedOrganizationId = req.header('x-organization-id');
     if (!claims.isSuperAdmin && requestedOrganizationId && requestedOrganizationId !== claims.organizationId) {
-      res.status(403).json({ success: false, message: 'Organization access is not allowed.' });
+      deny(403, 'ORGANIZATION_SCOPE_DENIED', 'Organization access is not allowed.');
       return;
     }
 
-    const requiresMobileAttendancePermission = moduleCode === 'mobile-app' && action === 'labour-attendance';
-    if (!requiresMobileAttendancePermission && (claims.isSuperAdmin || claims.role.trim().toUpperCase() === 'OWNER')) {
+    if (!mobileAttendance && (claims.isSuperAdmin || claims.role.trim().toUpperCase() === 'OWNER')) {
       next();
       return;
     }
 
-    if (!await hasModulePermission(claims.sub, moduleCode, action, claims.organizationId)) {
-      res.status(403).json({ success: false, message: `Permission required: ${moduleCode}.${action}` });
+    try {
+      if (await hasModulePermission(claims.sub, moduleCode, action, claims.organizationId)) {
+        next();
+        return;
+      }
+    } catch (error) {
+      next(error);
       return;
     }
-
-    next();
+    deny(403, 'MOBILE_PERMISSION_REQUIRED', `Permission required: ${moduleCode}.${action}`);
   };
 }
 

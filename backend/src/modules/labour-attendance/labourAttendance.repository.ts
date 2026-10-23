@@ -37,7 +37,7 @@ export async function listLabourAttendanceRepository(organizationId: string) {
     `
     SELECT
       id::text AS id,
-      NULL::text AS labour_id,
+      labour_id,
       labour_name,
       'Temporary'::text AS type,
       TO_CHAR(attendance_date, 'YYYY-MM-DD') AS attendance_date,

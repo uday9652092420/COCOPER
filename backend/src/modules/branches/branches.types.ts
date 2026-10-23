@@ -11,6 +11,10 @@ export interface Branch {
   address: string | null;
   contact_no: string | null;
   status: string;
+  latitude: number | null;
+  longitude: number | null;
+  attendance_radius_meters: number;
+  attendance_geofence_enabled: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -22,6 +26,10 @@ export interface BranchCreateDTO {
   address?: string | null;
   contact_no?: string | null;
   status?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  attendance_radius_meters?: number;
+  attendance_geofence_enabled?: boolean;
 }
 
 export interface BranchUpdateDTO {
@@ -30,6 +38,10 @@ export interface BranchUpdateDTO {
   address?: string | null;
   contact_no?: string | null;
   status?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  attendance_radius_meters?: number;
+  attendance_geofence_enabled?: boolean;
 }
 
 export interface UserBranchAssignment {

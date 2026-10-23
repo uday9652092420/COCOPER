@@ -19,13 +19,10 @@ import {
   PERMISSION_MODULES,
 } from './permissions.js';
 import { AppError } from '../../utils/AppError.js';
+import { resolveRequestOrganizationScope } from '../../utils/requestScope.js';
 
-interface UserParams {
+interface UserParams extends Record<string, string> {
   id: string;
-}
-
-function resolveOrganizationId(req: Request): string | undefined {
-  return (req.query.organizationId as string | undefined) || req.header('x-organization-id');
 }
 
 export async function listUsersHandler(
@@ -34,9 +31,11 @@ export async function listUsersHandler(
   next: NextFunction
 ) {
   try {
-    const rows = await listUsersService(resolveOrganizationId(req));
+    const { organizationId } = await resolveRequestOrganizationScope(req);
+    const rows = await listUsersService(organizationId);
     return res.status(200).json(rows);
   } catch (error) {
+    if (error instanceof AppError) return next(error);
     return next(new AppError('Failed to list users', 500, { cause: error }));
   }
 }
@@ -47,10 +46,12 @@ export async function getUserHandler(
   next: NextFunction
 ) {
   try {
-    const row = await getUserByIdService(req.params.id);
+    const { organizationId } = await resolveRequestOrganizationScope(req);
+    const row = await getUserByIdService(req.params.id, organizationId);
     if (!row) return next(new AppError('User not found', 404));
     return res.status(200).json(row);
   } catch (error) {
+    if (error instanceof AppError) return next(error);
     return next(new AppError('Failed to retrieve user', 500, { cause: error }));
   }
 }
@@ -61,7 +62,8 @@ export async function createUserHandler(
   next: NextFunction
 ) {
   try {
-    const created = await createUserService(req.body);
+    const { organizationId } = await resolveRequestOrganizationScope(req, req.body?.organization_id);
+    const created = await createUserService({ ...req.body, organization_id: organizationId });
     return res.status(201).json(created);
   } catch (error) {
     if (error instanceof AppError) return next(error);
@@ -75,7 +77,8 @@ export async function updateUserHandler(
   next: NextFunction
 ) {
   try {
-    const updated = await updateUserService(req.params.id, req.body);
+    const { organizationId } = await resolveRequestOrganizationScope(req, req.body?.organization_id);
+    const updated = await updateUserService(req.params.id, organizationId, req.body);
     if (!updated) return next(new AppError('User not found', 404));
     return res.status(200).json(updated);
   } catch (error) {
@@ -90,20 +93,23 @@ export async function deleteUserHandler(
   next: NextFunction
 ) {
   try {
-    const deleted = await deleteUserService(req.params.id);
+    const { organizationId } = await resolveRequestOrganizationScope(req);
+    const deleted = await deleteUserService(req.params.id, organizationId);
     if (!deleted) return next(new AppError('User not found', 404));
     return res.status(200).json({ message: 'User deleted successfully' });
   } catch (error) {
+    if (error instanceof AppError) return next(error);
     return next(new AppError('Failed to delete user', 500, { cause: error }));
   }
 }
 
 export async function getPermissionOptionsHandler(
-  _req: Request,
+  req: Request,
   res: Response,
   next: NextFunction
 ) {
   try {
+    await resolveRequestOrganizationScope(req);
     return res.status(200).json({
       modules: PERMISSION_MODULES,
       actions: PERMISSION_ACTIONS,
@@ -120,9 +126,11 @@ export async function getUserPermissionsHandler(
   next: NextFunction
 ) {
   try {
-    const codes = await getUserPermissionsService(req.params.id);
+    const { organizationId } = await resolveRequestOrganizationScope(req);
+    const codes = await getUserPermissionsService(req.params.id, organizationId);
     return res.status(200).json(codes);
   } catch (error) {
+    if (error instanceof AppError) return next(error);
     return next(new AppError('Failed to retrieve user permissions', 500, { cause: error }));
   }
 }
@@ -134,9 +142,11 @@ export async function setUserPermissionsHandler(
 ) {
   try {
     const codes = Array.isArray(req.body?.permissions) ? req.body.permissions : [];
-    const updated = await setUserPermissionsService(req.params.id, codes);
+    const { organizationId } = await resolveRequestOrganizationScope(req);
+    const updated = await setUserPermissionsService(req.params.id, codes, organizationId);
     return res.status(200).json(updated);
   } catch (error) {
+    if (error instanceof AppError) return next(error);
     return next(new AppError('Failed to update user permissions', 500, { cause: error }));
   }
 }

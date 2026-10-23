@@ -9,19 +9,17 @@ import {
   deleteBranch as deleteBranchService,
   getBranchById as getBranchByIdService,
   getNextBranchCode as getNextBranchCodeService,
+  listMyAssignedBranches as listMyAssignedBranchesService,
   getUserBranches as getUserBranchesService,
   listBranches as listBranchesService,
   setUserBranches as setUserBranchesService,
   updateBranch as updateBranchService,
 } from './branches.service.js';
 import { AppError } from '../../utils/AppError.js';
+import { resolveRequestOrganizationScope } from '../../utils/requestScope.js';
 
-interface BranchParams {
+interface BranchParams extends Record<string, string> {
   id: string;
-}
-
-function resolveOrganizationId(req: Request): string | undefined {
-  return (req.query.organizationId as string | undefined) || req.header('x-organization-id');
 }
 
 export async function listBranchesHandler(
@@ -30,10 +28,27 @@ export async function listBranchesHandler(
   next: NextFunction
 ) {
   try {
-    const rows = await listBranchesService(resolveOrganizationId(req));
+    const { organizationId } = await resolveRequestOrganizationScope(req);
+    const rows = await listBranchesService(organizationId);
     return res.status(200).json(rows);
   } catch (error) {
+    if (error instanceof AppError) return next(error);
     return next(new AppError('Failed to list branches', 500, { cause: error }));
+  }
+}
+
+export async function listMyAssignedBranchesHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const { claims, organizationId } = await resolveRequestOrganizationScope(req);
+    const result = await listMyAssignedBranchesService(claims.sub, organizationId);
+    return res.status(200).json(result);
+  } catch (error) {
+    if (error instanceof AppError) return next(error);
+    return next(new AppError('Failed to list assigned branches', 500, { cause: error }));
   }
 }
 
@@ -43,9 +58,11 @@ export async function getNextBranchCodeHandler(
   next: NextFunction
 ) {
   try {
-    const code = await getNextBranchCodeService(resolveOrganizationId(req));
+    const { organizationId } = await resolveRequestOrganizationScope(req);
+    const code = await getNextBranchCodeService(organizationId);
     return res.status(200).json({ code });
   } catch (error) {
+    if (error instanceof AppError) return next(error);
     return next(new AppError('Failed to generate branch code', 500, { cause: error }));
   }
 }
@@ -56,10 +73,12 @@ export async function getBranchHandler(
   next: NextFunction
 ) {
   try {
-    const row = await getBranchByIdService(req.params.id);
+    const { organizationId } = await resolveRequestOrganizationScope(req);
+    const row = await getBranchByIdService(req.params.id, organizationId);
     if (!row) return next(new AppError('Branch not found', 404));
     return res.status(200).json(row);
   } catch (error) {
+    if (error instanceof AppError) return next(error);
     return next(new AppError('Failed to retrieve branch', 500, { cause: error }));
   }
 }
@@ -74,15 +93,15 @@ export async function createBranchHandler(
   }
 
   try {
-    const organizationId = resolveOrganizationId(req);
+    const { organizationId } = await resolveRequestOrganizationScope(req, req.body?.organization_id);
 
     const created = await createBranchService({
       ...req.body,
-      organization_id: req.body.organization_id ?? organizationId ?? null,
-    });
+    }, organizationId);
 
     return res.status(201).json(created);
   } catch (error) {
+    if (error instanceof AppError) return next(error);
     return next(new AppError('Failed to create branch', 500, { cause: error }));
   }
 }
@@ -97,10 +116,12 @@ export async function updateBranchHandler(
   }
 
   try {
-    const updated = await updateBranchService(req.params.id, req.body);
+    const { organizationId } = await resolveRequestOrganizationScope(req, req.body?.organization_id);
+    const updated = await updateBranchService(req.params.id, organizationId, req.body);
     if (!updated) return next(new AppError('Branch not found', 404));
     return res.status(200).json(updated);
   } catch (error) {
+    if (error instanceof AppError) return next(error);
     return next(new AppError('Failed to update branch', 500, { cause: error }));
   }
 }
@@ -111,15 +132,17 @@ export async function deleteBranchHandler(
   next: NextFunction
 ) {
   try {
-    const deleted = await deleteBranchService(req.params.id);
+    const { organizationId } = await resolveRequestOrganizationScope(req);
+    const deleted = await deleteBranchService(req.params.id, organizationId);
     if (!deleted) return next(new AppError('Branch not found', 404));
     return res.status(200).json({ message: 'Branch deleted successfully' });
   } catch (error) {
+    if (error instanceof AppError) return next(error);
     return next(new AppError('Failed to delete branch', 500, { cause: error }));
   }
 }
 
-interface UserBranchParams {
+interface UserBranchParams extends Record<string, string> {
   userId: string;
 }
 
@@ -129,9 +152,11 @@ export async function getUserBranchesHandler(
   next: NextFunction
 ) {
   try {
-    const result = await getUserBranchesService(req.params.userId);
+    const { organizationId } = await resolveRequestOrganizationScope(req);
+    const result = await getUserBranchesService(req.params.userId, organizationId);
     return res.status(200).json(result);
   } catch (error) {
+    if (error instanceof AppError) return next(error);
     return next(new AppError('Failed to load user branches', 500, { cause: error }));
   }
 }
@@ -145,14 +170,17 @@ export async function setUserBranchesHandler(
     const branchIds = Array.isArray(req.body?.branchIds) ? req.body.branchIds : [];
     const defaultBranchId = req.body?.defaultBranchId ?? null;
 
+    const { organizationId } = await resolveRequestOrganizationScope(req);
     const result = await setUserBranchesService(
       req.params.userId,
       branchIds,
-      defaultBranchId
+      defaultBranchId,
+      organizationId
     );
 
     return res.status(200).json(result);
   } catch (error) {
+    if (error instanceof AppError) return next(error);
     return next(new AppError('Failed to save user branches', 500, { cause: error }));
   }
 }

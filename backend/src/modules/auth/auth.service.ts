@@ -77,6 +77,7 @@ export async function loginService(
 
       await updateOrgUserLastLogin(orgUser.id);
 
+      const permissions = await listUserPermissions(orgUser.id);
       const user = {
         ...toAuthUserResult(
           orgUser.id,
@@ -86,9 +87,9 @@ export async function loginService(
           false,
           orgUser.organization_id
         ),
+        permissions,
         ...(mobilePermissions ?? {}),
       };
-      const permissions = await listUserPermissions(user.id);
       const token = generateAuthToken({ id: user.id, username: user.username, role: user.role, isSuperAdmin: user.is_super_admin, organizationId: user.organization_id, permissions });
       await createAuthSession(token.jti, user.id, token.exp);
       console.info('auth.login', { userId: user.id, username: user.username, tokenId: token.jti });

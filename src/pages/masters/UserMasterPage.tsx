@@ -105,10 +105,22 @@ const UserMasterPage: React.FC = () => {
       name: 'labourId',
       label: 'Linked Labour',
       type: 'select',
-      options: labours.map((labour) => ({
-        label: `${labour.labour_name} (${labour.id})${labour.status === 'Active' ? '' : ' - Inactive'}`,
-        value: labour.id,
-      })),
+      options: [
+        ...labours
+          .filter((labour) => labour.status.toLowerCase() === 'active')
+          .map((labour) => ({
+            label: `${labour.labour_name} (${labour.id})`,
+            value: labour.id,
+          })),
+        ...(editing
+          ? labours
+              .filter((labour) => labour.id === editing.labour_id && labour.status.toLowerCase() !== 'active')
+              .map((labour) => ({
+                label: `${labour.labour_name} (${labour.id}) - Inactive; unlink or reactivate`,
+                value: labour.id,
+              }))
+          : []),
+      ],
     },
     {
       name: 'status',
@@ -206,7 +218,11 @@ const UserMasterPage: React.FC = () => {
     { key: 'full_name', label: 'Full Name' },
     { key: 'email', label: 'Email' },
     { key: 'role', label: 'Role' },
-    { key: 'labour_name', label: 'Linked Labour' },
+    {
+      key: 'labour_name',
+      label: 'Linked Labour',
+      render: (row: OrgUser) => row.labour_name ?? (row.labour_id ? 'Invalid mapping' : 'Not linked'),
+    },
     {
       key: 'status',
       label: 'Status',

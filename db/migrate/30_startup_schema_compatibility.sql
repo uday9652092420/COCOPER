@@ -293,3 +293,4 @@ CREATE INDEX IF NOT EXISTS idx_cash_bank_expenses_branch
 ALTER TABLE cash_bank_expenses
   ADD COLUMN IF NOT EXISTS approved BOOLEAN NOT NULL DEFAULT FALSE,
   ADD COLUMN IF NOT EXISTS attachments JSONB NOT NULL DEFAULT '[]'::jsonb;
+                           

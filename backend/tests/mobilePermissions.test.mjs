@@ -57,9 +57,51 @@ function installDatabaseStub(users) {
 
     if (sql.includes('ORDER BY ou.created_at DESC')) return { rows: [], rowCount: 0 };
 
+    if (sql.includes('WITH business_day AS')) {
+      return {
+        rows: [{
+          business_date: '2026-10-23',
+          id: null,
+          labour_id: null,
+          labour_name: null,
+          user_id: null,
+          attendance_date: null,
+          in_time: null,
+          out_time: null,
+          total_working_hours: null,
+          organization_id: null,
+          branch_id: null,
+        }],
+        rowCount: 1,
+      };
+    }
+
     if (sql.includes('FROM labour_attendance')) return { rows: [], rowCount: 0 };
 
     if (sql.includes('FROM mobile_labour_attendance')) return { rows: [], rowCount: 0 };
+
+    if (sql.includes('FROM organization_users ou') && sql.includes('INNER JOIN user_branches ub')) {
+      const user = usersById.get(values[0]);
+      const branch = user?.branches.find((assigned) => assigned.id === values[2]);
+      const inScope = user?.organization_id === values[1]
+        && user.status.toLowerCase() === 'active'
+        && branch;
+      return {
+        rows: inScope ? [{
+          organization_id: user.organization_id,
+          branch_id: branch.id,
+          branch_name: branch.name,
+          branch_status: 'ACTIVE',
+          latitude: 17.385,
+          longitude: 78.4867,
+          attendance_radius_meters: 250,
+          attendance_geofence_enabled: true,
+          labour_id: null,
+          labour_name: user.full_name || user.username,
+        }] : [],
+        rowCount: inScope ? 1 : 0,
+      };
+    }
 
     if (sql.includes('FROM user_branches ub') && sql.includes('ORDER BY ub.is_default')) {
       return { rows: [], rowCount: 0 };
@@ -385,8 +427,13 @@ test('mobile permission response contract and access rules', async (t) => {
   });
 
   await t.test('mobile attendance APIs require both permissions even for owner roles', async () => {
+    const assignedBranch = {
+      id: '123e4567-e89b-42d3-a456-426614174000',
+      code: 'WAR',
+      name: 'Warangal Branch',
+    };
     const users = [
-      createUser('attendance-enabled', 'org-a', 'attendance-enabled@example.test', [loginCode, attendanceCode]),
+      createUser('attendance-enabled', 'org-a', 'attendance-enabled@example.test', [loginCode, attendanceCode], 'Labour', [assignedBranch]),
       createUser('attendance-disabled', 'org-a', 'attendance-disabled@example.test', [loginCode], 'OWNER'),
       createUser('attendance-only', 'org-a', 'attendance-only@example.test', [attendanceCode]),
       createUser('attendance-missing', 'org-a', 'attendance-missing@example.test', []),
@@ -416,7 +463,27 @@ test('mobile permission response contract and access rules', async (t) => {
       });
       assert.equal(allowed.status, 422);
 
+      const todayWithoutLabourLink = await fetch(
+        `${api.baseUrl}/mobile/labour-attendance/today`,
+        {
+          headers: {
+            authorization: `Bearer ${tokens.get(users[0].id)}`,
+            'x-branch-id': assignedBranch.id,
+          },
+        },
+      );
+      assert.equal(todayWithoutLabourLink.status, 200);
+      const todayBody = await todayWithoutLabourLink.json();
+      assert.equal(todayBody.data.status, 'NOT_CHECKED_IN');
+      assert.equal(todayBody.data.attendance, null);
+
+      const unauthenticatedToday = await fetch(
+        `${api.baseUrl}/mobile/labour-attendance/today`,
+      );
+      assert.equal(unauthenticatedToday.status, 401);
+
       const deniedRequests = [
+        { method: 'GET', path: '/mobile/labour-attendance/today' },
         { method: 'GET', path: '/mobile/labour-attendance' },
         { method: 'POST', path: '/mobile/labour-attendance' },
         { method: 'PATCH', path: '/mobile/labour-attendance/not-a-uuid/checkout' },

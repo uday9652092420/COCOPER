@@ -40,3 +40,5 @@
 \ir customer_receipt.sql
 \ir supplier_payment.sql
 \ir 30_startup_schema_compatibility.sql
+\ir 31_labour_mapping_organization_constraint.sql
+\ir 32_mobile_attendance_organization_constraints.sql

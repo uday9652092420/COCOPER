@@ -20,21 +20,36 @@ export async function resolveAssignedBranchRepo(
   const { rows } = await pool.query<MobileAttendanceBranchScope>(
     `
     SELECT ou.organization_id, b.id AS branch_id, b.branch_name,
+      b.status AS branch_status,
       b.latitude::double precision AS latitude,
       b.longitude::double precision AS longitude,
       b.attendance_radius_meters, b.attendance_geofence_enabled,
-      l.id AS labour_id, l.labour_name
+      CASE
+        WHEN l.organization_id = ou.organization_id
+          AND LOWER(l.status::text) = 'active'
+          AND NULLIF(BTRIM(l.labour_name), '') IS NOT NULL
+        THEN l.id
+        ELSE NULL
+      END AS labour_id,
+      COALESCE(
+        CASE
+          WHEN l.organization_id = ou.organization_id
+            AND LOWER(l.status::text) = 'active'
+          THEN NULLIF(BTRIM(l.labour_name), '')
+        END,
+        NULLIF(BTRIM(ou.full_name), ''),
+        NULLIF(BTRIM(ou.username), ''),
+        'Mobile User'
+      ) AS labour_name
     FROM organization_users ou
     INNER JOIN user_branches ub ON ub.user_id = ou.id
       AND ub.organization_id = ou.organization_id
     INNER JOIN branches b ON b.id = ub.branch_id
     LEFT JOIN labours l ON l.id = ou.labour_id
-      AND l.organization_id = ou.organization_id AND LOWER(l.status::text) = 'active'
     WHERE ou.id = $1
       AND ou.organization_id = $2
       AND b.id = $3
       AND b.organization_id = ou.organization_id
-      AND UPPER(b.status) = 'ACTIVE'
       AND LOWER(ou.status) = 'active'
     LIMIT 1
     `,
@@ -55,7 +70,7 @@ export async function createMobileAttendanceRepo(
   userId: string,
   organizationId: string,
   branchId: string,
-  labourId: string,
+  labourId: string | null,
   labourName: string,
 ): Promise<MobileAttendanceRecord> {
   const client = await pool.connect();
@@ -71,9 +86,8 @@ export async function createMobileAttendanceRepo(
       `SELECT id FROM mobile_labour_attendance
        WHERE user_id = $1 AND organization_id = $2 AND branch_id = $3
          AND attendance_date = CURRENT_DATE
-         AND (labour_id = $4 OR labour_id IS NULL)
-       LIMIT 2`,
-      [userId, organizationId, branchId, labourId],
+       LIMIT 1`,
+      [userId, organizationId, branchId],
     );
     if (existing.rows.length > 0) {
       throw new AppError(
@@ -131,7 +145,6 @@ export async function getOpenMobileAttendanceContextRepo(
       ON ou.id = a.user_id AND ou.organization_id = a.organization_id
     INNER JOIN branches b ON b.id = a.branch_id AND b.organization_id = a.organization_id
     WHERE a.id = $1 AND a.user_id = $2 AND a.organization_id = $3
-      AND (a.labour_id = ou.labour_id OR a.labour_id IS NULL)
       AND a.out_time IS NULL
     LIMIT 1
     `,
@@ -144,10 +157,9 @@ export async function checkoutMobileAttendanceRepo(
   userId: string,
   organizationId: string,
   branchId: string,
-  labourId: string,
   attendanceId?: string,
 ): Promise<MobileAttendanceRecord | null> {
-  const idClause = attendanceId ? 'AND id = $5' : '';
+  const idClause = attendanceId ? 'AND id = $4' : '';
   const dateClause = attendanceId ? '' : 'AND attendance_date = CURRENT_DATE';
   const { rows } = await pool.query<AttendanceRow>(
     `
@@ -159,7 +171,6 @@ export async function checkoutMobileAttendanceRepo(
     WHERE user_id = $1
       AND organization_id = $2
       AND branch_id = $3
-      AND (labour_id = $4 OR labour_id IS NULL)
       ${dateClause}
       AND out_time IS NULL
       ${idClause}
@@ -167,8 +178,8 @@ export async function checkoutMobileAttendanceRepo(
       total_working_hours, organization_id, branch_id
     `,
     attendanceId
-      ? [userId, organizationId, branchId, labourId, attendanceId]
-      : [userId, organizationId, branchId, labourId],
+      ? [userId, organizationId, branchId, attendanceId]
+      : [userId, organizationId, branchId],
   );
   return rows[0] ? mapAttendanceRow(rows[0]) : null;
 }
@@ -177,7 +188,6 @@ export async function getTodayMobileAttendanceRepo(
   userId: string,
   organizationId: string,
   branchId: string,
-  labourId: string,
 ): Promise<MobileAttendanceToday> {
   const { rows } = await pool.query<AttendanceRow & { business_date: string }>(
     `
@@ -188,11 +198,10 @@ export async function getTodayMobileAttendanceRepo(
     FROM business_day
     LEFT JOIN mobile_labour_attendance a
       ON a.user_id = $1 AND a.organization_id = $2 AND a.branch_id = $3
-      AND (a.labour_id = $4 OR a.labour_id IS NULL)
       AND a.attendance_date = business_day.attendance_date
     ORDER BY a.in_time DESC
     `,
-    [userId, organizationId, branchId, labourId],
+    [userId, organizationId, branchId],
   );
   const attendanceRows = rows.filter((row) => row.id !== null);
   if (attendanceRows.length > 1) {
@@ -212,7 +221,6 @@ export async function listMyMobileAttendanceRepo(
   userId: string,
   organizationId: string,
   branchId: string,
-  labourId: string,
 ): Promise<MobileAttendanceRecord[]> {
   const { rows } = await pool.query<AttendanceRow>(
     `
@@ -220,10 +228,9 @@ export async function listMyMobileAttendanceRepo(
       total_working_hours, organization_id, branch_id
     FROM mobile_labour_attendance
     WHERE user_id = $1 AND organization_id = $2 AND branch_id = $3
-      AND (labour_id = $4 OR labour_id IS NULL)
     ORDER BY attendance_date DESC, in_time DESC
     `,
-    [userId, organizationId, branchId, labourId],
+    [userId, organizationId, branchId],
   );
   return rows.map(mapAttendanceRow);
 }

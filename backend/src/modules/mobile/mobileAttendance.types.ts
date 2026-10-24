@@ -21,12 +21,13 @@ export interface MobileAttendanceBranchScope {
   organization_id: string;
   branch_id: string;
   branch_name: string;
+  branch_status: string;
   latitude: number | null;
   longitude: number | null;
   attendance_radius_meters: number;
   attendance_geofence_enabled: boolean;
   labour_id: string | null;
-  labour_name: string | null;
+  labour_name: string;
 }
 
 export interface MobileAttendanceBranchConfiguration {

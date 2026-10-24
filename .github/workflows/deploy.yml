@@ -273,6 +273,8 @@ jobs:
           cp db/28_labour_loading_amount_columns.sql "${ROOT}/db/"
           cp db/29_labour_attendance_schema.sql "${ROOT}/db/"
           cp db/30_startup_schema_compatibility.sql "${ROOT}/db/"
+          cp db/31_labour_mapping_organization_constraint.sql "${ROOT}/db/"
+          cp db/32_mobile_attendance_organization_constraints.sql "${ROOT}/db/"
 
           # Vhosts for the HOST nginx, which is the edge on this server (it
           # already owns 80/443 for other websites). sync-host-nginx.sh installs

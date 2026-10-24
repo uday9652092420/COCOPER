@@ -34,6 +34,10 @@ following files in dependency order:
 8. `06_transaction_tables.sql` for Purchase Orders, Purchase Invoices, Sales Orders and direct-sale gunny bags
 9. Loading & Dispatch, Customer Receipts and Supplier Payments
 10. `30_startup_schema_compatibility.sql` for legacy startup schema compatibility
+11. `31_labour_mapping_organization_constraint.sql` for same-organization
+    integrity on explicit user-to-labour mappings
+12. `32_mobile_attendance_organization_constraints.sql` for organization-
+    scoped mobile attendance labour and branch references
 
 ## Optional / legacy files
 
@@ -90,6 +94,23 @@ following files in dependency order:
   transaction then rolls back and requires preflight/manual review rather than
   deleting or rewriting records. Fresh installs include it after all base
   tables.
+- `31_labour_mapping_organization_constraint.sql` enforces organization
+  boundaries on the existing `organization_users.labour_id` relationship.
+  Before applying it to UAT, run
+  the read-only preflight query in `docs/MOBILE_LABOUR_ATTENDANCE_API.md` and
+  correct any invalid mappings through User Master. It does not create or infer
+  a labour association.
+  Apply it with the numbered migration runner after migration 30. Existing
+  labour-to-login mappings remain one-to-one; the earlier unique index remains
+  the business-rule enforcement. For rollback, first roll back application
+  code if required, then drop only
+  `organization_users_labour_organization_fkey`; retain the mapping column,
+  index, and all mapping/attendance data.
+- `32_mobile_attendance_organization_constraints.sql` is a forward-only
+  migration for organization-scoped mobile attendance labour/branch references.
+  It aborts on preflight inconsistencies and never rewrites attendance. Apply
+  it through the numbered migration runner after migration 31; do not edit a
+  migration already recorded in `schema_migrations`.
 - `17_labour_loading_amounts.sql` is a legacy script that drops
   `labours.loading_amount`. Do not run it against existing databases. Migration
   28 preserves that column and blocks on conflicting values for manual review.

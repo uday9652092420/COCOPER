@@ -17,7 +17,6 @@ function errorCode(error: unknown, status: number): string {
   const message = error instanceof Error ? error.message.toLowerCase() : '';
   if (message.includes('geofence')) return 'GEOFENCE_VIOLATION';
   if (message.includes('branch is not assigned')) return 'BRANCH_NOT_ASSIGNED';
-  if (message.includes('labour master')) return 'LABOUR_LINK_REQUIRED';
   if (message.includes('attendance') && message.includes('not found')) return 'ATTENDANCE_NOT_FOUND';
   if (message.includes('already been checked out')) return 'ATTENDANCE_ALREADY_CHECKED_OUT';
   if (message.includes('already been recorded')) return 'ATTENDANCE_ALREADY_RECORDED';

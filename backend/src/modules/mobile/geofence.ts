@@ -12,6 +12,25 @@ export interface Geofence {
   attendance_geofence_enabled: boolean;
 }
 
+export function assertAttendanceGeofenceConfigured(
+  geofence: Geofence,
+): asserts geofence is Geofence & { latitude: number; longitude: number } {
+  if (
+    !geofence.attendance_geofence_enabled ||
+    geofence.latitude === null ||
+    geofence.longitude === null ||
+    !Number.isInteger(geofence.attendance_radius_meters) ||
+    geofence.attendance_radius_meters < 1 ||
+    geofence.attendance_radius_meters > 5000
+  ) {
+    throw new AppError(
+      'Attendance geofence is not configured for the assigned branch',
+      409,
+      { code: 'BRANCH_GEOFENCE_NOT_CONFIGURED' },
+    );
+  }
+}
+
 export function parseCoordinates(latitude: unknown, longitude: unknown): Coordinates {
   const latitudeMissing =
     latitude === undefined || latitude === null || (typeof latitude === 'string' && latitude.trim() === '');
@@ -38,10 +57,7 @@ export function parseCoordinates(latitude: unknown, longitude: unknown): Coordin
 }
 
 export function isWithinAttendanceGeofence(point: Coordinates, geofence: Geofence): boolean {
-  if (!geofence.attendance_geofence_enabled) return true;
-  if (geofence.latitude === null || geofence.longitude === null) {
-    throw new AppError('Attendance geofence is enabled but branch coordinates are not configured', 500);
-  }
+  assertAttendanceGeofenceConfigured(geofence);
 
   const radians = (degrees: number) => (degrees * Math.PI) / 180;
   const earthRadiusMeters = 6_371_000;

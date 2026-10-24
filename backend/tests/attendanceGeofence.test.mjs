@@ -778,11 +778,34 @@ test('migration runner stages and applies idempotent schema without rewriting hi
   assert.match(attendanceScopeMigration, /FOREIGN KEY \(labour_id, organization_id\)/);
   assert.match(attendanceScopeMigration, /FOREIGN KEY \(branch_id, organization_id\)/);
   assert.match(tenantMappingMigration, /IS DISTINCT FROM ou\.organization_id/);
-  assert.match(tenantMappingRunnerMigration, /\\ir \.\.\/31_labour_mapping_organization_constraint\.sql/);
+  assert.equal(tenantMappingRunnerMigration, tenantMappingMigration);
+  assert.doesNotMatch(tenantMappingRunnerMigration, /^\\(?:i|ir)\s/m);
   assert.match(deployWorkflow, /cp db\/31_labour_mapping_organization_constraint\.sql/);
   assert.match(attendanceScopeMigration, /IS DISTINCT FROM a\.organization_id/);
-  assert.match(attendanceScopeRunnerMigration, /\\ir \.\.\/32_mobile_attendance_organization_constraints\.sql/);
+  assert.equal(attendanceScopeRunnerMigration, attendanceScopeMigration);
+  assert.doesNotMatch(attendanceScopeRunnerMigration, /^\\(?:i|ir)\s/m);
   assert.match(deployWorkflow, /cp db\/32_mobile_attendance_organization_constraints\.sql/);
+
+  const migrationRunner = await readFile(new URL('../../db/migrate/run-migrations.sh', import.meta.url), 'utf8');
+  const compose = await readFile(new URL('../../docker/compose/app.yml', import.meta.url), 'utf8');
+  const orderedMigrations = [
+    '31_labour_mapping_organization_constraint.sql',
+    '32_mobile_attendance_organization_constraints.sql',
+  ].sort();
+  assert.match(compose, /- \$\{DB_MIGRATE_DIR\}:\/migrations:ro/);
+  assert.match(migrationRunner, /for file in "\$MIGRATE_DIR"\/\*\.sql/);
+  assert.match(migrationRunner, /psql_exec -1 -f "\$file"/);
+  assert.ok(
+    migrationRunner.indexOf('for file in "$MIGRATE_DIR"/*.sql') <
+      migrationRunner.indexOf('psql_exec -1 -f "$file"'),
+  );
+  assert.match(migrationRunner, /schema_migrations WHERE version = '\$filename'/);
+  assert.match(migrationRunner, /INSERT INTO schema_migrations \(version\) VALUES \('\$filename'\)/);
+  assert.match(migrationRunner, /psql_exec -1 -f "\$file"[\s\S]*INSERT INTO schema_migrations/);
+  assert.deepEqual(orderedMigrations, [
+    '31_labour_mapping_organization_constraint.sql',
+    '32_mobile_attendance_organization_constraints.sql',
+  ]);
 });
 
 test('returns every assigned branch with default status for explicit multi-branch selection', async () => {

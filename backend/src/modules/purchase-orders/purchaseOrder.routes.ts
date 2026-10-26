@@ -18,7 +18,16 @@ const router = express.Router();
 router.get("/", requireModulePermission("purchase-order", "read"), listPurchaseOrdersHandler);
 router.get("/:id", requireModulePermission("purchase-order", "read"), getPurchaseOrderHandler);
 router.post("/", requireModulePermission("purchase-order", "create"), createPurchaseOrderHandler);
-router.put("/:id", requireModulePermissionForBody("purchase-order", (req) => req.body?.status === "Approved" ? "approve" : "edit"), updatePurchaseOrderHandler);
+router.put(
+  "/:id",
+  requireModulePermissionForBody(
+    "purchase-order",
+    (req) => String(req.body?.status ?? "").trim().toUpperCase() === "APPROVED"
+      ? "approve"
+      : "edit",
+  ),
+  updatePurchaseOrderHandler,
+);
 router.delete("/:id", requireModulePermission("purchase-order", "delete"), deletePurchaseOrderHandler);
 
 export default router;

@@ -1728,7 +1728,7 @@ const PurchaseOrderPage: React.FC = () => {
   // Organization-wise: only show the selected organization's purchase orders.
   const orgScopedRecords = useMemo(() => {
     if (!selectedOrganizationId) return records
-    return records.filter((po) => !po.organizationId || po.organizationId === selectedOrganizationId)
+    return records.filter((po) => po.organizationId === selectedOrganizationId)
   }, [records, selectedOrganizationId])
 
   const filtered = useMemo(
@@ -2076,9 +2076,16 @@ const PurchaseOrderPage: React.FC = () => {
       key: 'status',
       label: 'Status',
       render: (row) => (
-        <span className={`rounded-full px-2 py-0.5 text-[10px] ${row.status === 'Approved' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
-          {row.status}
-        </span>
+        <div className="flex flex-wrap items-center gap-1">
+          <span className={`rounded-full px-2 py-0.5 text-[10px] ${row.status === 'Approved' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
+            {row.status}
+          </span>
+          {row.convertedToSalesOrder && (
+            <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] text-blue-700">
+              Converted
+            </span>
+          )}
+        </div>
       ),
     },
     {

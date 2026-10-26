@@ -9,6 +9,7 @@ import {
   SalesOrderRow,
   SalesOrderUpdateDTO,
 } from "./salesOrder.types.js";
+import { AppError } from "../../utils/AppError.js";
 
 const calculateBaseCost = (amount: number, pieces: number): number =>
   pieces > 0 ? Math.round((amount / pieces) * 100) / 100 : 0
@@ -78,29 +79,24 @@ const SO_SELECT = `
 `;
 
 export async function listSalesOrdersRepo(
-  organizationId?: string | null
+  organizationId: string
 ): Promise<SalesOrderRow[]> {
   await ensureSalesOrderSchema();
-  const params: string[] = [];
-  let where = "";
-  if (organizationId) {
-    params.push(organizationId);
-    where = "WHERE so.organization_id = $1 OR so.organization_id IS NULL";
-  }
   const { rows } = await pool.query(
-    `${SO_SELECT} ${where} GROUP BY so.id ORDER BY so.created_at DESC`,
-    params
+    `${SO_SELECT} WHERE so.organization_id = $1 GROUP BY so.id ORDER BY so.created_at DESC`,
+    [organizationId]
   );
   return rows;
 }
 
 export async function getSalesOrderByIdRepo(
-  id: string
+  id: string,
+  organizationId: string,
 ): Promise<SalesOrderRow | null> {
   await ensureSalesOrderSchema();
   const { rows } = await pool.query(
-    `${SO_SELECT} WHERE so.id = $1 GROUP BY so.id`,
-    [id]
+    `${SO_SELECT} WHERE so.id = $1 AND so.organization_id = $2 GROUP BY so.id`,
+    [id, organizationId]
   );
   return rows[0] ?? null;
 }
@@ -111,8 +107,35 @@ export async function createSalesOrderRepo(
   await ensureSalesOrderSchema();
   const id = payload.id || `SO-${Date.now()}`;
   const client = await pool.connect();
+  let sourcePoNumber = payload.poNumber ?? "";
   try {
     await client.query("BEGIN");
+    if (payload.sourcePOId) {
+      const purchaseOrder = await client.query(
+        `SELECT id, po_number, status
+         FROM purchase_orders
+         WHERE id = $1 AND organization_id = $2
+         FOR UPDATE`,
+        [payload.sourcePOId, payload.organizationId],
+      );
+      if (!purchaseOrder.rows[0]) {
+        throw new AppError("Purchase order not found in this organization.", 404);
+      }
+      sourcePoNumber = purchaseOrder.rows[0].po_number;
+      if (String(purchaseOrder.rows[0].status ?? "").trim().toUpperCase() !== "APPROVED") {
+        throw new AppError("Only approved purchase orders can be converted to a sales order.", 409);
+      }
+
+      const existingConversion = await client.query(
+        `SELECT 1 FROM sales_orders
+         WHERE source_po_id = $1
+         LIMIT 1`,
+        [payload.sourcePOId],
+      );
+      if (existingConversion.rowCount) {
+        throw new AppError("This purchase order has already been converted to a sales order.", 409);
+      }
+    }
     await client.query(
       `INSERT INTO sales_orders
         (id, so_number, organization_id, customer_id, so_date, remarks, source_po_id, po_number, mode, status, total_amount)
@@ -125,7 +148,7 @@ export async function createSalesOrderRepo(
         payload.date ?? "",
         payload.remarks ?? "",
         payload.sourcePOId ?? "",
-        payload.poNumber ?? "",
+        sourcePoNumber,
         payload.mode ?? "tonage",
         payload.status ?? "Draft",
         payload.totalAmount ?? 0,
@@ -159,43 +182,63 @@ export async function createSalesOrderRepo(
   } finally {
     client.release();
   }
-  const created = await getSalesOrderByIdRepo(id);
-  return created!;
+  const created = await getSalesOrderByIdRepo(id, payload.organizationId!);
+  if (!created) throw new AppError("Created sales order could not be retrieved.", 500);
+  return created;
 }
 
 export async function updateSalesOrderRepo(
   id: string,
+  organizationId: string,
   payload: SalesOrderUpdateDTO
-): Promise<SalesOrderRow> {
+): Promise<SalesOrderRow | null> {
   await ensureSalesOrderSchema();
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await client.query(
+    const existingOrder = await client.query(
+      `SELECT source_po_id
+       FROM sales_orders
+       WHERE id = $1 AND organization_id = $2
+       FOR UPDATE`,
+      [id, organizationId],
+    );
+    if (!existingOrder.rows[0]) {
+      throw new AppError("Sales order not found", 404);
+    }
+    if (
+      payload.sourcePOId !== undefined &&
+      payload.sourcePOId !== (existingOrder.rows[0].source_po_id ?? "")
+    ) {
+      throw new AppError("The source Purchase Order reference cannot be changed.", 409);
+    }
+    const updatedOrder = await client.query(
       `UPDATE sales_orders SET
         so_number = COALESCE($2, so_number),
         customer_id = COALESCE($3, customer_id),
         so_date = COALESCE($4, so_date),
         remarks = COALESCE($5, remarks),
-        source_po_id = COALESCE($6, source_po_id),
-        po_number = COALESCE($7, po_number),
-        mode = COALESCE($8, mode),
-        status = COALESCE($9, status),
-        total_amount = COALESCE($10, total_amount)
-       WHERE id = $1`,
+        po_number = COALESCE($6, po_number),
+        mode = COALESCE($7, mode),
+        status = COALESCE($8, status),
+        total_amount = COALESCE($9, total_amount)
+       WHERE id = $1 AND organization_id = $10`,
       [
         id,
         payload.soNumber,
         payload.customerId,
         payload.date,
         payload.remarks,
-        payload.sourcePOId,
         payload.poNumber,
         payload.mode,
         payload.status,
         payload.totalAmount,
+        organizationId,
       ]
     );
+    if (!updatedOrder.rowCount) {
+      throw new AppError("Sales order not found", 404);
+    }
     if (payload.lines !== undefined) {
       await client.query(
         "DELETE FROM sales_order_items WHERE sales_order_id = $1",
@@ -230,14 +273,37 @@ export async function updateSalesOrderRepo(
   } finally {
     client.release();
   }
-  const updated = await getSalesOrderByIdRepo(id);
-  return updated!;
+  return getSalesOrderByIdRepo(id, organizationId);
 }
 
-export async function deleteSalesOrderRepo(id: string): Promise<boolean> {
-  const { rowCount } = await pool.query(
-    "DELETE FROM sales_orders WHERE id = $1",
-    [id]
-  );
-  return (rowCount ?? 0) > 0;
+export async function deleteSalesOrderRepo(id: string, organizationId: string): Promise<boolean> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const existing = await client.query(
+      `SELECT source_po_id
+       FROM sales_orders
+       WHERE id = $1 AND organization_id = $2
+       FOR UPDATE`,
+      [id, organizationId],
+    );
+    if (!existing.rows[0]) {
+      await client.query("ROLLBACK");
+      return false;
+    }
+    if (existing.rows[0].source_po_id) {
+      throw new AppError("A Sales Order converted from a Purchase Order cannot be deleted.", 409);
+    }
+    await client.query(
+      "DELETE FROM sales_orders WHERE id = $1 AND organization_id = $2",
+      [id, organizationId],
+    );
+    await client.query("COMMIT");
+    return true;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 }

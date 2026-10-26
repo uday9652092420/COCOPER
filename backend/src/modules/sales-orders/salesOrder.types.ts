@@ -41,6 +41,7 @@ export interface SalesOrderCreateDTO {
   date?: string
   remarks?: string
   sourcePOId?: string
+  sourcePoId?: string
   poNumber?: string
   mode?: string
   status?: "Draft" | "Approved"

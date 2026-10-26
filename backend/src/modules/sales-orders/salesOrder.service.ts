@@ -14,29 +14,37 @@ import {
   SalesOrderCreateDTO,
   SalesOrderUpdateDTO,
 } from "./salesOrder.types.js";
+import { AppError } from "../../utils/AppError.js";
 
-export async function listSalesOrders(organizationId?: string | null) {
-  return listSalesOrdersRepo(organizationId ?? null);
+export async function listSalesOrders(organizationId: string) {
+  return listSalesOrdersRepo(organizationId);
 }
 
-export async function getSalesOrderById(id: string) {
-  return getSalesOrderByIdRepo(id);
+export async function getSalesOrderById(id: string, organizationId: string) {
+  return getSalesOrderByIdRepo(id, organizationId);
 }
 
 export async function createSalesOrder(payload: SalesOrderCreateDTO) {
   if (!payload.soNumber) {
-    throw new Error("soNumber is required");
+    throw new AppError("soNumber is required", 400);
+  }
+  if (!payload.organizationId) {
+    throw new AppError("Organization scope is required.", 400);
+  }
+  if (payload.status && payload.status !== "Draft") {
+    throw new AppError("Sales Orders must be approved through the approval operation.", 400);
   }
   return createSalesOrderRepo(payload);
 }
 
 export async function updateSalesOrder(
   id: string,
+  organizationId: string,
   payload: SalesOrderUpdateDTO
 ) {
-  return updateSalesOrderRepo(id, payload);
+  return updateSalesOrderRepo(id, organizationId, payload);
 }
 
-export async function deleteSalesOrder(id: string) {
-  return deleteSalesOrderRepo(id);
+export async function deleteSalesOrder(id: string, organizationId: string) {
+  return deleteSalesOrderRepo(id, organizationId);
 }

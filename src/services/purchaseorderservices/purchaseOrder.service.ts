@@ -32,6 +32,7 @@ export interface PurchaseOrderDTO {
   remarks: string;
   status: string;
   purchaseOrderInvoiceStatus?: boolean;
+  convertedToSalesOrder?: boolean;
   mode: 'tonage' | 'tonagePercentage' | 'lessing' | string;
   lines: PurchaseOrderLineDTO[];
 }

@@ -11,14 +11,9 @@ import {
   deletePurchaseOrder,
   listPurchaseOrders,
   getPurchaseOrderById,
+  validatePurchaseOrderBranch,
 } from "./purchaseOrder.service.js";
-
-function resolveOrganizationId(req: Request): string | undefined {
-  return (
-    (req.query.organizationId as string | undefined) ||
-    req.header("x-organization-id")
-  );
-}
+import { resolveRequestOrganizationScope } from "../../utils/requestScope.js";
 
 export async function listPurchaseOrdersHandler(
   req: Request,
@@ -26,9 +21,11 @@ export async function listPurchaseOrdersHandler(
   next: NextFunction
 ) {
   try {
-    const rows = await listPurchaseOrders(resolveOrganizationId(req));
+    const { organizationId } = await resolveRequestOrganizationScope(req);
+    const rows = await listPurchaseOrders(organizationId);
     return res.status(200).json(rows);
   } catch (error) {
+    if (error instanceof AppError) return next(error);
     return next(new AppError("Failed to list purchase orders", 500, { cause: error }));
   }
 }
@@ -39,12 +36,14 @@ export async function getPurchaseOrderHandler(
   next: NextFunction
 ) {
   try {
-    const row = await getPurchaseOrderById(String(req.params.id));
+    const { organizationId } = await resolveRequestOrganizationScope(req);
+    const row = await getPurchaseOrderById(String(req.params.id), organizationId);
     if (!row) {
       return next(new AppError("Purchase order not found", 404));
     }
     return res.status(200).json(row);
   } catch (error) {
+    if (error instanceof AppError) return next(error);
     return next(new AppError("Failed to get purchase order", 500, { cause: error }));
   }
 }
@@ -56,12 +55,24 @@ export async function createPurchaseOrderHandler(
 ) {
   try {
     const payload = req.body;
-    if (!payload.organizationId && resolveOrganizationId(req)) {
-      payload.organizationId = resolveOrganizationId(req);
+    if (!payload || typeof payload !== "object") {
+      throw new AppError("Purchase order payload is required.", 400);
     }
+    const { claims, organizationId } = await resolveRequestOrganizationScope(
+      req,
+      payload?.organizationId,
+    );
+    payload.organizationId = organizationId;
+    await validatePurchaseOrderBranch(
+      payload.branchId,
+      organizationId,
+      claims.sub,
+      claims.client === "mobile",
+    );
     const created = await createPurchaseOrder(payload);
     return res.status(201).json(created);
   } catch (error) {
+    if (error instanceof AppError) return next(error);
     return next(new AppError("Failed to create purchase order", 500, { cause: error }));
   }
 }
@@ -72,9 +83,29 @@ export async function updatePurchaseOrderHandler(
   next: NextFunction
 ) {
   try {
-    const updated = await updatePurchaseOrder(String(req.params.id), req.body);
+    const payload = req.body;
+    if (!payload || typeof payload !== "object") {
+      throw new AppError("Purchase order payload is required.", 400);
+    }
+    const { claims, organizationId } = await resolveRequestOrganizationScope(
+      req,
+      payload?.organizationId,
+    );
+    const id = String(req.params.id);
+    const existingOrder = await getPurchaseOrderById(id, organizationId);
+    if (!existingOrder) return next(new AppError("Purchase order not found", 404));
+    const branchId = payload.branchId === undefined ? existingOrder.branchId : payload.branchId;
+    await validatePurchaseOrderBranch(
+      branchId,
+      organizationId,
+      claims.sub,
+      claims.client === "mobile",
+    );
+    const updated = await updatePurchaseOrder(id, organizationId, payload);
+    if (!updated) return next(new AppError("Purchase order not found", 404));
     return res.status(200).json(updated);
   } catch (error) {
+    if (error instanceof AppError) return next(error);
     return next(new AppError("Failed to update purchase order", 500, { cause: error }));
   }
 }
@@ -85,9 +116,12 @@ export async function deletePurchaseOrderHandler(
   next: NextFunction
 ) {
   try {
-    await deletePurchaseOrder(String(req.params.id));
+    const { organizationId } = await resolveRequestOrganizationScope(req);
+    const deleted = await deletePurchaseOrder(String(req.params.id), organizationId);
+    if (!deleted) return next(new AppError("Purchase order not found", 404));
     return res.status(200).json({ success: true });
   } catch (error) {
+    if (error instanceof AppError) return next(error);
     return next(new AppError("Failed to delete purchase order", 500, { cause: error }));
   }
 }

@@ -10,6 +10,7 @@ import {
   PurchaseOrderRow,
   PurchaseOrderUpdateDTO,
 } from "./purchaseOrder.types.js";
+import { AppError } from "../../utils/AppError.js";
 
 const calculateBaseCost = (amount: number, pieces: number): number =>
   pieces > 0 ? Math.round((amount / pieces) * 100) / 100 : 0
@@ -46,6 +47,11 @@ const PO_SELECT = `
     po.remarks,
     po.status,
     po.purchase_order_invoice_status AS "purchaseOrderInvoiceStatus",
+    EXISTS (
+      SELECT 1
+      FROM sales_orders so
+      WHERE so.source_po_id = po.id
+    ) AS "convertedToSalesOrder",
     po.mode,
     COALESCE(
       json_agg(
@@ -134,31 +140,60 @@ async function updateItemStockForPurchaseOrder(
 }
 
 export async function listPurchaseOrdersRepo(
-  organizationId?: string | null
+  organizationId: string
 ): Promise<PurchaseOrderRow[]> {
   await ensurePurchaseOrderSchema();
-  const params: string[] = [];
-  let where = "";
-  if (organizationId) {
-    params.push(organizationId);
-    where = "WHERE po.organization_id = $1 OR po.organization_id IS NULL";
-  }
   const { rows } = await pool.query(
-    `${PO_SELECT} ${where} GROUP BY po.id ORDER BY po.created_at DESC`,
-    params
+    `${PO_SELECT} WHERE po.organization_id = $1 GROUP BY po.id ORDER BY po.created_at DESC`,
+    [organizationId]
   );
   return rows;
 }
 
 export async function getPurchaseOrderByIdRepo(
-  id: string
+  id: string,
+  organizationId: string,
 ): Promise<PurchaseOrderRow | null> {
   await ensurePurchaseOrderSchema();
   const { rows } = await pool.query(
-    `${PO_SELECT} WHERE po.id = $1 GROUP BY po.id`,
-    [id]
+    `${PO_SELECT} WHERE po.id = $1 AND po.organization_id = $2 GROUP BY po.id`,
+    [id, organizationId]
   );
   return rows[0] ?? null;
+}
+
+export async function validatePurchaseOrderBranchRepo(
+  branchId: string | null | undefined,
+  organizationId: string,
+  userId: string,
+  requireAssignment: boolean,
+): Promise<void> {
+  if (!branchId) return;
+
+  const { rows } = await pool.query(
+    `SELECT EXISTS (
+       SELECT 1
+       FROM branches b
+       WHERE b.id = $1 AND b.organization_id = $2
+     ) AS branch_exists,
+     CASE WHEN $4::boolean THEN EXISTS (
+       SELECT 1
+       FROM user_branches ub
+       INNER JOIN organization_users ou
+         ON ou.id = ub.user_id AND ou.organization_id = ub.organization_id
+       WHERE ub.branch_id = $1
+         AND ub.organization_id = $2
+         AND ub.user_id = $3
+         AND LOWER(ou.status) = 'active'
+     ) ELSE TRUE END AS branch_assigned`,
+    [branchId, organizationId, userId, requireAssignment],
+  );
+  if (!rows[0]?.branch_exists) {
+    throw new AppError("Branch does not belong to this organization.", 422);
+  }
+  if (!rows[0]?.branch_assigned) {
+    throw new AppError("Branch is not assigned to this user.", 403);
+  }
 }
 
 export async function createPurchaseOrderRepo(
@@ -223,23 +258,25 @@ export async function createPurchaseOrderRepo(
   } finally {
     client.release();
   }
-  const created = await getPurchaseOrderByIdRepo(id);
-  return created!;
+  const created = await getPurchaseOrderByIdRepo(id, payload.organizationId!);
+  if (!created) throw new AppError("Created purchase order could not be retrieved.", 500);
+  return created;
 }
 
 export async function updatePurchaseOrderRepo(
   id: string,
+  organizationId: string,
   payload: PurchaseOrderUpdateDTO
-): Promise<PurchaseOrderRow> {
+): Promise<PurchaseOrderRow | null> {
   await ensurePurchaseOrderSchema();
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const previousLinesResult = await client.query(
-      "SELECT item_id AS \"itemId\", quantity FROM purchase_order_items WHERE purchase_order_id = $1",
-      [id]
+      "SELECT poi.item_id AS \"itemId\", poi.quantity FROM purchase_order_items poi INNER JOIN purchase_orders po ON po.id = poi.purchase_order_id WHERE poi.purchase_order_id = $1 AND po.organization_id = $2",
+      [id, organizationId]
     );
-    await client.query(
+    const updatedOrder = await client.query(
       `UPDATE purchase_orders SET
         po_number = COALESCE($2, po_number),
         supplier_id = COALESCE($3, supplier_id),
@@ -250,7 +287,7 @@ export async function updatePurchaseOrderRepo(
         status = COALESCE($8, status),
         mode = COALESCE($9, mode),
         purchase_order_invoice_status = COALESCE($10, purchase_order_invoice_status)
-       WHERE id = $1`,
+       WHERE id = $1 AND organization_id = $11`,
       [
         id,
         payload.poNumber,
@@ -262,12 +299,16 @@ export async function updatePurchaseOrderRepo(
         payload.status,
         payload.mode,
         payload.purchaseOrderInvoiceStatus,
+        organizationId,
       ]
     );
+    if (!updatedOrder.rowCount) {
+      throw new AppError("Purchase order not found", 404);
+    }
     if (payload.lines !== undefined) {
       await client.query(
-        "DELETE FROM purchase_order_items WHERE purchase_order_id = $1",
-        [id]
+        "DELETE FROM purchase_order_items WHERE purchase_order_id = $1 AND EXISTS (SELECT 1 FROM purchase_orders WHERE id = $1 AND organization_id = $2)",
+        [id, organizationId]
       );
       for (const [i, l] of payload.lines.entries()) {
         await client.query(
@@ -294,8 +335,8 @@ export async function updatePurchaseOrderRepo(
     }
     if (payload.lines !== undefined) {
       const currentOrder = await client.query(
-        "SELECT organization_id AS \"organizationId\", branch_id AS \"branchId\" FROM purchase_orders WHERE id = $1",
-        [id]
+        "SELECT organization_id AS \"organizationId\", branch_id AS \"branchId\" FROM purchase_orders WHERE id = $1 AND organization_id = $2",
+        [id, organizationId]
       );
       await updateItemStockForPurchaseOrder(
         client,
@@ -313,14 +354,42 @@ export async function updatePurchaseOrderRepo(
   } finally {
     client.release();
   }
-  const updated = await getPurchaseOrderByIdRepo(id);
-  return updated!;
+  return getPurchaseOrderByIdRepo(id, organizationId);
 }
 
-export async function deletePurchaseOrderRepo(id: string): Promise<boolean> {
-  const { rowCount } = await pool.query(
-    "DELETE FROM purchase_orders WHERE id = $1",
-    [id]
-  );
-  return (rowCount ?? 0) > 0;
+export async function deletePurchaseOrderRepo(id: string, organizationId: string): Promise<boolean> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const purchaseOrder = await client.query(
+      `SELECT id FROM purchase_orders
+       WHERE id = $1 AND organization_id = $2
+       FOR UPDATE`,
+      [id, organizationId],
+    );
+    if (!purchaseOrder.rows[0]) {
+      await client.query("ROLLBACK");
+      return false;
+    }
+    const salesOrder = await client.query(
+      `SELECT 1 FROM sales_orders
+       WHERE source_po_id = $1
+       LIMIT 1`,
+      [id],
+    );
+    if (salesOrder.rowCount) {
+      throw new AppError("A Purchase Order converted to a Sales Order cannot be deleted.", 409);
+    }
+    await client.query(
+      "DELETE FROM purchase_orders WHERE id = $1 AND organization_id = $2",
+      [id, organizationId],
+    );
+    await client.query("COMMIT");
+    return true;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 }

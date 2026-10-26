@@ -29,6 +29,7 @@ export interface PurchaseOrderRow {
   remarks: string
   status: string
   purchaseOrderInvoiceStatus: boolean
+  convertedToSalesOrder: boolean
   mode: string
   lines: PurchaseOrderItem[]
 }

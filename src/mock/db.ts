@@ -119,6 +119,7 @@ export interface PurchaseOrder {
   remarks: string
   status: 'Draft' | 'Approved'
   organizationId?: string | null
+  convertedToSalesOrder?: boolean
   mode?: 'tonage' | 'tonagePercentage' | 'lessing'
   lines: PurchaseOrderLine[]
 }

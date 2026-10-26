@@ -71,7 +71,11 @@ export async function loginService(
       const mobilePermissions = isMobileClient
         ? await getMobileAppPermissions(orgUser.id, orgUser.organization_id, diagnostics)
         : null;
-      if (isMobileClient && !mobilePermissions?.mobile_app_login) {
+      if (
+        isMobileClient &&
+        !mobilePermissions?.mobile_app_login &&
+        !mobilePermissions?.mobile_app_labour_attendance
+      ) {
         throw new AppError('Mobile app access is not enabled for this user.', 403);
       }
 

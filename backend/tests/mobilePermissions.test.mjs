@@ -279,10 +279,10 @@ test('mobile permission response contract and access rules', async (t) => {
       mobileLoginStatus: 403,
     },
     {
-      name: 'attendance-only account cannot log into mobile',
+      name: 'attendance-only account can log into mobile and bootstrap without login capability',
       user: createUser('user-attendance', 'org-a', 'attendance@example.test', [attendanceCode]),
       expected: [false, true],
-      mobileLoginStatus: 403,
+      mobileLoginStatus: 200,
     },
     {
       name: 'invalid permission values fail closed',
@@ -429,7 +429,7 @@ test('mobile permission response contract and access rules', async (t) => {
     }
   });
 
-  await t.test('mobile attendance APIs require both permissions even for owner roles', async () => {
+  await t.test('mobile attendance APIs require attendance permission even for owner roles', async () => {
     const assignedBranch = {
       id: '123e4567-e89b-42d3-a456-426614174000',
       code: 'WAR',
@@ -444,7 +444,7 @@ test('mobile permission response contract and access rules', async (t) => {
     const users = [
       createUser('attendance-enabled', 'org-a', 'attendance-enabled@example.test', [loginCode, attendanceCode], 'Labour', [assignedBranch]),
       createUser('attendance-disabled', 'org-a', 'attendance-disabled@example.test', [loginCode], 'OWNER'),
-      createUser('attendance-only', 'org-a', 'attendance-only@example.test', [attendanceCode]),
+      createUser('attendance-only', 'org-a', 'attendance-only@example.test', [attendanceCode], 'Labour', [assignedBranch]),
       createUser('attendance-missing', 'org-a', 'attendance-missing@example.test', []),
     ];
     installDatabaseStub(users);
@@ -458,19 +458,29 @@ test('mobile permission response contract and access rules', async (t) => {
           body: JSON.stringify({
             email: user.email,
             password,
-            client: user === users[2] || user === users[3] ? 'web' : 'mobile',
+            client: 'mobile',
           }),
         });
-        assert.equal(response.status, 200);
-        if (response.ok) {
-          tokens.set(user.id, (await response.json()).token);
-        }
+        const expectedStatus = user === users[3] ? 403 : 200;
+        assert.equal(response.status, expectedStatus);
+        if (response.ok) tokens.set(user.id, (await response.json()).token);
       }
 
       const allowed = await fetch(`${api.baseUrl}/mobile/labour-attendance`, {
         headers: { authorization: `Bearer ${tokens.get(users[0].id)}` },
       });
       assert.equal(allowed.status, 422);
+
+      const attendanceOnlyAllowed = await fetch(
+        `${api.baseUrl}/mobile/labour-attendance/today`,
+        {
+          headers: {
+            authorization: 'Bearer ' + tokens.get('attendance-only'),
+            'x-branch-id': assignedBranch.id,
+          },
+        },
+      );
+      assert.equal(attendanceOnlyAllowed.status, 200);
 
       const todayWithoutLabourLink = await fetch(
         `${api.baseUrl}/mobile/labour-attendance/today`,
@@ -667,7 +677,7 @@ test('mobile permission response contract and access rules', async (t) => {
         { method: 'POST', path: '/mobile/labour-attendance' },
         { method: 'PATCH', path: '/mobile/labour-attendance/not-a-uuid/checkout' },
       ];
-      for (const user of [users[1], users[2], users[3]]) {
+      for (const user of [users[1]]) {
         const token = tokens.get(user.id);
         for (const request of deniedRequests) {
           const response = await fetch(`${api.baseUrl}${request.path}`, {
@@ -800,7 +810,6 @@ test('web and mobile Labour Attendance authorization remain independent', async 
       attendanceCode,
     ]),
     createUser('mobile-attendance-granted', 'org-a', 'mobile-granted@example.test', [
-      loginCode,
       attendanceCode,
     ]),
     createUser('mobile-attendance-denied', 'org-a', 'mobile-denied@example.test', [
@@ -846,7 +855,7 @@ test('web and mobile Labour Attendance authorization remain independent', async 
     await t.test('mobile Labour Attendance uses only mobile capabilities', async () => {
       const granted = await login(users[2], 'mobile');
       assert.equal(granted.response.status, 200);
-      assertBooleanPermissions(granted.body.user, [true, true]);
+      assertBooleanPermissions(granted.body.user, [false, true]);
       const mobileAllowed = await fetch(`${api.baseUrl}/mobile/labour-attendance`, {
         headers: { authorization: `Bearer ${granted.body.token}` },
       });

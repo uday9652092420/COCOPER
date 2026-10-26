@@ -67,7 +67,10 @@ export async function getMobileBootstrapHandler(
     }
     diagnosticOrganizationId = bootstrap.organization.id;
 
-    if (!bootstrap.user.mobile_app_login) {
+    if (
+      !bootstrap.user.mobile_app_login &&
+      !bootstrap.user.mobile_app_labour_attendance
+    ) {
       console.info('mobile.permission_response', {
         requestId,
         clientType: 'mobile',

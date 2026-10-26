@@ -23,7 +23,7 @@ async function hasModulePermission(
   if (moduleCode === 'mobile-app' && action === 'labour-attendance') {
     if (!organizationId) return false;
     const permissions = await getMobileAppPermissions(userId, organizationId);
-    return permissions.mobile_app_login && permissions.mobile_app_labour_attendance;
+    return permissions.mobile_app_labour_attendance;
   }
 
   const permissions = [`${moduleCode}.${action}`];

@@ -9,21 +9,20 @@ Content-Type: application/json
 
 Use `Authorization: Bearer <access-token>`; `******` in the header example
 above is a redaction placeholder, not a literal value. The token must belong to
-an active organization user with both `mobile-app.login`
-and `mobile-app.labour-attendance` permissions. Attendance requests use the
-required `x-branch-id` header, except `GET /attendance-branches`, which returns
-only the caller's assigned active branches. The server validates the branch
-against the authenticated user's organization and `user_branches` assignment on
-every attendance request.
+an active organization user with at least one mobile capability:
+`mobile-app.login` or `mobile-app.labour-attendance`. The login capability
+allows access to the mobile app without granting attendance. The attendance
+capability independently allows access to attendance and does not require the
+login capability. Attendance requests use the required `x-branch-id` header,
+except `GET /attendance-branches`, which returns only the caller's assigned
+active branches. The server validates the branch against the authenticated
+user's organization and `user_branches` assignment on every attendance request.
 
-The user-to-labour mapping is configured by an authorized administrator in User
-Master by explicitly selecting an active Labour Staff record. User Master shows
-the saved association, and only active labour records can be newly selected.
-Each labour record can be associated with at most one organization-user login.
-An existing inactive association remains visible for administrators to unlink
-or resolve, but it cannot be used for attendance. Do not send `user_id`,
-`organization_id`, `labour_id`, labour name, branch coordinates, or geofence
-radius as authoritative identity/configuration.
+An optional user-to-labour mapping may be retained as attendance metadata, but
+it is not required to grant mobile attendance access. User Master does not
+create or edit this mapping. Do not send `user_id`, `organization_id`,
+`labour_id`, labour name, branch coordinates, or geofence radius as
+authoritative identity/configuration.
 The server resolves the user and labour from the authenticated session and
 database. A client-supplied branch ID is only a selection; it must be assigned
 and active.
@@ -214,8 +213,9 @@ Geofence checks apply on both check-in and check-out. A mobile attendance row is
 associated with the authenticated `organization_users.id`; a valid active
 same-organization labour link is retained as optional metadata. If no valid
 labour link exists, the account's full name (or username) is recorded as the
-display name. Access still requires both mobile permissions, an active
-organization user, and an active assigned branch.
+display name. Attendance access requires the `mobile-app.labour-attendance`
+capability, an active organization user, and an active assigned branch.
+`mobile-app.login` is not required for attendance.
 
 ## State transitions
 
@@ -311,10 +311,10 @@ Deployment order:
    starts the database, applies pending migrations via
    `docker compose --profile tools run --rm migrate`, then starts the
    application. Never run `deploy_fresh.sql` against UAT.
-3. In User Master, have an authorized administrator explicitly select the
-   correct active Labour Staff record for the mobile user. In the user-branch
-   assignment screen, confirm the correct active branch is assigned. Grant both
-   `mobile-app.login` and `mobile-app.labour-attendance`.
+3. In User Permission, grant `mobile-app.labour-attendance` to allow attendance
+   access. `mobile-app.login` is independently optional and permits the mobile
+   app without Labour Attendance. In the user-branch assignment screen, confirm
+   the correct active branch is assigned. A labour-master mapping is optional.
 4. In Branch Master, have an administrator verify the actual coordinates and
    radius for the assigned branch, then enable its geofence. Do not copy
    coordinates from another branch.
@@ -355,12 +355,12 @@ WHERE LOWER(ou.email) = LOWER(:'login_email')
 GROUP BY ou.id, o.id, l.id, b.id, ub.is_default;
 ```
 
-The query should identify an active user, a non-null active labour association
-whose organization matches, the assigned active Warangal Branch, both mobile
-permissions, and non-null valid coordinates with geofencing enabled. The
-repository does not have a separate labour-to-branch column: branch
-authorization is derived from `user_branches` for the authenticated
-organization-user.
+For attendance access, verify an active user, `labour_attendance_allowed =
+true`, the assigned active Warangal Branch, and non-null valid coordinates
+with geofencing enabled. `mobile_login_allowed` is not required for attendance,
+and a labour-master association is optional. The repository does not have a
+separate labour-to-branch column: branch authorization is derived from
+`user_branches` for the authenticated organization-user.
 
 For rollback, do not delete or clear mappings, branches, geofence settings, or
 attendance rows. Roll back application code only if necessary; the additive

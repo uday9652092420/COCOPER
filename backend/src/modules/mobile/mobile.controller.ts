@@ -201,6 +201,21 @@ export function validateAttendanceLocation(
   }
 }
 
+function mapTodayBranchGeofence(
+  scope: Pick<MobileAttendanceBranchScope, 'latitude' | 'longitude' | 'attendance_radius_meters' | 'attendance_geofence_enabled'>,
+) {
+  if (scope.attendance_geofence_enabled) {
+    assertAttendanceGeofenceConfigured(scope);
+  }
+
+  return {
+    enabled: scope.attendance_geofence_enabled,
+    latitude: scope.latitude,
+    longitude: scope.longitude,
+    radius_meters: scope.attendance_radius_meters,
+  };
+}
+
 export async function getTodayMobileAttendanceHandler(req: Request, res: Response, next: NextFunction) {
   try {
     const claims = await getClaims(req);
@@ -212,6 +227,7 @@ export async function getTodayMobileAttendanceHandler(req: Request, res: Respons
       success: true,
       data: {
         branch_id: scope.branch_id,
+        branch_geofence: mapTodayBranchGeofence(scope),
         business_date: today.business_date,
         status: statusForAttendance(today.attendance),
         attendance: today.attendance,

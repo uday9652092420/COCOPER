@@ -73,12 +73,27 @@ No attendance:
   "success": true,
   "data": {
     "branch_id": "branch-uuid",
+    "branch_geofence": {
+      "enabled": true,
+      "latitude": 12.3456,
+      "longitude": 78.9012,
+      "radius_meters": 100
+    },
     "business_date": "2026-10-23",
     "status": "NOT_CHECKED_IN",
     "attendance": null
   }
 }
 ```
+
+`branch_geofence` is read from the same active, assigned branch authorized for
+the request. The mobile response maps the persisted branch latitude, longitude,
+`attendance_radius_meters`, and `attendance_geofence_enabled` fields to
+`latitude`, `longitude`, `radius_meters`, and `enabled`; no coordinates or
+radius are inferred or fabricated. The example values are illustrative only.
+An unconfigured branch can return `null` coordinates with `enabled: false`.
+Check-in and check-out reject disabled geofences, and an enabled geofence with
+invalid persisted settings returns `409 BRANCH_GEOFENCE_NOT_CONFIGURED`.
 
 After check-in, `status` is `CHECKED_IN` and `attendance` contains the open
 record. After check-out, `status` is `CHECKED_OUT` and `attendance` contains the

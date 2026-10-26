@@ -58,19 +58,23 @@ function installDatabaseStub(users) {
     if (sql.includes('ORDER BY ou.created_at DESC')) return { rows: [], rowCount: 0 };
 
     if (sql.includes('WITH business_day AS')) {
+      const user = usersById.get(values[0]);
+      const branch = user?.branches.find((assigned) => assigned.id === values[2]);
       return {
         rows: [{
           business_date: '2026-10-23',
-          id: null,
-          labour_id: null,
-          labour_name: null,
-          user_id: null,
-          attendance_date: null,
-          in_time: null,
-          out_time: null,
-          total_working_hours: null,
-          organization_id: null,
-          branch_id: null,
+          ...(branch?.attendance ?? {
+            id: null,
+            labour_id: null,
+            labour_name: null,
+            user_id: null,
+            attendance_date: null,
+            in_time: null,
+            out_time: null,
+            total_working_hours: null,
+            organization_id: null,
+            branch_id: null,
+          }),
         }],
         rowCount: 1,
       };
@@ -85,17 +89,16 @@ function installDatabaseStub(users) {
       const branch = user?.branches.find((assigned) => assigned.id === values[2]);
       const inScope = user?.organization_id === values[1]
         && user.status.toLowerCase() === 'active'
+        && (!branch?.organization_id || branch.organization_id === user.organization_id)
         && branch;
+      const geofence = branch?.geofence;
       return {
         rows: inScope ? [{
           organization_id: user.organization_id,
           branch_id: branch.id,
           branch_name: branch.name,
           branch_status: 'ACTIVE',
-          latitude: 17.385,
-          longitude: 78.4867,
-          attendance_radius_meters: 250,
-          attendance_geofence_enabled: true,
+          ...geofence,
           labour_id: null,
           labour_name: user.full_name || user.username,
         }] : [],
@@ -431,6 +434,12 @@ test('mobile permission response contract and access rules', async (t) => {
       id: '123e4567-e89b-42d3-a456-426614174000',
       code: 'WAR',
       name: 'Warangal Branch',
+      geofence: {
+        latitude: 12.3456,
+        longitude: 67.8901,
+        attendance_radius_meters: 321,
+        attendance_geofence_enabled: true,
+      },
     };
     const users = [
       createUser('attendance-enabled', 'org-a', 'attendance-enabled@example.test', [loginCode, attendanceCode], 'Labour', [assignedBranch]),
@@ -476,6 +485,176 @@ test('mobile permission response contract and access rules', async (t) => {
       const todayBody = await todayWithoutLabourLink.json();
       assert.equal(todayBody.data.status, 'NOT_CHECKED_IN');
       assert.equal(todayBody.data.attendance, null);
+      assert.deepEqual(todayBody.data.branch_geofence, {
+        enabled: assignedBranch.geofence.attendance_geofence_enabled,
+        latitude: assignedBranch.geofence.latitude,
+        longitude: assignedBranch.geofence.longitude,
+        radius_meters: assignedBranch.geofence.attendance_radius_meters,
+      });
+
+      assignedBranch.attendance = {
+        id: 'attendance-123',
+        labour_id: null,
+        labour_name: 'Test attendance-enabled',
+        user_id: 'attendance-enabled',
+        attendance_date: '2026-10-23',
+        in_time: '2026-10-23T08:00:00.000Z',
+        out_time: '2026-10-23T16:00:00.000Z',
+        total_working_hours: '8.00',
+        organization_id: 'org-a',
+        branch_id: assignedBranch.id,
+      };
+      const todayWithAttendance = await fetch(
+        `${api.baseUrl}/mobile/labour-attendance/today`,
+        {
+          headers: {
+            authorization: 'Bearer ' + tokens.get('attendance-enabled'),
+            'x-branch-id': assignedBranch.id,
+          },
+        },
+      );
+      assert.equal(todayWithAttendance.status, 200);
+      const todayWithAttendanceBody = await todayWithAttendance.json();
+      assert.equal(todayWithAttendanceBody.data.status, 'CHECKED_OUT');
+      assert.deepEqual(todayWithAttendanceBody.data.attendance, {
+        ...assignedBranch.attendance,
+        business_date: '2026-10-23',
+        total_working_hours: 8,
+        is_working: false,
+      });
+
+      const secondAssignedBranch = {
+        id: '123e4567-e89b-42d3-a456-426614174005',
+        code: 'ALT',
+        name: 'Second Assigned Branch',
+        geofence: {
+          latitude: -23.4567,
+          longitude: 145.6789,
+          attendance_radius_meters: 876,
+          attendance_geofence_enabled: true,
+        },
+      };
+      users[0].branches.push(secondAssignedBranch);
+      const secondBranchToday = await fetch(
+        `${api.baseUrl}/mobile/labour-attendance/today`,
+        {
+          headers: {
+            authorization: 'Bearer ' + tokens.get('attendance-enabled'),
+            'x-branch-id': secondAssignedBranch.id,
+          },
+        },
+      );
+      assert.equal(secondBranchToday.status, 200);
+      const secondBranchTodayBody = await secondBranchToday.json();
+      assert.equal(secondBranchTodayBody.data.branch_id, secondAssignedBranch.id);
+      assert.deepEqual(secondBranchTodayBody.data.branch_geofence, {
+        enabled: secondAssignedBranch.geofence.attendance_geofence_enabled,
+        latitude: secondAssignedBranch.geofence.latitude,
+        longitude: secondAssignedBranch.geofence.longitude,
+        radius_meters: secondAssignedBranch.geofence.attendance_radius_meters,
+      });
+      assert.notDeepEqual(
+        secondBranchTodayBody.data.branch_geofence,
+        todayBody.data.branch_geofence,
+      );
+
+      const unassignedBranch = await fetch(
+        `${api.baseUrl}/mobile/labour-attendance/today`,
+        {
+          headers: {
+            authorization: `Bearer ${tokens.get(users[0].id)}`,
+            'x-branch-id': '123e4567-e89b-42d3-a456-426614174001',
+          },
+        },
+      );
+      assert.equal(unassignedBranch.status, 403);
+      assert.equal((await unassignedBranch.json()).success, false);
+
+      const anotherOrganization = await fetch(
+        `${api.baseUrl}/mobile/labour-attendance/today`,
+        {
+          headers: {
+            authorization: `Bearer ${tokens.get(users[0].id)}`,
+            'x-organization-id': 'org-b',
+            'x-branch-id': assignedBranch.id,
+          },
+        },
+      );
+      assert.equal(anotherOrganization.status, 403);
+      assert.equal((await anotherOrganization.json()).success, false);
+
+      const crossOrganizationBranch = {
+        id: '123e4567-e89b-42d3-a456-426614174002',
+        code: 'FOREIGN',
+        name: 'Foreign Organization Branch',
+        organization_id: 'org-b',
+      };
+      users[0].branches.push(crossOrganizationBranch);
+      const foreignBranch = await fetch(
+        `${api.baseUrl}/mobile/labour-attendance/today`,
+        {
+          headers: {
+            authorization: `Bearer ${tokens.get(users[0].id)}`,
+            'x-branch-id': crossOrganizationBranch.id,
+          },
+        },
+      );
+      assert.equal(foreignBranch.status, 403);
+      assert.equal((await foreignBranch.json()).success, false);
+
+      const unconfiguredBranch = {
+        id: '123e4567-e89b-42d3-a456-426614174003',
+        code: 'UNCONFIGURED',
+        name: 'Unconfigured Branch',
+        geofence: {
+          latitude: null,
+          longitude: null,
+          attendance_radius_meters: 100,
+          attendance_geofence_enabled: false,
+        },
+      };
+      users[0].branches.push(unconfiguredBranch);
+      const unconfigured = await fetch(
+        `${api.baseUrl}/mobile/labour-attendance/today`,
+        {
+          headers: {
+            authorization: `Bearer ${tokens.get(users[0].id)}`,
+            'x-branch-id': unconfiguredBranch.id,
+          },
+        },
+      );
+      assert.equal(unconfigured.status, 200);
+      const unconfiguredBody = await unconfigured.json();
+      assert.deepEqual(unconfiguredBody.data.branch_geofence, {
+        enabled: false,
+        latitude: null,
+        longitude: null,
+        radius_meters: 100,
+      });
+
+      const invalidBranch = {
+        id: '123e4567-e89b-42d3-a456-426614174004',
+        code: 'INVALID',
+        name: 'Invalid Geofence Branch',
+        geofence: {
+          latitude: null,
+          longitude: null,
+          attendance_radius_meters: 100,
+          attendance_geofence_enabled: true,
+        },
+      };
+      users[0].branches.push(invalidBranch);
+      const invalidConfiguration = await fetch(
+        `${api.baseUrl}/mobile/labour-attendance/today`,
+        {
+          headers: {
+            authorization: 'Bearer ' + tokens.get('attendance-enabled'),
+            'x-branch-id': invalidBranch.id,
+          },
+        },
+      );
+      assert.equal(invalidConfiguration.status, 409);
+      assert.equal((await invalidConfiguration.json()).error.code, 'BRANCH_GEOFENCE_NOT_CONFIGURED');
 
       const unauthenticatedToday = await fetch(
         `${api.baseUrl}/mobile/labour-attendance/today`,

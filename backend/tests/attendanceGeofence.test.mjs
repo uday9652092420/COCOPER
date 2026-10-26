@@ -237,6 +237,10 @@ test('resolves attendance scope for a mobile user with or without a valid labour
     assert.match(captured.sql, /ou\.id = \$1/);
     assert.match(captured.sql, /ou\.organization_id = \$2/);
     assert.match(captured.sql, /b\.id = \$3/);
+    assert.match(captured.sql, /b\.latitude::double precision AS latitude/);
+    assert.match(captured.sql, /b\.longitude::double precision AS longitude/);
+    assert.match(captured.sql, /b\.attendance_radius_meters/);
+    assert.match(captured.sql, /b\.attendance_geofence_enabled/);
     assert.match(captured.sql, /l\.organization_id = ou\.organization_id/);
     assert.match(captured.sql, /LOWER\(l\.status::text\) = 'active'/);
   } finally {

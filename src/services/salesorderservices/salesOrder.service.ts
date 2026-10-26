@@ -9,6 +9,7 @@ import { getOrgHeader } from "../../utils/apiHeaders";
 export interface SalesOrderLineDTO {
   id?: string;
   itemId: string;
+  itemName?: string | null;
   quantity: number;
   discount: number;
   piecesPercentage?: number;
@@ -25,6 +26,7 @@ export interface SalesOrderDTO {
   soNumber: string;
   organizationId?: string | null;
   customerId: string;
+  customerName?: string | null;
   date: string;
   remarks: string;
   sourcePOId: string;

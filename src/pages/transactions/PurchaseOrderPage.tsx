@@ -26,6 +26,7 @@ import { getCustomers, type CustomerResponse } from '../../services/customerserv
 import { getBranches, type Branch } from '../../services/branchesservices/branches.service'
 import {
   getPurchaseOrders,
+  getPurchaseOrder,
   createPurchaseOrder,
   updatePurchaseOrder,
   deletePurchaseOrder,
@@ -48,8 +49,9 @@ import { usePermissions } from '../../hooks/usePermissions'
  */
 const toDDMMYYYY = (value: string): string => {
   if (!value) return ''
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    const [y, m, d] = value.split('-')
+  const isoDate = value.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T)/)
+  if (isoDate) {
+    const [, y, m, d] = isoDate
     return `${d}/${m}/${y}`
   }
   return value
@@ -102,6 +104,7 @@ interface SalesOrder {
   soNumber: string
   date: string
   customerId: string
+  customerName?: string | null
   remarks: string
   sourcePOId: string
   poNumber: string
@@ -110,6 +113,7 @@ interface SalesOrder {
   status?: 'Draft' | 'Approved'
   lines: {
     itemId: string
+    itemName?: string | null
     quantity: number
     discount: number
     piecesPercentage?: number
@@ -496,7 +500,7 @@ const PurchaseOrderModal: React.FC<{
     setValue: setValueS,
     reset: resetS,
     getValues: getValuesS,
-    formState: { errors: salesErrors },
+    formState: { errors: salesErrors, isDirty: salesFormDirty },
   } = useForm<SalesOrderFormValues>({
     defaultValues: buildSalesInitial(),
   })
@@ -557,7 +561,10 @@ const PurchaseOrderModal: React.FC<{
     const totalAmount = arr.reduce((s, l) => s + (Number((l as any)?.saleAmount) || 0), 0)
     return { totalQuantity, totalAmount }
   }, [watchedSalesLines])
-  const profitLossAmount = salesTotals.totalAmount - totals.totalAmount
+  const effectiveSalesTotal = salesOrder && !salesFormDirty
+    ? Number(salesOrder.totalAmount) || 0
+    : salesTotals.totalAmount
+  const profitLossAmount = effectiveSalesTotal - totals.totalAmount
 
   /**
    * @description Sync sales line numeric fields on blur.
@@ -573,7 +580,7 @@ const PurchaseOrderModal: React.FC<{
   }
 
   /**
-   * @description Handle sales order save (mock) - sanitizes values and shows toast.
+   * @description Persist a new or draft-converted Sales Order.
    */
   const onSaveSales = (values: SalesOrderFormValues) => {
     const sanitized = (values.lines || []).map((l, idx) => {
@@ -612,7 +619,7 @@ const PurchaseOrderModal: React.FC<{
       totalAmount: sanitized.reduce((s, l) => s + l.amount, 0),
       status: 'Draft',
     }
-    createSalesOrder({
+    const payload = {
       soNumber: so.soNumber,
       organizationId: so.organizationId,
       customerId: so.customerId,
@@ -624,12 +631,16 @@ const PurchaseOrderModal: React.FC<{
       status: so.status,
       totalAmount: so.totalAmount,
       lines: so.lines,
-    })
+    }
+    const saveSalesOrder = salesOrder
+      ? updateSalesOrder(salesOrder.id, payload)
+      : createSalesOrder(payload)
+    saveSalesOrder
       .then((created) => {
-        onSalesOrderSaved?.({ ...so, id: created.id, status: 'Draft' })
+        onSalesOrderSaved?.({ ...so, ...created })
         toast.success(`Sales order ${so.soNumber} saved as draft.`)
       })
-      .catch(() => toast.error('Failed to create sales order.'))
+      .catch(() => toast.error(salesOrder ? 'Failed to update sales order.' : 'Failed to create sales order.'))
   }
 
   // Conversion UI state
@@ -637,7 +648,7 @@ const PurchaseOrderModal: React.FC<{
   const isSalesLocked = salesOrder?.status === 'Approved'
   const isPurchaseLocked = existing?.status === 'Approved' || !!salesOrder || convertOpen
   // Sales order conversion mode (tonage/lessing).
-  const [salesMode, setSalesMode] = useState<'tonage' | 'tonagePercentage' | 'lessing'>(existing?.mode ?? 'tonage')
+  const [salesMode, setSalesMode] = useState<'tonage' | 'tonagePercentage' | 'lessing'>(salesOrder?.mode ?? existing?.mode ?? 'tonage')
 
   const printSalesOrder = (order: SalesOrder) => {
     const win = window.open('', '_blank', 'width=900,height=700')
@@ -673,7 +684,7 @@ const PurchaseOrderModal: React.FC<{
 
   useEffect(() => {
     // Reset sales form whenever modal opens or existing changes (but keep conversion collapsed)
-    setSalesMode(existing?.mode ?? 'tonage')
+    setSalesMode(salesOrder?.mode ?? existing?.mode ?? 'tonage')
     resetS(buildSalesInitial())
     setConvertOpen(Boolean(salesOrder))
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1177,6 +1188,14 @@ const PurchaseOrderModal: React.FC<{
                   Close Sales Order
                 </button>
               </div>
+              <p className="mt-1 text-[11px] text-slate-600">
+                Source Purchase Order: {salesOrder?.poNumber || existing?.poNumber || '-'}
+              </p>
+              {salesOrder ? (
+                <p className="mt-1 text-[11px] font-medium text-slate-700">
+                  Persisted Sales Order Total: {formatAmount(effectiveSalesTotal)}
+                </p>
+              ) : null}
 
               <div className="mt-3 grid gap-3 md:grid-cols-3">
                 <div>
@@ -1215,6 +1234,9 @@ const PurchaseOrderModal: React.FC<{
                   <label className="mb-1 block text-[11px] font-medium text-slate-700">Customer</label>
                   <select disabled={isSalesLocked} className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs disabled:cursor-not-allowed disabled:bg-[#e8f4c8]" {...registerS('customerId', { required: true })}>
                     <option value="">Select customer</option>
+                    {salesOrder?.customerId && !customers.some((customer) => customer.id === salesOrder.customerId) ? (
+                      <option value={salesOrder.customerId}>{salesOrder.customerName || salesOrder.customerId}</option>
+                    ) : null}
                     {customers.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
@@ -1283,7 +1305,13 @@ const PurchaseOrderModal: React.FC<{
                                 {...registerS(`lines.${index}.itemId` as const, { required: true })}
                               >
                                 <option value="">Select item</option>
-                                {items.map((it) => (
+                                  {salesOrder?.lines[index]?.itemId === watchedSalesLines?.[index]?.itemId
+                                    && !items.some((item) => item.id === salesOrder.lines[index].itemId) ? (
+                                    <option value={salesOrder.lines[index].itemId}>
+                                      {salesOrder.lines[index].itemName || salesOrder.lines[index].itemId}
+                                    </option>
+                                  ) : null}
+                                  {items.map((it) => (
                                   <option key={it.id} value={it.id}>
                                     {it.name}
                                   </option>
@@ -1346,7 +1374,7 @@ const PurchaseOrderModal: React.FC<{
                         <td className="px-3 py-2 font-semibold text-slate-700">Total Lines Amount</td>
                         <td className="px-3 py-2 font-semibold text-slate-700">{salesTotals.totalQuantity}</td>
                         <td className="px-3 py-2" colSpan={salesMode === 'tonagePercentage' ? 4 : 3} />
-                        <td className="px-3 py-2 font-semibold text-slate-700">{formatAmount(salesTotals.totalAmount)}</td>
+                        <td className="px-3 py-2 font-semibold text-slate-700">{formatAmount(effectiveSalesTotal)}</td>
                         <td className="px-3 py-2" colSpan={2} />
                       </tr>
                     </tfoot>
@@ -1591,6 +1619,7 @@ const PurchaseOrderPage: React.FC = () => {
   const [columnChooserOpen, setColumnChooserOpen] = useState(false)
   const [visibleColumnKeys, setVisibleColumnKeys] = useState(['poNumber', 'date', 'supplierId', 'branchId', 'status'])
   const [printSelection, setPrintSelection] = useState<PurchaseOrder | null>(null)
+  const editRequestId = useRef(0)
 
   // Org-scoped item / supplier / customer master data + organizations for PO number generation.
   const [suppliers, setSuppliers] = useState<SupplierResponse[]>([])
@@ -1672,7 +1701,15 @@ const PurchaseOrderPage: React.FC = () => {
     }
   }
 
+  const invalidatePurchaseOrderEdit = () => {
+    editRequestId.current += 1
+    setModalOpen(false)
+    setEditing(null)
+    setEditingSalesOrder(null)
+  }
+
   useEffect(() => {
+    invalidatePurchaseOrderEdit()
     loadSuppliers()
     loadItems()
     loadCustomers()
@@ -1683,6 +1720,7 @@ const PurchaseOrderPage: React.FC = () => {
 
     // Re-fetch master data + records when the organization changes in the header.
     const unsubscribe = onScopeChange(() => {
+      invalidatePurchaseOrderEdit()
       loadSuppliers()
       loadItems()
       loadCustomers()
@@ -1756,14 +1794,35 @@ const PurchaseOrderPage: React.FC = () => {
   )
 
   const openAdd = () => {
+    editRequestId.current += 1
     setEditing(null)
+    setEditingSalesOrder(null)
     setModalOpen(true)
   }
 
-  const openEdit = (row: PurchaseOrder) => {
-    setEditing(row)
-    setEditingSalesOrder(salesOrders.find((so) => so.sourcePOId === row.id) ?? null)
-    setModalOpen(true)
+  const openEdit = async (row: PurchaseOrder) => {
+    const requestId = ++editRequestId.current
+    setModalOpen(false)
+    setEditing(null)
+    setEditingSalesOrder(null)
+    try {
+      const detail = await getPurchaseOrder(row.id)
+      if (requestId !== editRequestId.current) return
+      setEditing(detail as unknown as PurchaseOrder)
+      setEditingSalesOrder(detail.salesOrder as SalesOrder | null ?? null)
+      if (detail.salesOrder) {
+        setSalesOrders((current) => [
+          detail.salesOrder as SalesOrder,
+          ...current.filter((order) => order.id !== detail.salesOrder?.id),
+        ])
+      }
+      setModalOpen(true)
+    } catch (error) {
+      if (requestId === editRequestId.current) {
+        console.error('Failed to load purchase order details for editing.', error)
+        toast.error('Unable to load purchase order details.')
+      }
+    }
   }
 
   /**
@@ -1893,9 +1952,13 @@ const PurchaseOrderPage: React.FC = () => {
       totalAmount: so.totalAmount,
       lines: so.lines,
     })
-      .then(() => {
-        setSalesOrders((prev) => [so, ...prev])
-        setEditingSalesOrder(so)
+      .then((created) => {
+        const persistedOrder = { ...so, ...created }
+        setSalesOrders((prev) => [
+          persistedOrder,
+          ...prev.filter((order) => order.id !== persistedOrder.id),
+        ])
+        setEditingSalesOrder(persistedOrder)
         toast.success(`Sales order ${soNumber} created from ${row.poNumber}.`)
       })
       .catch(() => toast.error('Failed to create sales order.'))
@@ -2034,16 +2097,12 @@ const PurchaseOrderPage: React.FC = () => {
       return
     }
 
-    let salesOrder = salesOrders.find(
-      (order) => order.sourcePOId === row.id || order.poNumber === row.poNumber
-    )
+    let salesOrder = salesOrders.find((order) => order.sourcePOId === row.id)
     if (!salesOrder) {
       try {
         const refreshedSalesOrders = (await getSalesOrders()) as unknown as SalesOrder[]
         setSalesOrders(refreshedSalesOrders)
-        salesOrder = refreshedSalesOrders.find(
-          (order) => order.sourcePOId === row.id || order.poNumber === row.poNumber
-        )
+        salesOrder = refreshedSalesOrders.find((order) => order.sourcePOId === row.id)
       } catch {
         salesOrder = undefined
       }
@@ -2192,15 +2251,13 @@ const PurchaseOrderPage: React.FC = () => {
         generatePONumber={generatePONumber}
         generateSONumber={generateSONumber}
         onClose={() => {
-          setModalOpen(false)
-          setEditing(null)
-          setEditingSalesOrder(null)
+          invalidatePurchaseOrderEdit()
         }}
         onPrintPurchaseOrder={canPrint ? printPurchaseOrder : undefined}
         onApprove={canApprove ? approveOrder : undefined}
         onApproveSalesOrder={approveSalesOrder}
         onSalesOrderSaved={(order) => {
-          setSalesOrders((prev) => [order, ...prev])
+          setSalesOrders((prev) => [order, ...prev.filter((salesOrder) => salesOrder.id !== order.id)])
           setEditingSalesOrder(order)
         }}
         onSave={handleSave}

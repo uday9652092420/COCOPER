@@ -18,6 +18,35 @@ export interface PurchaseOrderItem {
   rate?: number
 }
 
+export interface PurchaseOrderSalesOrder {
+  id: string
+  soNumber: string
+  organizationId: string | null
+  customerId: string
+  customerName: string | null
+  date: string
+  remarks: string
+  sourcePOId: string
+  poNumber: string
+  mode: string
+  status: "Draft" | "Approved"
+  totalAmount: number
+  lines: {
+    id: string
+    itemId: string
+    itemName: string | null
+    quantity: number
+    discount: number
+    piecesPercentage?: number
+    pieces?: number
+    baseCost?: number
+    actualQuantity: number
+    saleCost: number
+    saleAmount: number
+    amount: number
+  }[]
+}
+
 export interface PurchaseOrderRow {
   id: string
   poNumber: string
@@ -30,6 +59,7 @@ export interface PurchaseOrderRow {
   status: string
   purchaseOrderInvoiceStatus: boolean
   convertedToSalesOrder: boolean
+  salesOrder: PurchaseOrderSalesOrder | null
   mode: string
   lines: PurchaseOrderItem[]
 }

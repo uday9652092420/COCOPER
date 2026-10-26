@@ -5,6 +5,7 @@
 
 import { API } from "../../config/api";
 import { getOrgHeader } from "../../utils/apiHeaders";
+import type { SalesOrderDTO } from "../salesorderservices/salesOrder.service";
 
 export interface PurchaseOrderLineDTO {
   id?: string;
@@ -33,6 +34,7 @@ export interface PurchaseOrderDTO {
   status: string;
   purchaseOrderInvoiceStatus?: boolean;
   convertedToSalesOrder?: boolean;
+  salesOrder?: SalesOrderDTO | null;
   mode: 'tonage' | 'tonagePercentage' | 'lessing' | string;
   lines: PurchaseOrderLineDTO[];
 }

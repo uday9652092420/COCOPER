@@ -1,13 +1,26 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
 import test from 'node:test';
 
 process.env.JWT_SECRET = 'purchase-order-scope-test-secret';
 
-const [{ pool }, { generateAuthToken }, { listPurchaseOrdersRepo }, controller] = await Promise.all([
+const [
+  { default: express },
+  { pool },
+  { generateAuthToken },
+  { listPurchaseOrdersRepo, getPurchaseOrderByIdRepo },
+  controller,
+  routes,
+  { errorHandler },
+] = await Promise.all([
+  import('express'),
   import('../src/config/db.ts'),
   import('../src/modules/auth/auth.token.ts'),
   import('../src/modules/purchase-orders/purchaseOrder.repository.ts'),
   import('../src/modules/purchase-orders/purchaseOrder.controller.ts'),
+  import('../src/modules/purchase-orders/purchaseOrder.routes.ts'),
+  import('../src/middleware/errorHandler.ts'),
 ]);
 
 const originalQuery = pool.query;
@@ -48,6 +61,31 @@ const orgToken = generateAuthToken({
   isSuperAdmin: false,
   organizationId: 'org-a',
 }).token;
+
+const ownerToken = generateAuthToken({
+  id: 'owner-a',
+  username: 'owner-a',
+  role: 'OWNER',
+  isSuperAdmin: false,
+  organizationId: 'org-a',
+}).token;
+
+async function startPurchaseOrderApi() {
+  const app = express();
+  app.use(express.json());
+  app.use('/api/purchase-orders', routes.default);
+  app.use(errorHandler);
+  const server = createServer(app);
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  return {
+    baseUrl: `http://127.0.0.1:${address.port}/api`,
+    close: () => new Promise((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve());
+    }),
+  };
+}
 
 test.afterEach(() => {
   pool.query = originalQuery;
@@ -113,6 +151,183 @@ test('purchase-order list rejects a client-selected organization outside token s
 
   assert.equal(purchaseOrderQueryExecuted, false);
   assert.equal(forwardedError?.statusCode, 403);
+});
+
+test('purchase-order detail API returns only the linked Sales Order for its organization', async (t) => {
+  const persistedSalesOrder = {
+    id: 'so-mobile',
+    soNumber: 'RSO-02',
+    organizationId: 'org-a',
+    customerId: 'customer-a',
+    customerName: 'Customer A',
+    date: '2026-10-26',
+    remarks: 'Mobile conversion',
+    sourcePOId: 'po-mobile',
+    poNumber: 'RPO-04',
+    mode: 'tonage',
+    status: 'Approved',
+    totalAmount: 130500,
+    lines: [{
+      id: 'soi-1',
+      itemId: 'item-a',
+      itemName: 'Item A',
+      quantity: 10,
+      discount: 0,
+      actualQuantity: 10,
+      saleCost: 13050,
+      saleAmount: 130500,
+      amount: 130500,
+    }],
+  };
+  let detailSql = '';
+  let detailParams = [];
+  let detailRecord = {
+    id: 'po-mobile',
+    poNumber: 'RPO-04',
+    organizationId: 'org-a',
+    supplierId: 'supplier-a',
+    branchId: 'branch-a',
+    warehouseId: '',
+    date: '2026-10-26',
+    remarks: '',
+    status: 'Approved',
+    purchaseOrderInvoiceStatus: false,
+    convertedToSalesOrder: true,
+    salesOrder: persistedSalesOrder,
+    mode: 'tonage',
+    lines: [],
+  };
+  const configureDetailQuery = () => {
+    pool.query = async (query, values = []) => {
+      const sql = typeof query === 'string' ? query : query.text;
+      if (sql.includes('FROM auth_sessions')) return { rows: [{}], rowCount: 1 };
+      if (sql.includes('ALTER TABLE purchase_order_items')) return { rows: [], rowCount: 0 };
+      if (sql.includes('FROM purchase_orders po')) {
+        detailSql = sql;
+        detailParams = values;
+        return {
+          rows: detailRecord ? [detailRecord] : [],
+          rowCount: detailRecord ? 1 : 0,
+        };
+      }
+      throw new Error(`Unexpected purchase-order detail SQL: ${sql}`);
+    };
+  };
+
+  await t.test('detail uses source_po_id and same-organization scope, returning persisted fields', async () => {
+    configureDetailQuery();
+    const record = await getPurchaseOrderByIdRepo('po-mobile', 'org-a');
+    assert.deepEqual(record.salesOrder, persistedSalesOrder);
+    assert.deepEqual(detailParams, ['po-mobile', 'org-a']);
+    assert.match(detailSql, /so\.source_po_id = po\.id/);
+    assert.match(detailSql, /so\.organization_id = po\.organization_id/);
+    assert.match(detailSql, /po\.id = \$1 AND po\.organization_id = \$2/);
+    assert.match(detailSql, /ORDER BY so\.created_at DESC NULLS LAST, so\.id DESC/);
+    assert.match(detailSql, /LIMIT 1/);
+    assert.match(detailSql, /'soNumber', so\.so_number/);
+    assert.match(detailSql, /'date', so\.so_date/);
+    assert.match(detailSql, /'customerName', customer\.name/);
+    assert.match(detailSql, /'remarks', so\.remarks/);
+    assert.match(detailSql, /'sourcePOId', so\.source_po_id/);
+    assert.match(detailSql, /CASE WHEN UPPER\(so\.status\) = 'APPROVED' THEN 'Approved' ELSE 'Draft' END/);
+    assert.match(detailSql, /'saleCost', soi\.sale_cost/);
+    assert.match(detailSql, /'discount', soi\.discount/);
+    assert.match(detailSql, /'saleAmount', soi\.sale_amount/);
+    assert.match(detailSql, /'quantity', soi\.quantity/);
+    assert.match(detailSql, /'itemName', item\.name/);
+  });
+
+  await t.test('Web edit detail endpoint returns the converted mobile Sales Order', async () => {
+    configureDetailQuery();
+    const api = await startPurchaseOrderApi();
+    try {
+      const response = await fetch(`${api.baseUrl}/purchase-orders/po-mobile`, {
+        headers: { authorization: `Bearer ${ownerToken}` },
+      });
+      assert.equal(response.status, 200);
+      const body = await response.json();
+      assert.equal(body.id, 'po-mobile');
+      assert.deepEqual(body.salesOrder, persistedSalesOrder);
+    } finally {
+      await api.close();
+    }
+  });
+
+  await t.test('a PO without a conversion returns null, not an unrelated or stale Sales Order', async () => {
+    configureDetailQuery();
+    detailRecord = {
+      ...detailRecord,
+      convertedToSalesOrder: false,
+      salesOrder: null,
+    };
+    const record = await getPurchaseOrderByIdRepo('po-mobile', 'org-a');
+    assert.equal(record.salesOrder, null);
+    const api = await startPurchaseOrderApi();
+    try {
+      const response = await fetch(`${api.baseUrl}/purchase-orders/po-mobile`, {
+        headers: { authorization: `Bearer ${ownerToken}` },
+      });
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).salesOrder, null);
+    } finally {
+      await api.close();
+    }
+  });
+
+  await t.test('cross-organization detail requests are denied before querying Purchase Orders', async () => {
+    let purchaseOrderQueryExecuted = false;
+    pool.query = async (query) => {
+      const sql = typeof query === 'string' ? query : query.text;
+      if (sql.includes('FROM auth_sessions')) return { rows: [{}], rowCount: 1 };
+      if (sql.includes('FROM purchase_orders po')) purchaseOrderQueryExecuted = true;
+      return { rows: [], rowCount: 0 };
+    };
+    const api = await startPurchaseOrderApi();
+    try {
+      const response = await fetch(`${api.baseUrl}/purchase-orders/po-mobile`, {
+        headers: {
+          authorization: `Bearer ${ownerToken}`,
+          'x-organization-id': 'org-b',
+        },
+      });
+      assert.equal(response.status, 403);
+      assert.equal(purchaseOrderQueryExecuted, false);
+    } finally {
+      await api.close();
+    }
+  });
+});
+
+test('Web Purchase Order detail service returns the linked Sales Order from the detail API unchanged', async () => {
+  const { getPurchaseOrder } = await import(
+    '../../src/services/purchaseorderservices/purchaseOrder.service.ts'
+  );
+  const responseBody = {
+    id: 'po-mobile',
+    organizationId: 'org-a',
+    salesOrder: {
+      id: 'so-mobile',
+      soNumber: 'RSO-02',
+      sourcePOId: 'po-mobile',
+      status: 'Approved',
+      totalAmount: 130500,
+      lines: [{ itemId: 'item-a', quantity: 10, saleCost: 13050, saleAmount: 130500 }],
+    },
+  };
+  const originalFetch = globalThis.fetch;
+  let requestedUrl;
+  globalThis.fetch = async (url) => {
+    requestedUrl = String(url);
+    return { ok: true, json: async () => responseBody };
+  };
+
+  try {
+    const result = await getPurchaseOrder('po-mobile');
+    assert.equal(requestedUrl, 'http://localhost:4004/api/purchase-orders/po-mobile');
+    assert.deepEqual(result.salesOrder, responseBody.salesOrder);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test('purchase-order creation uses authenticated organization scope', async () => {

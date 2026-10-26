@@ -51,7 +51,58 @@ const PO_SELECT = `
       SELECT 1
       FROM sales_orders so
       WHERE so.source_po_id = po.id
+        AND so.organization_id = po.organization_id
     ) AS "convertedToSalesOrder",
+    (
+      SELECT json_build_object(
+        'id', so.id,
+        'soNumber', so.so_number,
+        'organizationId', so.organization_id,
+        'customerId', so.customer_id,
+        'customerName', customer.name,
+        'date', so.so_date,
+        'remarks', so.remarks,
+        'sourcePOId', so.source_po_id,
+        'poNumber', so.po_number,
+        'mode', so.mode,
+        'status', CASE WHEN UPPER(so.status) = 'APPROVED' THEN 'Approved' ELSE 'Draft' END,
+        'totalAmount', so.total_amount,
+        'lines', COALESCE(
+          (
+            SELECT json_agg(
+              json_build_object(
+                'id', soi.id,
+                'itemId', soi.item_id,
+                'itemName', item.name,
+                'quantity', soi.quantity,
+                'discount', soi.discount,
+                'piecesPercentage', soi.pieces_percentage,
+                'pieces', soi.pieces,
+                'baseCost', soi.base_cost,
+                'actualQuantity', soi.actual_quantity,
+                'saleCost', soi.sale_cost,
+                'saleAmount', soi.sale_amount,
+                'amount', soi.amount
+              ) ORDER BY soi.created_at
+            )
+            FROM sales_order_items soi
+            LEFT JOIN items item
+              ON item.id = soi.item_id
+              AND (item.organization_id = so.organization_id OR item.organization_id IS NULL)
+            WHERE soi.sales_order_id = so.id
+          ),
+          '[]'::json
+        )
+      )
+      FROM sales_orders so
+      LEFT JOIN customers customer
+        ON customer.id = so.customer_id
+        AND (customer.organization_id = so.organization_id OR customer.organization_id IS NULL)
+      WHERE so.source_po_id = po.id
+        AND so.organization_id = po.organization_id
+      ORDER BY so.created_at DESC NULLS LAST, so.id DESC
+      LIMIT 1
+    ) AS "salesOrder",
     po.mode,
     COALESCE(
       json_agg(

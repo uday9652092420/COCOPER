@@ -122,14 +122,28 @@ function makeTransactionDatabase({
         }
         if (sql.includes('INSERT INTO sales_orders')) {
           nextId += 1;
-          pendingOrder = responseOrder(
-            values[0],
-            values[6],
-            values[7],
-            values[2],
-            values[1],
-          );
+          pendingOrder = {
+            ...responseOrder(values[0], values[6], values[7], values[2], values[1]),
+            status: values[9],
+            totalAmount: Number(values[10]),
+          };
           inserts.push({ values, order: pendingOrder });
+          return { rows: [], rowCount: 1 };
+        }
+        if (sql.includes('INSERT INTO sales_order_items')) {
+          pendingOrder.lines.push({
+            id: values[0],
+            itemId: values[2],
+            quantity: values[3],
+            discount: values[4],
+            piecesPercentage: values[5],
+            pieces: values[6],
+            baseCost: values[7],
+            actualQuantity: values[8],
+            saleCost: values[9],
+            saleAmount: values[10],
+            amount: values[11],
+          });
           return { rows: [], rowCount: 1 };
         }
         throw new Error(`Unexpected sales-order transaction SQL: ${sql}`);
@@ -399,11 +413,28 @@ test('valid conversion preserves its source PO reference and uses the persisted 
     organizationId: 'org-a',
     sourcePOId: 'po-a',
     poNumber: 'client-supplied-wrong-number',
-    lines: [],
+    status: 'Approved',
+    totalAmount: 130500,
+    lines: [{
+      itemId: 'item-a',
+      quantity: 10,
+      discount: 0,
+      actualQuantity: 10,
+      saleCost: 13050,
+      saleAmount: 130500,
+      amount: 130500,
+    }],
   });
 
   assert.equal(created.sourcePOId, 'po-a');
   assert.equal(created.poNumber, 'PO-A');
+  assert.equal(created.status, 'Approved');
+  assert.equal(created.totalAmount, 130500);
+  assert.deepEqual(created.lines.map(({ itemId, saleCost, saleAmount }) => ({
+    itemId,
+    saleCost,
+    saleAmount,
+  })), [{ itemId: 'item-a', saleCost: 13050, saleAmount: 130500 }]);
   assert.equal(database.inserts.length, 1);
   assert.equal(database.inserts[0].values[6], 'po-a');
   assert.equal(database.inserts[0].values[2], 'org-a');

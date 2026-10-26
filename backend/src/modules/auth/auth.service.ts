@@ -94,7 +94,15 @@ export async function loginService(
         permissions,
         ...(mobilePermissions ?? {}),
       };
-      const token = generateAuthToken({ id: user.id, username: user.username, role: user.role, isSuperAdmin: user.is_super_admin, organizationId: user.organization_id, permissions });
+      const token = generateAuthToken({
+        id: user.id,
+        username: user.username,
+        role: user.role,
+        isSuperAdmin: user.is_super_admin,
+        organizationId: user.organization_id,
+        ...(isMobileClient ? { client: 'mobile' as const } : {}),
+        permissions,
+      });
       await createAuthSession(token.jti, user.id, token.exp);
       console.info('auth.login', { userId: user.id, username: user.username, tokenId: token.jti });
       return { user, token: token.token, tokenId: token.jti, expiresAt: token.exp };

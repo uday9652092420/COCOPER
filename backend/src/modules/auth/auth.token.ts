@@ -10,6 +10,7 @@ export interface AuthTokenClaims {
   role: string;
   isSuperAdmin: boolean;
   organizationId: string | null;
+  client?: 'mobile';
   permissions: string[];
   jti: string;
   iat: number;
@@ -31,6 +32,7 @@ export function generateAuthToken(user: {
   role: string;
   isSuperAdmin: boolean;
   organizationId: string | null;
+  client?: 'mobile';
   permissions?: string[];
 }): AuthTokenClaims & { token: string } {
   const iat = Math.floor(Date.now() / 1000);
@@ -40,6 +42,7 @@ export function generateAuthToken(user: {
     role: user.role,
     isSuperAdmin: user.isSuperAdmin,
     organizationId: user.organizationId,
+    ...(user.client ? { client: user.client } : {}),
     permissions: user.permissions ?? [],
     jti: randomUUID(),
     iat,

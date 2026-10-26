@@ -5,7 +5,7 @@ import test from 'node:test';
 
 process.env.JWT_SECRET = 'mobile-permission-test-secret';
 
-const [{ default: express }, { default: bcrypt }, { pool }, { default: authRoutes }, { default: mobileRoutes }, { default: labourAttendanceRoutes }, { default: branchesRoutes }, { errorHandler }] =
+const [{ default: express }, { default: bcrypt }, { pool }, { default: authRoutes }, { default: mobileRoutes }, { default: labourAttendanceRoutes }, { default: branchesRoutes }, { errorHandler }, { requireMobileAppCapability }] =
   await Promise.all([
     import('express'),
     import('bcryptjs'),
@@ -15,6 +15,7 @@ const [{ default: express }, { default: bcrypt }, { pool }, { default: authRoute
     import('../src/modules/labour-attendance/labourAttendance.routes.ts'),
     import('../src/modules/branches/branches.routes.ts'),
     import('../src/middleware/errorHandler.ts'),
+    import('../src/middleware/mobileAppCapability.ts'),
   ]);
 
 const loginCode = 'mobile-app.login';
@@ -232,6 +233,8 @@ function installDatabaseStub(users) {
 async function startApi() {
   const app = express();
   app.use(express.json());
+  app.use('/api', requireMobileAppCapability);
+  app.get('/api/main-app-probe', (_req, res) => res.status(200).json({ success: true }));
   app.use('/api/auth', authRoutes);
   app.use('/api/mobile', mobileRoutes);
   app.use('/api/labour-attendance', labourAttendanceRoutes);
@@ -333,6 +336,29 @@ test('mobile permission response contract and access rules', async (t) => {
         assert.equal(login.success, true);
         assert.equal(login.user.id, scenario.user.id);
         assertBooleanPermissions(login.user, scenario.expected);
+        const tokenClaims = JSON.parse(
+          Buffer.from(login.token.split('.')[1], 'base64url').toString('utf8'),
+        );
+        assert.equal(tokenClaims.client, 'mobile');
+
+        const mainAppResponse = await fetch(`${api.baseUrl}/main-app-probe`, {
+          headers: { authorization: `Bearer ${login.token}` },
+        });
+        assert.equal(
+          mainAppResponse.status,
+          scenario.expected[0] ? 200 : 403,
+          'main app access follows only Mobile App Login',
+        );
+        const crossOrganizationMainAppResponse = await fetch(
+          `${api.baseUrl}/main-app-probe`,
+          {
+            headers: {
+              authorization: `Bearer ${login.token}`,
+              'x-organization-id': 'org-other',
+            },
+          },
+        );
+        assert.equal(crossOrganizationMainAppResponse.status, 403);
 
         const bootstrapResponse = await fetch(
           `${api.baseUrl}/mobile/bootstrap?userId=attacker-selected-user`,

@@ -5,6 +5,7 @@ import { pool } from '../src/config/db.ts';
 import { validateBranchGeofence } from '../src/modules/branches/branches.validation.ts';
 import { createBranch, updateBranch } from '../src/modules/branches/branches.service.ts';
 import {
+  getUserPermissionsRepo,
   setUserPermissionsRepo,
   updateUserRepo,
   validateLabourAssignmentRepo,
@@ -402,6 +403,70 @@ test('user detail, permission, and branch updates preserve the labour mapping', 
       false,
     );
     assert.equal(mappedLabourId, updated.labour_id);
+  } finally {
+    pool.query = originalQuery;
+    pool.connect = originalConnect;
+  }
+});
+
+test('mobile capability permissions persist and reload independently', async () => {
+  const originalQuery = pool.query;
+  const originalConnect = pool.connect;
+  const persistedPermissions = new Set();
+
+  pool.query = async (query, values = []) => {
+    const sql = typeof query === 'string' ? query : query.text;
+    if (sql.includes('SELECT role FROM organization_users')) {
+      return { rows: [{ role: 'Labour' }], rowCount: 1 };
+    }
+    if (sql.includes('SELECT permission_code FROM user_permissions')) {
+      return {
+        rows: [...persistedPermissions].sort().map((permission_code) => ({ permission_code })),
+        rowCount: persistedPermissions.size,
+      };
+    }
+    throw new Error(`Unexpected permission reload SQL: ${sql}; values=${values}`);
+  };
+  pool.connect = async () => ({
+    query: async (query, values = []) => {
+      const sql = typeof query === 'string' ? query : query.text;
+      if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') {
+        return { rows: [], rowCount: 0 };
+      }
+      if (sql.includes('SELECT id FROM organization_users')) {
+        return { rows: [{ id: 'user-1' }], rowCount: 1 };
+      }
+      if (sql.includes('DELETE FROM user_permissions')) {
+        persistedPermissions.clear();
+        return { rows: [], rowCount: 0 };
+      }
+      if (sql.includes('INSERT INTO user_permissions')) {
+        persistedPermissions.add(values[1]);
+        return { rows: [], rowCount: 1 };
+      }
+      if (sql.includes('SELECT permission_code FROM user_permissions')) {
+        return {
+          rows: [...persistedPermissions].sort().map((permission_code) => ({ permission_code })),
+          rowCount: persistedPermissions.size,
+        };
+      }
+      throw new Error(`Unexpected permission save SQL: ${sql}; values=${values}`);
+    },
+    release: () => {},
+  });
+
+  try {
+    for (const expected of [
+      ['mobile-app.login'],
+      ['mobile-app.labour-attendance'],
+      ['mobile-app.login', 'mobile-app.labour-attendance'],
+      [],
+    ]) {
+      const saved = await setUserPermissionsRepo('user-1', expected, 'organization-a');
+      const reloaded = await getUserPermissionsRepo('user-1', 'organization-a');
+      assert.deepEqual(saved, expected.slice().sort());
+      assert.deepEqual(reloaded, expected.slice().sort());
+    }
   } finally {
     pool.query = originalQuery;
     pool.connect = originalConnect;

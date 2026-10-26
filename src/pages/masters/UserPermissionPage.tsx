@@ -332,9 +332,10 @@ const UserPermissionPage: React.FC = () => {
               </label>
             ))}
             <p className="mt-3 text-[11px] text-slate-500">
-              Mobile App Login grants app access without Labour Attendance.
-              Mobile App Labour Attendance can be enabled by itself and grants
-              access to attendance.
+              Mobile App Login grants access to the main Cocoper mobile
+              application. Mobile App Labour Attendance independently grants
+              access to the Labour Attendance module. Either permission can be
+              enabled separately.
             </p>
           </div>
         )}

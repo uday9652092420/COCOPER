@@ -25,9 +25,11 @@ import loadingDispatchRoutes from "../modules/loading-dispatch/loadingDispatch.r
 import cashBankExpenseRoutes from "../modules/cash-bank-expenses/cashBankExpense.routes.js";
 import profitLossRoutes from "../modules/profit-loss/profitLoss.routes.js";
 import mobileRoutes from "../modules/mobile/mobile.routes.js";
+import { requireMobileAppCapability } from '../middleware/mobileAppCapability.js';
 
 const router = Router();
 
+router.use(requireMobileAppCapability);
 
 router.use('/health', healthRoutes);
 router.use('/warehouses', warehouseRoutes);

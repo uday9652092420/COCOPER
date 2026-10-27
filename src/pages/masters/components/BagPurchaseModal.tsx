@@ -80,7 +80,7 @@ export interface BagPurchaseLine {
 
   quantity: number;
 
-  rate: number;
+  rate?: number;
 
   amount: number;
 }
@@ -171,7 +171,7 @@ const createEmptyLine =
 
     quantity: 0,
 
-    rate: 0,
+    rate: undefined,
 
     amount: 0,
   });
@@ -742,15 +742,10 @@ const BagPurchaseModal: React.FC<
       return;
     }
 
-    const quantity =
-      Number(
-        line.quantity ?? 0
-      );
-
-    const rate =
-      Number(
-        line.rate ?? 0
-      );
+    const rawQuantity = Number(line.quantity ?? 0);
+    const rawRate = Number(line.rate ?? 0);
+    const quantity = Number.isFinite(rawQuantity) ? rawQuantity : 0;
+    const rate = Number.isFinite(rawRate) ? rawRate : 0;
 
     const amount =
       quantity * rate;
@@ -822,11 +817,7 @@ const BagPurchaseModal: React.FC<
    *
    * HD Gunny Bag
    *
-   * After selection:
-   *
-   * 1. Rate is automatically loaded.
-   * 2. Bharthi types are automatically loaded.
-   * 3. Bharthi dropdown becomes enabled.
+   * After selection, Bharthi types are loaded. Rate is entered by the user.
    * ==========================================================
    */
   const handleBagSelect = async (
@@ -886,7 +877,7 @@ const BagPurchaseModal: React.FC<
 
     setValue(
       `lines.${index}.rate`,
-      0,
+      undefined,
       {
         shouldDirty: true,
       }
@@ -933,21 +924,6 @@ const BagPurchaseModal: React.FC<
   );
 
   /**
-   * Automatically populate rate.
-   */
-  const rate = Number(
-    bag.rate_per_bag ?? 0
-  );
-
-  setValue(
-    `lines.${index}.rate`,
-    rate,
-    {
-      shouldDirty: true,
-    }
-  );
-
-  /**
    * Load Bharthi types.
    */
   const types =
@@ -958,11 +934,10 @@ const BagPurchaseModal: React.FC<
   /**
    * Get latest quantity from form.
    */
-  const quantity = Number(
-    watch(
-      `lines.${index}.quantity`
-    ) ?? 0
-  );
+  const rawQuantity = Number(watch(`lines.${index}.quantity`) ?? 0);
+  const rawRate = Number(watch(`lines.${index}.rate`) ?? 0);
+  const quantity = Number.isFinite(rawQuantity) ? rawQuantity : 0;
+  const rate = Number.isFinite(rawRate) ? rawRate : 0;
 
   setValue(
     `lines.${index}.amount`,
@@ -1185,6 +1160,7 @@ const submit = async (
         Number(
           line.quantity ?? 0
         );
+      const rate = Number(line.rate);
 
       /**
        * Gunny Bag required.
@@ -1206,6 +1182,14 @@ const submit = async (
       ) {
         toast.error(
           `Quantity must be greater than 0 for line ${index + 1}.`
+        );
+
+        return;
+      }
+
+      if (!Number.isFinite(rate) || rate < 0) {
+        toast.error(
+          `Enter a valid rate for line ${index + 1}.`
         );
 
         return;
@@ -1668,8 +1652,10 @@ const submit = async (
                             {
                               valueAsNumber:
                                 true,
+                              required: true,
                             }
                           )}
+                          placeholder="Enter rate"
                           onBlur={() =>
                             computeLineAmount(
                               index

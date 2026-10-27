@@ -12,6 +12,7 @@ const [
   routes,
   { errorHandler },
   salesRepo,
+  { listSalesOrdersRepo },
   { validatePurchaseOrderBranchRepo, deletePurchaseOrderRepo },
 ] =
   await Promise.all([
@@ -20,6 +21,7 @@ const [
     import('../src/modules/auth/auth.token.ts'),
     import('../src/modules/sales-orders/salesOrder.routes.ts'),
     import('../src/middleware/errorHandler.ts'),
+    import('../src/modules/sales-orders/salesOrder.repository.ts'),
     import('../src/modules/sales-orders/salesOrder.repository.ts'),
     import('../src/modules/purchase-orders/purchaseOrder.repository.ts'),
   ]);
@@ -204,6 +206,30 @@ async function startSalesApi() {
 test.afterEach(() => {
   pool.query = originalQuery;
   pool.connect = originalConnect;
+});
+
+test('Sales Order listing returns every order for the scoped organization with linked PO details', async () => {
+  const persistedOrder = responseOrder('so-mobile', 'po-a', 'PO-A');
+  let listSql = '';
+  let listParams = [];
+  pool.query = async (query, values = []) => {
+    const sql = typeof query === 'string' ? query : query.text;
+    if (sql.includes('ALTER TABLE sales_order_items')) {
+      return { rows: [], rowCount: 0 };
+    }
+    listSql = sql;
+    listParams = values;
+    return { rows: [persistedOrder], rowCount: 1 };
+  };
+
+  const orders = await listSalesOrdersRepo('org-a');
+
+  assert.deepEqual(orders, [persistedOrder]);
+  assert.deepEqual(listParams, ['org-a']);
+  assert.match(listSql, /WHERE so\.organization_id = \$1 GROUP BY so\.id ORDER BY so\.created_at DESC/);
+  assert.match(listSql, /so\.source_po_id AS "sourcePOId"/);
+  assert.match(listSql, /customer\.organization_id = so\.organization_id/);
+  assert.doesNotMatch(listSql, /WHERE so\.status/i);
 });
 
 test('Sales Order routes require authentication and action-specific permissions', async () => {

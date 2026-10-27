@@ -23,6 +23,7 @@ export interface SalesOrderRow {
   organizationId: string | null
   branchId: string | null
   customerId: string
+  customerName: string | null
   date: string
   remarks: string
   sourcePOId: string

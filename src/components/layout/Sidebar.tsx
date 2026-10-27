@@ -74,6 +74,7 @@ const transactionItems: NavItem[] = [
   { to: '/transactions/purchase-order', label: 'Purchase Order', icon: <ShoppingCart className="h-4 w-4" />, module: 'purchase-order' },
   { to: '/transactions/purchase-invoice', label: 'Purchase Invoice', icon: <ReceiptIndianRupee className="h-4 w-4" />, module: 'purchase-invoice' },
   { to: '/transactions/direct-sales', label: 'Sales', icon: <ShoppingCart className="h-4 w-4" />, module: 'sales' },
+  { to: '/transactions/sales-orders', label: 'Sales Orders', icon: <ShoppingCart className="h-4 w-4" />, module: 'sales' },
   { to: '/transactions/loading-dispatch', label: 'Loading & Dispatch', icon: <ClipboardList className="h-4 w-4" />, module: 'loading-dispatch' },
   { to: '/transactions/customer-receipt', label: 'Customer Receipt', icon: <ReceiptIndianRupee className="h-4 w-4" />, module: 'customer-receipt' },
   { to: '/transactions/supplier-payment', label: 'Supplier Payment', icon: <ReceiptIndianRupee className="h-4 w-4" />, module: 'supplier-payment' },

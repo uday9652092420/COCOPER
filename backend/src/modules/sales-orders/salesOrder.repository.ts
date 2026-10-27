@@ -46,6 +46,13 @@ const SO_SELECT = `
         AND po.organization_id = so.organization_id
     ) AS "branchId",
     so.customer_id AS "customerId",
+    (
+      SELECT customer.name
+      FROM customers customer
+      WHERE customer.id = so.customer_id
+        AND (customer.organization_id = so.organization_id OR customer.organization_id IS NULL)
+      LIMIT 1
+    ) AS "customerName",
     so.so_date AS "date",
     so.remarks,
     so.source_po_id AS "sourcePOId",
@@ -67,6 +74,13 @@ const SO_SELECT = `
         json_build_object(
           'id', soi.id,
           'itemId', soi.item_id,
+          'itemName', (
+            SELECT item.name
+            FROM items item
+            WHERE item.id = soi.item_id
+              AND (item.organization_id = so.organization_id OR item.organization_id IS NULL)
+            LIMIT 1
+          ),
           'quantity', soi.quantity,
           'discount', soi.discount,
           'piecesPercentage', soi.pieces_percentage,

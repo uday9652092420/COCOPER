@@ -21,6 +21,7 @@ import LabourMasterPage from './pages/masters/LabourMasterPage'
 import PurchaseOrderPage from './pages/transactions/PurchaseOrderPage'
 import PurchaseInvoicePage from './pages/transactions/PurchaseInvoicePage'
 import DirectSalesPage from './pages/transactions/DirectSalesPage'
+import SalesOrderPage from './pages/transactions/SalesOrderPage'
 import IndirectSalesPage from './pages/transactions/IndirectSalesPage'
 import LoadingDispatchPage from './pages/transactions/LoadingDispatchPage'
 import SupplierPaymentPage from './pages/transactions/SupplierPaymentPage'
@@ -104,6 +105,7 @@ export default function App() {
           <Route path="transactions/purchase-order" element={<PermissionGuard module="purchase-order"><PurchaseOrderPage /></PermissionGuard>} />
           <Route path="transactions/purchase-invoice" element={<PermissionGuard module="purchase-invoice"><PurchaseInvoicePage /></PermissionGuard>} />
           <Route path="transactions/direct-sales" element={<PermissionGuard module="sales"><DirectSalesPage /></PermissionGuard>} />
+          <Route path="transactions/sales-orders" element={<PermissionGuard module="sales"><SalesOrderPage /></PermissionGuard>} />
           <Route path="transactions/indirect-sales" element={<PermissionGuard module="sales"><IndirectSalesPage /></PermissionGuard>} />
           <Route path="transactions/customer-receipt" element={<PermissionGuard module="customer-receipt"><CustomerReceiptPage /></PermissionGuard>} />
           <Route path="transactions/loading-dispatch" element={<PermissionGuard module="loading-dispatch"><LoadingDispatchPage /></PermissionGuard>} />

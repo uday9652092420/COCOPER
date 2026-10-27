@@ -67,7 +67,14 @@ const PO_SELECT = `
         'poNumber', so.po_number,
         'mode', so.mode,
         'status', CASE WHEN UPPER(so.status) = 'APPROVED' THEN 'Approved' ELSE 'Draft' END,
-        'totalAmount', so.total_amount,
+        'totalAmount', COALESCE(
+          (
+            SELECT SUM(sales_line.sale_amount)
+            FROM sales_order_items sales_line
+            WHERE sales_line.sales_order_id = so.id
+          ),
+          0
+        ),
         'lines', COALESCE(
           (
             SELECT json_agg(

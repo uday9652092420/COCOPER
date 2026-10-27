@@ -68,7 +68,7 @@ const SO_SELECT = `
           AND (ds.organization_id = so.organization_id OR ds.organization_id IS NULL)
       )
     ) AS "salesInvoiceStatus",
-    so.total_amount AS "totalAmount",
+    COALESCE(SUM(soi.sale_amount), 0) AS "totalAmount",
     COALESCE(
       json_agg(
         json_build_object(
@@ -97,6 +97,14 @@ const SO_SELECT = `
   FROM sales_orders so
   LEFT JOIN sales_order_items soi ON soi.sales_order_id = so.id
 `;
+
+const RECALCULATE_TOTAL_SQL = `UPDATE sales_orders
+  SET total_amount = (
+    SELECT COALESCE(SUM(sale_amount), 0)
+    FROM sales_order_items
+    WHERE sales_order_id = $1
+  )
+  WHERE id = $1 AND organization_id = $2`;
 
 export async function listSalesOrdersRepo(
   organizationId: string
@@ -244,7 +252,7 @@ export async function createSalesOrderRepo(
         sourcePoNumber,
         payload.mode ?? "tonage",
         payload.status ?? "Draft",
-        payload.totalAmount ?? 0,
+        0,
       ]
     );
     for (const [i, l] of (payload.lines || []).entries()) {
@@ -263,11 +271,12 @@ export async function createSalesOrderRepo(
           calculateBaseCost(Number(l.saleAmount ?? l.amount ?? 0), Number(l.pieces ?? 0)),
           l.actualQuantity ?? 0,
           l.saleCost ?? 0,
-          l.saleAmount ?? 0,
-          l.amount ?? 0,
+          l.saleAmount ?? l.amount ?? 0,
+          l.amount ?? l.saleAmount ?? 0,
         ]
       );
     }
+    await client.query(RECALCULATE_TOTAL_SQL, [id, payload.organizationId]);
     await client.query("COMMIT");
   } catch (e) {
     await client.query("ROLLBACK");
@@ -313,9 +322,8 @@ export async function updateSalesOrderRepo(
         remarks = COALESCE($5, remarks),
         po_number = COALESCE($6, po_number),
         mode = COALESCE($7, mode),
-        status = COALESCE($8, status),
-        total_amount = COALESCE($9, total_amount)
-       WHERE id = $1 AND organization_id = $10`,
+        status = COALESCE($8, status)
+       WHERE id = $1 AND organization_id = $9`,
       [
         id,
         payload.soNumber,
@@ -325,7 +333,6 @@ export async function updateSalesOrderRepo(
         payload.poNumber,
         payload.mode,
         payload.status,
-        payload.totalAmount,
         organizationId,
       ]
     );
@@ -353,12 +360,13 @@ export async function updateSalesOrderRepo(
             calculateBaseCost(Number(l.saleAmount ?? l.amount ?? 0), Number(l.pieces ?? 0)),
             l.actualQuantity ?? 0,
             l.saleCost ?? 0,
-            l.saleAmount ?? 0,
-            l.amount ?? 0,
+            l.saleAmount ?? l.amount ?? 0,
+            l.amount ?? l.saleAmount ?? 0,
           ]
         );
       }
     }
+    await client.query(RECALCULATE_TOTAL_SQL, [id, organizationId]);
     await client.query("COMMIT");
   } catch (e) {
     await client.query("ROLLBACK");

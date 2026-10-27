@@ -562,7 +562,7 @@ const PurchaseOrderModal: React.FC<{
     return { totalQuantity, totalAmount }
   }, [watchedSalesLines])
   const effectiveSalesTotal = salesOrder && !salesFormDirty
-    ? Number(salesOrder.totalAmount) || 0
+    ? Number(salesOrder.totalAmount) || salesTotals.totalAmount
     : salesTotals.totalAmount
   const profitLossAmount = effectiveSalesTotal - totals.totalAmount
 

@@ -99,7 +99,11 @@ function makeTransactionDatabase({
         const sql = typeof query === 'string' ? query : query.text;
         if (sql === 'BEGIN') return { rows: [], rowCount: 0 };
         if (sql === 'COMMIT') {
-          if (pendingOrder) persisted.push(pendingOrder);
+          if (pendingOrder) {
+            const existingIndex = persisted.findIndex((order) => order.id === pendingOrder.id);
+            if (existingIndex >= 0) persisted[existingIndex] = pendingOrder;
+            else persisted.push(pendingOrder);
+          }
           if (ownsLock) {
             ownsLock = false;
             release();
@@ -129,6 +133,14 @@ function makeTransactionDatabase({
             candidate.id === values[0] && candidate.organizationId === values[1]);
           return { rows: order ? [order] : [], rowCount: order ? 1 : 0 };
         }
+        if (sql.includes('FROM sales_orders') && sql.includes('FOR UPDATE')) {
+          const order = persisted.find((candidate) =>
+            candidate.id === values[0] && candidate.organizationId === values[1]);
+          return {
+            rows: order ? [{ source_po_id: order.sourcePOId }] : [],
+            rowCount: order ? 1 : 0,
+          };
+        }
         if (sql.includes('FROM branches b') && sql.includes('branch_exists')) {
           return { rows: [branchValidation], rowCount: 1 };
         }
@@ -144,6 +156,7 @@ function makeTransactionDatabase({
         }
         if (sql.includes('INSERT INTO sales_order_items')) {
           if (failOnLineInsert) throw new Error('Simulated line-item insert failure');
+          if (!pendingOrder) throw new Error('Sales Order header must be updated before inserting lines');
           pendingOrder.lines.push({
             id: values[0],
             itemId: values[2],
@@ -157,6 +170,36 @@ function makeTransactionDatabase({
             saleAmount: values[10],
             amount: values[11],
           });
+          return { rows: [], rowCount: 1 };
+        }
+        if (sql.includes('UPDATE sales_orders') && sql.includes('SET total_amount =')) {
+          if (!pendingOrder) {
+            const existing = persisted.find((order) =>
+              order.id === values[0] && order.organizationId === values[1]);
+            if (!existing) return { rows: [], rowCount: 0 };
+            pendingOrder = { ...existing, lines: [...existing.lines] };
+          }
+          pendingOrder.totalAmount = pendingOrder.lines.reduce(
+            (total, line) => total + Number(line.saleAmount ?? line.amount ?? 0),
+            0,
+          );
+          return { rows: [], rowCount: 1 };
+        }
+        if (sql.includes('UPDATE sales_orders SET')) {
+          const existing = persisted.find((order) =>
+            order.id === values[0] && order.organizationId === values[8]);
+          if (!existing) return { rows: [], rowCount: 0 };
+          pendingOrder = {
+            ...existing,
+            remarks: values[4] ?? existing.remarks,
+            status: values[7] ?? existing.status,
+            lines: [...existing.lines],
+          };
+          return { rows: [], rowCount: 1 };
+        }
+        if (sql.includes('DELETE FROM sales_order_items')) {
+          if (!pendingOrder) throw new Error('Sales Order must be loaded before deleting lines');
+          pendingOrder.lines = [];
           return { rows: [], rowCount: 1 };
         }
         throw new Error(`Unexpected sales-order transaction SQL: ${sql}`);
@@ -229,6 +272,7 @@ test('Sales Order listing returns every order for the scoped organization with l
   assert.match(listSql, /WHERE so\.organization_id = \$1 GROUP BY so\.id ORDER BY so\.created_at DESC/);
   assert.match(listSql, /so\.source_po_id AS "sourcePOId"/);
   assert.match(listSql, /customer\.organization_id = so\.organization_id/);
+  assert.match(listSql, /COALESCE\(SUM\(soi\.sale_amount\), 0\) AS "totalAmount"/);
   assert.doesNotMatch(listSql, /WHERE so\.status/i);
 });
 
@@ -312,6 +356,16 @@ test('Sales Order routes require authentication and action-specific permissions'
       }
       if (sql.includes('SELECT source_po_id') && sql.includes('FOR UPDATE')) {
         return { rows: [{ source_po_id: createdOrder?.sourcePOId ?? '' }], rowCount: createdOrder ? 1 : 0 };
+      }
+      if (sql.includes('UPDATE sales_orders') && sql.includes('SET total_amount =')) {
+        createdOrder = {
+          ...createdOrder,
+          totalAmount: createdOrder.lines.reduce(
+            (total, line) => total + Number(line.saleAmount ?? line.amount ?? 0),
+            0,
+          ),
+        };
+        return { rows: [], rowCount: 1 };
       }
       if (sql.includes('UPDATE sales_orders SET')) {
         createdOrder = { ...createdOrder, status: values[7] ?? createdOrder.status };
@@ -517,7 +571,104 @@ test('valid conversion preserves its source PO reference and uses the persisted 
   assert.equal(database.inserts.length, 1);
   assert.equal(database.inserts[0].values[6], 'po-a');
   assert.equal(database.inserts[0].values[2], 'org-a');
-  assert.equal(database.inserts[0].values[10], 123975);
+  assert.equal(database.inserts[0].values[10], 0);
+});
+
+test('Mobile-style Sales Order creation derives the header total from discounted line sale amounts', async (t) => {
+  const cases = [
+    {
+      name: 'zero supplied total on a Draft order',
+      status: 'Draft',
+      totalAmount: 0,
+      line: {
+        itemId: 'item-pieces',
+        quantity: 500,
+        discount: 250,
+        pieces: 30,
+        actualQuantity: 250,
+        saleCost: 55,
+        saleAmount: 13750,
+        amount: 13750,
+      },
+    },
+    {
+      name: 'missing supplied total on a Draft order',
+      status: 'Draft',
+      totalAmount: undefined,
+      line: {
+        itemId: 'item-tonnage',
+        quantity: 1000,
+        discount: 100,
+        actualQuantity: 909.090909,
+        saleCost: 22,
+        saleAmount: 20000,
+        amount: 20000,
+      },
+    },
+    {
+      name: 'line amount fallback when saleAmount is absent',
+      status: 'Draft',
+      totalAmount: null,
+      line: {
+        itemId: 'item-legacy',
+        quantity: 4,
+        discount: 1,
+        actualQuantity: 3,
+        saleCost: 10,
+        amount: 30,
+      },
+      expectedTotal: 30,
+    },
+  ];
+
+  for (const [index, scenario] of cases.entries()) {
+    await t.test(scenario.name, async () => {
+      const database = makeTransactionDatabase();
+      const created = await salesRepo.createSalesOrderRepo({
+        soNumber: `SO-MOBILE-${index}`,
+        organizationId: 'org-a',
+        status: scenario.status,
+        totalAmount: scenario.totalAmount,
+        lines: [scenario.line],
+      });
+
+      const expectedTotal = scenario.expectedTotal ?? scenario.line.saleAmount;
+      assert.equal(created.totalAmount, expectedTotal);
+      assert.equal(database.inserts[0].values[10], 0);
+      assert.equal(created.lines[0].actualQuantity, scenario.line.actualQuantity);
+      assert.equal(created.lines[0].saleAmount ?? created.lines[0].amount, expectedTotal);
+      if (scenario.name.startsWith('zero supplied')) {
+        assert.equal(expectedTotal - 11250, 2500);
+      }
+    });
+  }
+});
+
+test('updating a Sales Order recalculates a stale header total from its persisted lines', async () => {
+  const existingOrder = {
+    ...responseOrder('so-existing', '', ''),
+    totalAmount: 0,
+    lines: [{
+      itemId: 'item-pieces',
+      quantity: 500,
+      discount: 250,
+      actualQuantity: 250,
+      saleCost: 55,
+      saleAmount: 13750,
+      amount: 13750,
+    }],
+  };
+  const database = makeTransactionDatabase({ existingSalesOrders: [existingOrder] });
+
+  const updated = await salesRepo.updateSalesOrderRepo('so-existing', 'org-a', {
+    remarks: 'Reviewed existing order',
+    status: 'Approved',
+  });
+
+  assert.equal(updated.totalAmount, 13750);
+  assert.equal(updated.status, 'Approved');
+  assert.equal(database.persisted[0].totalAmount, 13750);
+  assert.equal(updated.lines[0].saleAmount, 13750);
 });
 
 test('nonexistent and cross-organization Purchase Orders cannot be converted', async (t) => {

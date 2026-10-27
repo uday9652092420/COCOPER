@@ -231,6 +231,7 @@ test('purchase-order detail API returns only the linked Sales Order for its orga
     assert.match(detailSql, /'remarks', so\.remarks/);
     assert.match(detailSql, /'sourcePOId', so\.source_po_id/);
     assert.match(detailSql, /CASE WHEN UPPER\(so\.status\) = 'APPROVED' THEN 'Approved' ELSE 'Draft' END/);
+    assert.match(detailSql, /'totalAmount', COALESCE\([\s\S]*SELECT SUM\(sales_line\.sale_amount\)[\s\S]*sales_line\.sales_order_id = so\.id/);
     assert.match(detailSql, /'saleCost', soi\.sale_cost/);
     assert.match(detailSql, /'discount', soi\.discount/);
     assert.match(detailSql, /'saleAmount', soi\.sale_amount/);

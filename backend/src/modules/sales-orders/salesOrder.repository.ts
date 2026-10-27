@@ -39,6 +39,12 @@ const SO_SELECT = `
     so.id,
     so.so_number AS "soNumber",
     so.organization_id AS "organizationId",
+    (
+      SELECT po.branch_id
+      FROM purchase_orders po
+      WHERE po.id = so.source_po_id
+        AND po.organization_id = so.organization_id
+    ) AS "branchId",
     so.customer_id AS "customerId",
     so.so_date AS "date",
     so.remarks,
@@ -102,7 +108,11 @@ export async function getSalesOrderByIdRepo(
 }
 
 export async function createSalesOrderRepo(
-  payload: SalesOrderCreateDTO
+  payload: SalesOrderCreateDTO,
+  context: { userId: string; requireBranchAssignment: boolean } = {
+    userId: "",
+    requireBranchAssignment: false,
+  },
 ): Promise<SalesOrderRow> {
   await ensureSalesOrderSchema();
   const id = payload.id || `SO-${Date.now()}`;
@@ -112,7 +122,7 @@ export async function createSalesOrderRepo(
     await client.query("BEGIN");
     if (payload.sourcePOId) {
       const purchaseOrder = await client.query(
-        `SELECT id, po_number, status
+        `SELECT id, po_number, status, branch_id
          FROM purchase_orders
          WHERE id = $1 AND organization_id = $2
          FOR UPDATE`,
@@ -122,18 +132,87 @@ export async function createSalesOrderRepo(
         throw new AppError("Purchase order not found in this organization.", 404);
       }
       sourcePoNumber = purchaseOrder.rows[0].po_number;
+      const sourceBranchId = purchaseOrder.rows[0].branch_id;
+      if (sourceBranchId) {
+        const branch = await client.query(
+          `SELECT EXISTS (
+             SELECT 1
+             FROM branches b
+             WHERE b.id = $1 AND b.organization_id = $2
+           ) AS branch_exists,
+           CASE WHEN $4::boolean THEN EXISTS (
+             SELECT 1
+             FROM user_branches ub
+             INNER JOIN organization_users ou
+               ON ou.id = ub.user_id AND ou.organization_id = ub.organization_id
+             WHERE ub.branch_id = $1
+               AND ub.organization_id = $2
+               AND ub.user_id = $3
+               AND LOWER(ou.status) = 'active'
+           ) ELSE TRUE END AS branch_assigned`,
+          [
+            sourceBranchId,
+            payload.organizationId,
+            context.userId,
+            context.requireBranchAssignment,
+          ],
+        );
+        if (!branch.rows[0]?.branch_exists) {
+          throw new AppError(
+            "The Purchase Order branch does not belong to this organization.",
+            422,
+            { sourcePOId: payload.sourcePOId, branchId: sourceBranchId },
+            "PURCHASE_ORDER_BRANCH_ORGANIZATION_MISMATCH",
+          );
+        }
+        if (!branch.rows[0]?.branch_assigned) {
+          throw new AppError(
+            "The Purchase Order branch is not assigned to this user.",
+            403,
+            { sourcePOId: payload.sourcePOId, branchId: sourceBranchId },
+            "PURCHASE_ORDER_BRANCH_NOT_ASSIGNED",
+          );
+        }
+      }
       if (String(purchaseOrder.rows[0].status ?? "").trim().toUpperCase() !== "APPROVED") {
-        throw new AppError("Only approved purchase orders can be converted to a sales order.", 409);
+        throw new AppError(
+          "Only approved purchase orders can be converted to a sales order.",
+          409,
+          { sourcePOId: payload.sourcePOId, status: purchaseOrder.rows[0].status },
+          "PURCHASE_ORDER_NOT_APPROVED",
+        );
       }
 
       const existingConversion = await client.query(
-        `SELECT 1 FROM sales_orders
+        `SELECT id, organization_id AS "organizationId"
+         FROM sales_orders
          WHERE source_po_id = $1
+         ORDER BY created_at DESC NULLS LAST, id DESC
          LIMIT 1`,
         [payload.sourcePOId],
       );
-      if (existingConversion.rowCount) {
-        throw new AppError("This purchase order has already been converted to a sales order.", 409);
+      if (existingConversion.rows[0]) {
+        const existingOrder = existingConversion.rows[0].organizationId === payload.organizationId
+          ? await client.query(
+            `${SO_SELECT}
+             WHERE so.id = $1 AND so.organization_id = $2
+             GROUP BY so.id`,
+            [existingConversion.rows[0].id, payload.organizationId],
+          )
+          : null;
+        throw new AppError(
+          "This purchase order has already been converted to a sales order.",
+          409,
+          {
+            sourcePOId: payload.sourcePOId,
+            ...(existingOrder?.rows[0]
+              ? { salesOrder: existingOrder.rows[0] }
+              : {}),
+          },
+          existingConversion.rows[0].organizationId === payload.organizationId
+            ? "PURCHASE_ORDER_ALREADY_CONVERTED"
+            : "PURCHASE_ORDER_CONVERSION_SCOPE_CONFLICT",
+        );
       }
     }
     await client.query(

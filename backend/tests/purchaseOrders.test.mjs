@@ -225,6 +225,7 @@ test('purchase-order detail API returns only the linked Sales Order for its orga
     assert.match(detailSql, /ORDER BY so\.created_at DESC NULLS LAST, so\.id DESC/);
     assert.match(detailSql, /LIMIT 1/);
     assert.match(detailSql, /'soNumber', so\.so_number/);
+    assert.match(detailSql, /'branchId', po\.branch_id/);
     assert.match(detailSql, /'date', so\.so_date/);
     assert.match(detailSql, /'customerName', customer\.name/);
     assert.match(detailSql, /'remarks', so\.remarks/);

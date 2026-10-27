@@ -21,6 +21,7 @@ export interface SalesOrderRow {
   id: string
   soNumber: string
   organizationId: string | null
+  branchId: string | null
   customerId: string
   date: string
   remarks: string

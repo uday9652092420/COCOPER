@@ -24,7 +24,10 @@ export async function getSalesOrderById(id: string, organizationId: string) {
   return getSalesOrderByIdRepo(id, organizationId);
 }
 
-export async function createSalesOrder(payload: SalesOrderCreateDTO) {
+export async function createSalesOrder(
+  payload: SalesOrderCreateDTO,
+  context: { userId: string; requireBranchAssignment: boolean },
+) {
   if (!payload.soNumber) {
     throw new AppError("soNumber is required", 400);
   }
@@ -34,7 +37,7 @@ export async function createSalesOrder(payload: SalesOrderCreateDTO) {
   if (payload.status && payload.status !== "Draft") {
     throw new AppError("Sales Orders must be approved through the approval operation.", 400);
   }
-  return createSalesOrderRepo(payload);
+  return createSalesOrderRepo(payload, context);
 }
 
 export async function updateSalesOrder(

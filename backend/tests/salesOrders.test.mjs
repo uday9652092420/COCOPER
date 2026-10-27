@@ -54,8 +54,10 @@ function responseOrder(id, sourcePoId, poNumber, organizationId = 'org-a', soNum
 }
 
 function makeTransactionDatabase({
-  po = { id: 'po-a', po_number: 'PO-A', status: 'Approved', organization_id: 'org-a' },
+  po = { id: 'po-a', po_number: 'PO-A', status: 'Approved', organization_id: 'org-a', branch_id: null },
   existingSalesOrders = [],
+  branchValidation = { branch_exists: true, branch_assigned: true },
+  failOnLineInsert = false,
 } = {}) {
   const persisted = [...existingSalesOrders];
   const inserts = [];
@@ -117,8 +119,16 @@ function makeTransactionDatabase({
           return { rows: matchingPO ? [po] : [], rowCount: matchingPO ? 1 : 0 };
         }
         if (sql.includes('FROM sales_orders') && sql.includes('source_po_id = $1')) {
-          const duplicate = persisted.some((order) => order.sourcePOId === values[0]);
-          return { rows: duplicate ? [{}] : [], rowCount: duplicate ? 1 : 0 };
+          const duplicate = persisted.find((order) => order.sourcePOId === values[0]);
+          return { rows: duplicate ? [duplicate] : [], rowCount: duplicate ? 1 : 0 };
+        }
+        if (sql.includes('FROM sales_orders so') && sql.includes('WHERE so.id = $1')) {
+          const order = persisted.find((candidate) =>
+            candidate.id === values[0] && candidate.organizationId === values[1]);
+          return { rows: order ? [order] : [], rowCount: order ? 1 : 0 };
+        }
+        if (sql.includes('FROM branches b') && sql.includes('branch_exists')) {
+          return { rows: [branchValidation], rowCount: 1 };
         }
         if (sql.includes('INSERT INTO sales_orders')) {
           nextId += 1;
@@ -131,6 +141,7 @@ function makeTransactionDatabase({
           return { rows: [], rowCount: 1 };
         }
         if (sql.includes('INSERT INTO sales_order_items')) {
+          if (failOnLineInsert) throw new Error('Simulated line-item insert failure');
           pendingOrder.lines.push({
             id: values[0],
             itemId: values[2],
@@ -261,7 +272,13 @@ test('Sales Order routes require authentication and action-specific permissions'
         };
       }
       if (sql.includes('FROM sales_orders') && sql.includes('source_po_id = $1')) {
-        return { rows: [], rowCount: 0 };
+        const existing = createdOrder?.sourcePOId === values[0] ? createdOrder : undefined;
+        return { rows: existing ? [existing] : [], rowCount: existing ? 1 : 0 };
+      }
+      if (sql.includes('FROM sales_orders so') && sql.includes('WHERE so.id = $1')) {
+        const existing = createdOrder?.id === values[0] &&
+          createdOrder.organizationId === values[1] ? createdOrder : undefined;
+        return { rows: existing ? [existing] : [], rowCount: existing ? 1 : 0 };
       }
       if (sql.includes('INSERT INTO sales_orders')) {
         createdOrder = responseOrder(values[0], values[6], values[7], values[2], values[1]);
@@ -331,6 +348,24 @@ test('Sales Order routes require authentication and action-specific permissions'
     assert.equal(body.organizationId, 'org-a');
     assert.equal(body.sourcePOId, 'po-a');
     assert.equal(body.poNumber, 'PO-A');
+
+    const retriedConversion = await fetch(`${authorizedApi.baseUrl}/sales-orders`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${salesToken}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        soNumber: 'SO-WEB-API-RETRY',
+        organizationId: 'org-a',
+        sourcePoId: 'po-a',
+        lines: [],
+      }),
+    });
+    const conflict = await retriedConversion.json();
+    assert.equal(retriedConversion.status, 409);
+    assert.equal(conflict.code, 'PURCHASE_ORDER_ALREADY_CONVERTED');
+    assert.equal(conflict.details.salesOrder.soNumber, 'SO-WEB-API');
 
     allowedPermissions = new Set(['sales.read']);
     const detail = await fetch(`${authorizedApi.baseUrl}/sales-orders/${body.id}`, {
@@ -414,30 +449,49 @@ test('valid conversion preserves its source PO reference and uses the persisted 
     sourcePOId: 'po-a',
     poNumber: 'client-supplied-wrong-number',
     status: 'Approved',
-    totalAmount: 130500,
+    totalAmount: 123975,
     lines: [{
       itemId: 'item-a',
       quantity: 10,
-      discount: 0,
-      actualQuantity: 10,
+      discount: 5,
+      piecesPercentage: 2,
+      pieces: 100,
+      actualQuantity: 9.5,
       saleCost: 13050,
-      saleAmount: 130500,
-      amount: 130500,
+      saleAmount: 123975,
+      amount: 123975,
     }],
   });
 
   assert.equal(created.sourcePOId, 'po-a');
   assert.equal(created.poNumber, 'PO-A');
   assert.equal(created.status, 'Approved');
-  assert.equal(created.totalAmount, 130500);
-  assert.deepEqual(created.lines.map(({ itemId, saleCost, saleAmount }) => ({
+  assert.equal(created.totalAmount, 123975);
+  assert.deepEqual(created.lines.map(({ itemId, quantity, discount, piecesPercentage, pieces, actualQuantity, saleCost, saleAmount, amount }) => ({
     itemId,
+    quantity,
+    discount,
+    piecesPercentage,
+    pieces,
+    actualQuantity,
     saleCost,
     saleAmount,
-  })), [{ itemId: 'item-a', saleCost: 13050, saleAmount: 130500 }]);
+    amount,
+  })), [{
+    itemId: 'item-a',
+    quantity: 10,
+    discount: 5,
+    piecesPercentage: 2,
+    pieces: 100,
+    actualQuantity: 9.5,
+    saleCost: 13050,
+    saleAmount: 123975,
+    amount: 123975,
+  }]);
   assert.equal(database.inserts.length, 1);
   assert.equal(database.inserts[0].values[6], 'po-a');
   assert.equal(database.inserts[0].values[2], 'org-a');
+  assert.equal(database.inserts[0].values[10], 123975);
 });
 
 test('nonexistent and cross-organization Purchase Orders cannot be converted', async (t) => {
@@ -473,9 +527,29 @@ test('nonexistent and cross-organization Purchase Orders cannot be converted', a
         organizationId: 'org-a',
         sourcePOId: 'po-draft',
       }),
-      (error) => error.statusCode === 409,
+      (error) => error.statusCode === 409 &&
+        error.code === 'PURCHASE_ORDER_NOT_APPROVED' &&
+        error.details.status === 'Draft',
     );
   });
+});
+
+test('retrying a converted PO returns its existing Sales Order details without inserting another', async () => {
+  const existing = responseOrder('so-existing', 'po-a', 'PO-A', 'org-a', 'SO-EXISTING');
+  const database = makeTransactionDatabase({ existingSalesOrders: [existing] });
+
+  await assert.rejects(
+    salesRepo.createSalesOrderRepo({
+      soNumber: 'SO-RETRY',
+      organizationId: 'org-a',
+      sourcePOId: 'po-a',
+    }),
+    (error) => error.statusCode === 409 &&
+      error.code === 'PURCHASE_ORDER_ALREADY_CONVERTED' &&
+      error.details.salesOrder.soNumber === 'SO-EXISTING',
+  );
+  assert.equal(database.inserts.length, 0);
+  assert.equal(database.persisted.length, 1);
 });
 
 test('concurrent conversion attempts serialize on the PO and create only one Sales Order', async () => {
@@ -498,6 +572,62 @@ test('concurrent conversion attempts serialize on the PO and create only one Sal
   assert.equal(rejected.reason.statusCode, 409);
   assert.equal(database.inserts.length, 1);
   assert.equal(database.persisted.length, 1);
+});
+
+test('failed conversion rolls back the Sales Order header and any line changes', async () => {
+  const database = makeTransactionDatabase({ failOnLineInsert: true });
+
+  await assert.rejects(
+    salesRepo.createSalesOrderRepo({
+      soNumber: 'SO-ROLLBACK',
+      organizationId: 'org-a',
+      sourcePOId: 'po-a',
+      lines: [{ itemId: 'item-a', quantity: 1 }],
+    }),
+    /Simulated line-item insert failure/,
+  );
+  assert.equal(database.persisted.length, 0);
+  assert.equal(database.inserts.length, 1);
+});
+
+test('conversion validates the source PO branch for tenant ownership and mobile assignment', async (t) => {
+  const po = {
+    id: 'po-a',
+    po_number: 'PO-A',
+    status: 'Approved',
+    organization_id: 'org-a',
+    branch_id: 'branch-a',
+  };
+
+  await t.test('unassigned mobile user is rejected', async () => {
+    makeTransactionDatabase({
+      po,
+      branchValidation: { branch_exists: true, branch_assigned: false },
+    });
+    await assert.rejects(
+      salesRepo.createSalesOrderRepo(
+        { soNumber: 'SO-UNASSIGNED', organizationId: 'org-a', sourcePOId: 'po-a' },
+        { userId: 'user-a', requireBranchAssignment: true },
+      ),
+      (error) => error.statusCode === 403 &&
+        error.code === 'PURCHASE_ORDER_BRANCH_NOT_ASSIGNED',
+    );
+  });
+
+  await t.test('branch from another organization is rejected', async () => {
+    makeTransactionDatabase({
+      po,
+      branchValidation: { branch_exists: false, branch_assigned: false },
+    });
+    await assert.rejects(
+      salesRepo.createSalesOrderRepo(
+        { soNumber: 'SO-FOREIGN-BRANCH', organizationId: 'org-a', sourcePOId: 'po-a' },
+        { userId: 'user-a', requireBranchAssignment: false },
+      ),
+      (error) => error.statusCode === 422 &&
+        error.code === 'PURCHASE_ORDER_BRANCH_ORGANIZATION_MISMATCH',
+    );
+  });
 });
 
 test('ordinary Web Sales Order creation remains supported without a source PO', async () => {

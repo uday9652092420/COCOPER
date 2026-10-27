@@ -58,6 +58,7 @@ const PO_SELECT = `
         'id', so.id,
         'soNumber', so.so_number,
         'organizationId', so.organization_id,
+        'branchId', po.branch_id,
         'customerId', so.customer_id,
         'customerName', customer.name,
         'date', so.so_date,

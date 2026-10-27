@@ -25,6 +25,7 @@ export interface SalesOrderDTO {
   id: string;
   soNumber: string;
   organizationId?: string | null;
+  branchId?: string | null;
   customerId: string;
   customerName?: string | null;
   date: string;

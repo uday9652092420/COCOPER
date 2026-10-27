@@ -67,12 +67,15 @@ export async function createSalesOrderHandler(
     if (payload.sourcePOId === undefined && payload.sourcePoId !== undefined) {
       payload.sourcePOId = payload.sourcePoId;
     }
-    const { organizationId } = await resolveRequestOrganizationScope(
+    const { claims, organizationId } = await resolveRequestOrganizationScope(
       req,
       payload.organizationId,
     );
     payload.organizationId = organizationId;
-    const created = await createSalesOrder(payload);
+    const created = await createSalesOrder(payload, {
+      userId: claims.sub,
+      requireBranchAssignment: claims.client === "mobile",
+    });
     return res.status(201).json(created);
   } catch (error) {
     if (error instanceof AppError) return next(error);

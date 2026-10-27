@@ -1,0 +1,387 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+
+const [{ pool }, receiptRepo, receiptService, receiptController] = await Promise.all([
+  import('../src/config/db.ts'),
+  import('../src/modules/customer-receipts/customerReceipt.repository.ts'),
+  import('../src/modules/customer-receipts/customerReceipt.service.ts'),
+  import('../src/modules/customer-receipts/customerReceipt.controller.ts'),
+]);
+
+const originalQuery = pool.query;
+const originalConnect = pool.connect;
+
+function createReceiptDatabase({
+  receipts: initialReceipts = [],
+  directSales: initialSales = [],
+  organizations = ['org-a', 'org-b'],
+} = {}) {
+  const receipts = initialReceipts.map((receipt) => ({ ...receipt }));
+  const directSales = initialSales.map((sale) => ({ ...sale }));
+  const customerUpdates = [];
+  const lockQueues = new Map();
+  const heldLocks = new Set();
+
+  const acquireOrganizationLock = async (organizationId) => {
+    if (!heldLocks.has(organizationId)) {
+      heldLocks.add(organizationId);
+      return;
+    }
+    await new Promise((resolve) => {
+      const queue = lockQueues.get(organizationId) ?? [];
+      queue.push(resolve);
+      lockQueues.set(organizationId, queue);
+    });
+  };
+
+  const releaseOrganizationLock = (organizationId) => {
+    const queue = lockQueues.get(organizationId) ?? [];
+    const next = queue.shift();
+    if (next) next();
+    else heldLocks.delete(organizationId);
+  };
+
+  pool.query = async (query, values = []) => {
+    const sql = typeof query === 'string' ? query : query.text;
+    if (sql.includes('FROM direct_sales') && sql.includes('invoice_no = $1')) {
+      const sale = directSales.find((candidate) =>
+        candidate.invoice_no === values[0] &&
+        candidate.customer_id === values[1] &&
+        candidate.organization_id === values[2] &&
+        candidate.approved === true);
+      return { rows: sale ? [{ id: sale.id }] : [], rowCount: sale ? 1 : 0 };
+    }
+    if (sql.includes('FROM customers') && sql.includes('organization_id = $2')) {
+      const exists = values[1] === 'org-a' || values[1] === 'org-b';
+      return { rows: exists ? [{ id: values[0] }] : [], rowCount: exists ? 1 : 0 };
+    }
+    if (sql.includes('SELECT id, invoice_no, customer_id, total_amount, sale_date')) {
+      const rows = directSales
+        .filter((sale) =>
+          sale.customer_id === values[0] &&
+          (values[1] === null || sale.organization_id === values[1]))
+        .map((sale) => ({
+          id: sale.id,
+          invoice_no: sale.invoice_no,
+          customer_id: sale.customer_id,
+          total_amount: sale.total_amount,
+          sale_date: sale.sale_date,
+        }));
+      return { rows, rowCount: rows.length };
+    }
+    if (sql.includes('SELECT invoice_no, amount, invoice_mode')) {
+      const rows = receipts
+        .filter((receipt) =>
+          receipt.customer_id === values[0] &&
+          (values[1] === null || receipt.organization_id === values[1]))
+        .map(({ invoice_no, amount, invoice_mode }) => ({ invoice_no, amount, invoice_mode }));
+      return { rows, rowCount: rows.length };
+    }
+    if (sql.includes('UPDATE direct_sales') && sql.includes('outstanding_amount')) {
+      const sale = directSales.find((candidate) => candidate.id === values[2]);
+      if (sale) {
+        sale.outstanding_amount = values[0];
+        sale.customer_receipt_status = values[1];
+        customerUpdates.push({ id: sale.id, outstanding: values[0], paid: values[1] });
+      }
+      return { rows: [], rowCount: sale ? 1 : 0 };
+    }
+    if (sql.includes('FROM customer_receipts cr') && sql.includes('WHERE cr.organization_id = $1')) {
+      const rows = receipts.filter((receipt) => receipt.organization_id === values[0]);
+      return { rows, rowCount: rows.length };
+    }
+    if (sql.includes('FROM customer_receipts') && sql.includes('WHERE organization_id = $1')) {
+      const max = receipts
+        .filter((receipt) => receipt.organization_id === values[0])
+        .reduce((current, receipt) => {
+          const suffix = Number(/(\d+)$/.exec(receipt.receipt_no)?.[1] ?? 0);
+          return Math.max(current, suffix);
+        }, 0);
+      return { rows: [{ next_no: max + 1 }], rowCount: 1 };
+    }
+    throw new Error(`Unexpected customer-receipt pool SQL: ${sql}`);
+  };
+
+  pool.connect = async () => {
+    let pendingReceipt;
+    let lockedOrganization;
+    let released = false;
+    return {
+      async query(query, values = []) {
+        const sql = typeof query === 'string' ? query : query.text;
+        if (sql === 'BEGIN') return { rows: [], rowCount: 0 };
+        if (sql === 'COMMIT') {
+          if (pendingReceipt) receipts.push(pendingReceipt);
+          if (lockedOrganization) {
+            releaseOrganizationLock(lockedOrganization);
+            lockedOrganization = undefined;
+          }
+          return { rows: [], rowCount: 0 };
+        }
+        if (sql === 'ROLLBACK') {
+          pendingReceipt = undefined;
+          if (lockedOrganization) {
+            releaseOrganizationLock(lockedOrganization);
+            lockedOrganization = undefined;
+          }
+          return { rows: [], rowCount: 0 };
+        }
+        if (sql.includes('FROM organizations') && sql.includes('FOR UPDATE')) {
+          await acquireOrganizationLock(values[0]);
+          lockedOrganization = values[0];
+          const exists = organizations.includes(values[0]);
+          return { rows: exists ? [{ id: values[0] }] : [], rowCount: exists ? 1 : 0 };
+        }
+        if (sql.includes('SELECT COALESCE(MAX(CAST(SUBSTRING(receipt_no')) {
+          const max = receipts
+            .filter((receipt) => receipt.organization_id === values[0])
+            .reduce((current, receipt) => {
+              const suffix = Number(/(\d+)$/.exec(receipt.receipt_no)?.[1] ?? 0);
+              return Math.max(current, suffix);
+            }, 0);
+          return { rows: [{ next_no: max + 1 }], rowCount: 1 };
+        }
+        if (sql.includes('SELECT 1 FROM customer_receipts')) {
+          const duplicate = receipts.some((receipt) =>
+            receipt.organization_id === values[0] && receipt.receipt_no === values[1]);
+          return { rows: duplicate ? [{ '?column?': 1 }] : [], rowCount: duplicate ? 1 : 0 };
+        }
+        if (sql.includes('INSERT INTO customer_receipts')) {
+          pendingReceipt = {
+            id: `receipt-${receipts.length + 1}`,
+            receipt_no: values[0],
+            customer_id: values[1],
+            customer_name: 'Customer',
+            receipt_date: values[2],
+            invoice_mode: values[3],
+            invoice_no: values[4],
+            amount: values[5],
+            payment_mode: values[6],
+            remarks: values[7],
+            approved: false,
+            organization_id: values[10],
+          };
+          return { rows: [pendingReceipt], rowCount: 1 };
+        }
+        throw new Error(`Unexpected customer-receipt transaction SQL: ${sql}`);
+      },
+      release() {
+        if (released) return;
+        released = true;
+        if (lockedOrganization) releaseOrganizationLock(lockedOrganization);
+      },
+    };
+  };
+
+  return { receipts, directSales, customerUpdates };
+}
+
+function receiptPayload(overrides = {}) {
+  return {
+    receipt_no: 'RCP-01',
+    customer_id: 'customer-a',
+    receipt_date: '2026-10-27',
+    invoice_mode: 'Cumulative',
+    invoice_no: null,
+    amount: 5000,
+    payment_mode: 'Cash',
+    organization_id: 'org-a',
+    ...overrides,
+  };
+}
+
+function requestFor(organizationId, body = {}) {
+  return {
+    body,
+    header(name) {
+      return name.toLowerCase() === 'x-organization-id' ? organizationId : undefined;
+    },
+  };
+}
+
+test.afterEach(() => {
+  pool.query = originalQuery;
+  pool.connect = originalConnect;
+});
+
+test('receipt numbering is organization-scoped and keeps historical receipts', async () => {
+  const historical = {
+    id: 'old-receipt',
+    receipt_no: 'RCP-01',
+    customer_id: 'customer-a',
+    organization_id: 'org-a',
+    amount: 100,
+  };
+  const database = createReceiptDatabase({ receipts: [historical] });
+
+  assert.equal(await receiptRepo.getNextReceiptNoRepo('org-a'), 'RCP-02');
+  assert.equal(await receiptRepo.getNextReceiptNoRepo('org-b'), 'RCP-01');
+
+  const nextA = await receiptRepo.createCustomerReceiptRepo(receiptPayload({
+    receipt_no: 'RCP-02',
+    amount: 250,
+  }));
+  const firstB = await receiptRepo.createCustomerReceiptRepo(receiptPayload({
+    organization_id: 'org-b',
+    receipt_no: 'RCP-01',
+    amount: 300,
+  }));
+
+  assert.equal(nextA.receipt_no, 'RCP-02');
+  assert.equal(firstB.receipt_no, 'RCP-01');
+  assert.equal(database.receipts.length, 3);
+  assert.deepEqual(database.receipts[0], historical);
+});
+
+test('duplicate receipt number in the same organization returns HTTP 409', async () => {
+  createReceiptDatabase({
+    receipts: [{
+      id: 'existing',
+      receipt_no: 'RCP-01',
+      customer_id: 'customer-a',
+      organization_id: 'org-a',
+      amount: 100,
+    }],
+  });
+  let statusCode;
+  let responseBody;
+  const response = {
+    status(code) {
+      statusCode = code;
+      return this;
+    },
+    json(body) {
+      responseBody = body;
+      return this;
+    },
+  };
+
+  await receiptController.createCustomerReceiptHandler(
+    requestFor('org-a', receiptPayload()),
+    response,
+  );
+
+  assert.equal(statusCode, 409);
+  assert.equal(responseBody.code, 'CUSTOMER_RECEIPT_NUMBER_CONFLICT');
+  assert.match(responseBody.message, /already exists in this organization/i);
+});
+
+test('concurrent requests with the same generated number cannot create duplicate receipts', async () => {
+  const database = createReceiptDatabase();
+  const [numberA, numberB] = await Promise.all([
+    receiptRepo.getNextReceiptNoRepo('org-a'),
+    receiptRepo.getNextReceiptNoRepo('org-a'),
+  ]);
+  assert.equal(numberA, 'RCP-01');
+  assert.equal(numberB, 'RCP-01');
+
+  const results = await Promise.allSettled([
+    receiptRepo.createCustomerReceiptRepo(receiptPayload({ receipt_no: numberA })),
+    receiptRepo.createCustomerReceiptRepo(receiptPayload({ receipt_no: numberB })),
+  ]);
+
+  assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
+  assert.equal(results.filter((result) => result.status === 'rejected').length, 1);
+  assert.equal(database.receipts.length, 1);
+});
+
+test('concurrent server-generated numbers are allocated sequentially within the organization', async () => {
+  const database = createReceiptDatabase();
+  const [first, second] = await Promise.all([
+    receiptRepo.createCustomerReceiptRepo(receiptPayload({ receipt_no: '' })),
+    receiptRepo.createCustomerReceiptRepo(receiptPayload({ receipt_no: '' })),
+  ]);
+
+  assert.deepEqual(
+    [first.receipt_no, second.receipt_no].sort(),
+    ['RCP-01', 'RCP-02'],
+  );
+  assert.equal(database.receipts.length, 2);
+});
+
+test('request organization scope overrides a client-supplied organization ID', async () => {
+  const database = createReceiptDatabase();
+  const created = await receiptService.createCustomerReceiptService(
+    requestFor('org-a', receiptPayload({ organization_id: 'org-b' })),
+  );
+
+  assert.equal(created.organization_id, 'org-a');
+  assert.equal(database.receipts[0].organization_id, 'org-a');
+});
+
+test('receipt creation rejects an invoice belonging to another organization', async () => {
+  const database = createReceiptDatabase({
+    directSales: [{
+      id: 'sale-b',
+      invoice_no: 'GSO-01',
+      customer_id: 'customer-a',
+      organization_id: 'org-b',
+      approved: true,
+      total_amount: 10000,
+      sale_date: '2026-10-20',
+    }],
+  });
+
+  await assert.rejects(
+    receiptService.createCustomerReceiptService(
+      requestFor('org-a', receiptPayload({
+        invoice_mode: 'Invoice by Invoice',
+        invoice_no: 'GSO-01',
+      })),
+    ),
+    /Only an approved sales invoice for the selected customer can be used/,
+  );
+  assert.equal(database.receipts.length, 0);
+});
+
+test('receipt creation updates invoice outstanding balance and remains visible to the scoped receipt list', async () => {
+  const database = createReceiptDatabase({
+    directSales: [{
+      id: 'sale-a',
+      invoice_no: 'GSO-01',
+      customer_id: 'customer-a',
+      organization_id: 'org-a',
+      approved: true,
+      total_amount: 10000,
+      sale_date: '2026-10-20',
+    }],
+  });
+
+  const created = await receiptService.createCustomerReceiptService(
+    requestFor('org-a', receiptPayload({
+      invoice_mode: 'Invoice by Invoice',
+      invoice_no: 'GSO-01',
+    })),
+  );
+  const listed = await receiptRepo.listCustomerReceiptsRepo('org-a');
+
+  assert.equal(created.amount, 5000);
+  assert.equal(database.directSales[0].outstanding_amount, 5000);
+  assert.deepEqual(database.customerUpdates, [{ id: 'sale-a', outstanding: 5000, paid: false }]);
+  assert.deepEqual(listed, [created]);
+});
+
+test('forward migration guards scoped duplicates and replaces only the legacy global constraint', async () => {
+  const [migration, freshSchema] = await Promise.all([
+    readFile(
+    fileURLToPath(new URL('../../db/migrate/34_customer_receipt_number_organization_scope.sql', import.meta.url)),
+    'utf8',
+    ),
+    readFile(fileURLToPath(new URL('../../db/deploy_fresh.sql', import.meta.url)), 'utf8'),
+  ]);
+  const duplicateGuard = migration.indexOf('HAVING COUNT(*) > 1');
+  const constraintDrop = migration.indexOf('DROP CONSTRAINT IF EXISTS customer_receipts_receipt_no_key');
+  const scopedIndex = migration.indexOf('CREATE UNIQUE INDEX IF NOT EXISTS idx_customer_receipts_org_receipt_no');
+
+  assert.notEqual(duplicateGuard, -1);
+  assert.ok(duplicateGuard < constraintDrop);
+  assert.ok(constraintDrop < scopedIndex);
+  assert.match(migration, /ON customer_receipts \(organization_id, receipt_no\)/);
+  assert.match(migration, /WHERE organization_id IS NOT NULL/);
+  assert.equal((migration.match(/DROP CONSTRAINT/g) ?? []).length, 1);
+  assert.doesNotMatch(migration, /DROP INDEX|DROP TABLE|DROP COLUMN/i);
+  assert.doesNotMatch(migration, /DELETE\s+FROM|UPDATE\s+customer_receipts/i);
+  assert.match(freshSchema, /migrate\/34_customer_receipt_number_organization_scope\.sql/);
+});

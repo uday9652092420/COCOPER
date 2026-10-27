@@ -301,8 +301,9 @@ with `db/migrate/27_branch_attendance_geofence.sql` and
 `db/migrate/28_labour_loading_amount_columns.sql` and
 `db/migrate/29_labour_attendance_schema.sql` and
 `db/migrate/30_startup_schema_compatibility.sql` and
-`db/migrate/33_supplier_payment_number_organization_scope.sql`. The migration runner applies
-these files in lexical order, records each filename in `schema_migrations`, and
+`db/migrate/33_supplier_payment_number_organization_scope.sql` and
+`db/migrate/34_customer_receipt_number_organization_scope.sql`. The migration
+runner applies these files in lexical order, records each filename in `schema_migrations`, and
 skips them on subsequent deployments. The workflow stages each runner file and
 its shared SQL definition at `db/27_branch_attendance_geofence.sql` and
 `db/28_labour_loading_amount_columns.sql`,
@@ -401,6 +402,14 @@ HAVING COUNT(*) > 1;
 ```
 
 Existing UAT installs must **never** run `db/deploy_fresh.sql`.
+
+Migration 34 checks for duplicate `(organization_id, receipt_no)` groups and
+aborts before dropping the legacy global constraint if any are found. Run the
+read-only Customer Receipt duplicate query above against the intended database
+before deployment, and review any results without deleting or renumbering
+historical receipts. Deploy through the normal workflow so the migration is
+recorded in `schema_migrations`; do not run it directly against UAT or
+production outside the approved deployment process.
 
 The migration is transaction-wrapped by `db/migrate/run-migrations.sh` and
 tracked by filename. Rollback is not automatic: roll back application code

@@ -40,6 +40,8 @@ following files in dependency order:
     scoped mobile attendance labour and branch references
 13. `migrate/33_supplier_payment_number_organization_scope.sql` for
     organization-scoped supplier-payment number uniqueness
+14. `migrate/34_customer_receipt_number_organization_scope.sql` for
+    organization-scoped customer-receipt number uniqueness
 
 ## Optional / legacy files
 
@@ -117,6 +119,14 @@ following files in dependency order:
   supplier-payment number constraint and ensures numbers are unique within each
   organization, matching the per-organization number generation. Apply it
   through the numbered migration runner to existing databases.
+- `34_customer_receipt_number_organization_scope.sql` removes the legacy global
+  customer-receipt number constraint and keeps receipt numbers unique within
+  each organization. It aborts before changing constraints if duplicate
+  `(organization_id, receipt_no)` values exist; review those records without
+  deleting or renumbering them, then retry. Apply it through the numbered
+  migration runner. The migration is data-preserving; rollback requires a
+  separately reviewed reverse migration and may be impossible if different
+  organizations have since reused a receipt number.
 - `17_labour_loading_amounts.sql` is a legacy script that drops
   `labours.loading_amount`. Do not run it against existing databases. Migration
   28 preserves that column and blocks on conflicting values for manual review.

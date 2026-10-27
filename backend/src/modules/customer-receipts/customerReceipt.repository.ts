@@ -1,5 +1,6 @@
 import { pool } from '../../config/db.js';
 import type { CreateCustomerReceiptInput, CustomerReceipt, UpdateCustomerReceiptInput } from './customerReceipt.types.js';
+import { AppError } from '../../utils/AppError.js';
 
 async function syncDirectSaleOutstandingAmounts(customerId: string, organizationId?: string | null): Promise<void> {
   const salesResult = await pool.query(
@@ -101,19 +102,31 @@ export async function listCustomerReceiptsRepo(organizationId?: string | null): 
   return rows as CustomerReceipt[];
 }
 
-export async function getNextReceiptNoRepo(organizationId?: string | null): Promise<string> {
-  const organizationClause = organizationId ? 'WHERE organization_id = $1' : 'WHERE organization_id IS NULL OR organization_id = $1';
-  const params = organizationId ? [organizationId] : [];
+function formatNextReceiptNo(nextNumber: unknown): string {
+  const nextNo = Number(nextNumber ?? 1);
+  return `RCP-${String(nextNo).padStart(2, '0')}`;
+}
 
+async function getNextReceiptNo(client: import('pg').PoolClient, organizationId: string): Promise<string> {
+  const { rows } = await client.query(
+    `SELECT COALESCE(MAX(CAST(SUBSTRING(receipt_no FROM '([0-9]+)$') AS INTEGER)), 0) + 1 AS next_no
+     FROM customer_receipts
+     WHERE organization_id = $1`,
+    [organizationId]
+  );
+
+  return formatNextReceiptNo(rows[0]?.next_no);
+}
+
+export async function getNextReceiptNoRepo(organizationId: string): Promise<string> {
   const { rows } = await pool.query(
     `SELECT COALESCE(MAX(CAST(SUBSTRING(receipt_no FROM '([0-9]+)$') AS INTEGER)), 0) + 1 AS next_no
      FROM customer_receipts
-     ${organizationClause}`,
-    params
+     WHERE organization_id = $1`,
+    [organizationId]
   );
 
-  const nextNo = Number(rows[0]?.next_no ?? 1);
-  return `RCP-${String(nextNo).padStart(2, '0')}`;
+  return formatNextReceiptNo(rows[0]?.next_no);
 }
 
 export async function getCustomerReceiptsByCustomerRepo(customerId: string, organizationId?: string | null): Promise<CustomerReceipt[]> {
@@ -147,8 +160,39 @@ export async function getCustomerReceiptsByCustomerRepo(customerId: string, orga
 }
 
 export async function createCustomerReceiptRepo(payload: CreateCustomerReceiptInput): Promise<CustomerReceipt> {
-  const { rows } = await pool.query(
-    `
+  const organizationId = payload.organization_id;
+  if (!organizationId) {
+    throw new AppError('Organization is required to create a customer receipt.', 400);
+  }
+
+  const client = await pool.connect();
+  let receipt: CustomerReceipt;
+  try {
+    await client.query('BEGIN');
+    const organization = await client.query(
+      'SELECT id FROM organizations WHERE id = $1 FOR UPDATE',
+      [organizationId]
+    );
+    if (!organization.rows.length) {
+      throw new AppError('Organization not found.', 404);
+    }
+
+    const receiptNo = payload.receipt_no?.trim() || await getNextReceiptNo(client, organizationId);
+    const duplicate = await client.query(
+      'SELECT 1 FROM customer_receipts WHERE organization_id = $1 AND receipt_no = $2 LIMIT 1',
+      [organizationId, receiptNo]
+    );
+    if (duplicate.rows.length) {
+      throw new AppError(
+        'A customer receipt with this number already exists in this organization.',
+        409,
+        { receiptNo },
+        'CUSTOMER_RECEIPT_NUMBER_CONFLICT'
+      );
+    }
+
+    const { rows } = await client.query(
+      `
       INSERT INTO customer_receipts (
         id,
         receipt_no,
@@ -199,23 +243,44 @@ export async function createCustomerReceiptRepo(payload: CreateCustomerReceiptIn
         attachment_files,
         organization_id,
         TO_CHAR(created_at, 'YYYY-MM-DD HH24:MI:SS') AS created_at
-    `,
-    [
-      payload.receipt_no,
-      payload.customer_id,
-      payload.receipt_date,
-      payload.invoice_mode ?? 'Invoice by Invoice',
-      payload.invoice_no ?? null,
-      Number(payload.amount ?? 0),
-      payload.payment_mode ?? 'Cash',
-      payload.remarks ?? null,
-      payload.attachment_names ?? null,
-      payload.attachment_files ?? null,
-      payload.organization_id ?? null,
-    ]
-  );
+      `,
+      [
+        receiptNo,
+        payload.customer_id,
+        payload.receipt_date,
+        payload.invoice_mode ?? 'Invoice by Invoice',
+        payload.invoice_no ?? null,
+        Number(payload.amount ?? 0),
+        payload.payment_mode ?? 'Cash',
+        payload.remarks ?? null,
+        payload.attachment_names ?? null,
+        payload.attachment_files ?? null,
+        organizationId,
+      ]
+    );
 
-  const receipt = rows[0] as CustomerReceipt;
+    receipt = rows[0] as CustomerReceipt;
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    const databaseError = error as { code?: unknown; constraint?: unknown };
+    if (
+      databaseError.code === '23505' &&
+      (databaseError.constraint === 'idx_customer_receipts_org_receipt_no' ||
+        databaseError.constraint === 'customer_receipts_receipt_no_key')
+    ) {
+      throw new AppError(
+        'A customer receipt with this number conflicts with an existing receipt.',
+        409,
+        undefined,
+        'CUSTOMER_RECEIPT_NUMBER_CONFLICT'
+      );
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+
   if (receipt?.customer_id) {
     await syncDirectSaleOutstandingAmounts(receipt.customer_id, receipt.organization_id ?? null);
   }

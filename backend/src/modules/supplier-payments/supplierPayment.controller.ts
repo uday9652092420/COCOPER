@@ -1,19 +1,56 @@
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { pool } from '../../config/db.js';
+import { AppError } from '../../utils/AppError.js';
+import { resolveRequestOrganizationScope } from '../../utils/requestScope.js';
 
-function organizationId(req: Request): string | null {
-  return (req.query.organizationId as string | undefined) || req.header('x-organization-id') || null;
+async function organizationId(req: Request, bodyOrganizationId?: unknown): Promise<string> {
+  const { organizationId } = await resolveRequestOrganizationScope(req, bodyOrganizationId);
+  return organizationId;
 }
 
-function payload(req: Request) {
-  return { ...req.body, organizationId: organizationId(req) };
+function handleError(error: unknown, message: string, next: NextFunction): void {
+  if (error instanceof AppError) {
+    next(error);
+    return;
+  }
+  if (
+    typeof error === 'object'
+    && error !== null
+    && 'code' in error
+    && error.code === '23505'
+    && 'constraint' in error
+    && error.constraint === 'idx_supplier_payments_org_number'
+  ) {
+    next(new AppError('A supplier payment with this number already exists in this organization.', 409, undefined, 'SUPPLIER_PAYMENT_NUMBER_EXISTS'));
+    return;
+  }
+  next(new AppError(message, 500, { cause: error }));
 }
 
-async function syncSupplierInvoiceOutstandingAmounts(supplierId: string, orgId: string | null): Promise<void> {
+async function ensurePaymentNumberAvailable(
+  paymentNumber: string,
+  orgId: string,
+  excludeId?: string,
+): Promise<void> {
+  const { rows } = await pool.query(
+    `SELECT id
+     FROM supplier_payments
+     WHERE organization_id = $1
+       AND payment_number = $2
+       AND ($3::text IS NULL OR id <> $3)
+     LIMIT 1`,
+    [orgId, paymentNumber, excludeId ?? null],
+  );
+  if (rows.length) {
+    throw new AppError('A supplier payment with this number already exists in this organization.', 409, undefined, 'SUPPLIER_PAYMENT_NUMBER_EXISTS');
+  }
+}
+
+async function syncSupplierInvoiceOutstandingAmounts(supplierId: string, orgId: string): Promise<void> {
   const invoicesResult = await pool.query(
     `SELECT id, grand_total
      FROM purchase_invoices
-     WHERE supplier_id = $1 AND ($2::uuid IS NULL OR organization_id = $2)
+     WHERE supplier_id = $1 AND organization_id = $2
      ORDER BY CASE
        WHEN invoice_date ~ '^\\d{2}/\\d{2}/\\d{4}$' THEN to_date(invoice_date, 'DD/MM/YYYY')
        ELSE NULL
@@ -25,7 +62,7 @@ async function syncSupplierInvoiceOutstandingAmounts(supplierId: string, orgId: 
   const paymentsResult = await pool.query(
     `SELECT purchase_invoice_id AS "purchaseInvoiceId", amount, invoice_mode AS "invoiceMode"
      FROM supplier_payments
-     WHERE supplier_id = $1 AND ($2::uuid IS NULL OR organization_id = $2)`,
+     WHERE supplier_id = $1 AND organization_id = $2`,
     [supplierId, orgId]
   );
 
@@ -52,15 +89,15 @@ async function syncSupplierInvoiceOutstandingAmounts(supplierId: string, orgId: 
       `UPDATE purchase_invoices
        SET outstanding_amount = $1,
            supplier_payment_receipt_status = $2
-       WHERE id = $3 AND ($4::uuid IS NULL OR organization_id = $4)`,
+       WHERE id = $3 AND organization_id = $4`,
       [outstanding, outstanding <= 0, invoice.id, orgId]
     );
   }
 }
 
-export async function listSupplierPaymentsHandler(req: Request, res: Response) {
+export async function listSupplierPaymentsHandler(req: Request, res: Response, next: NextFunction) {
   try {
-    const orgId = organizationId(req);
+    const orgId = await organizationId(req);
     const { rows } = await pool.query(
       `SELECT id, payment_number AS "paymentNumber", supplier_id AS "supplierId",
               supplier_name AS "supplierName", payment_date AS date,
@@ -69,35 +106,43 @@ export async function listSupplierPaymentsHandler(req: Request, res: Response) {
               attachment_names AS "attachmentNames", attachment_files AS "attachmentFiles", approved,
               organization_id AS "organizationId", created_at AS "createdAt"
        FROM supplier_payments
-       WHERE ($1::uuid IS NULL OR organization_id = $1)
+       WHERE organization_id = $1
        ORDER BY created_at DESC, payment_date DESC`,
       [orgId]
     );
     res.json({ success: true, data: rows });
-  } catch (error: any) {
-    res.status(400).json({ success: false, message: error.message ?? 'Unable to load supplier payments.' });
+  } catch (error) {
+    handleError(error, 'Unable to load supplier payments.', next);
   }
 }
 
-export async function getNextSupplierPaymentNoHandler(req: Request, res: Response) {
+export async function getNextSupplierPaymentNoHandler(req: Request, res: Response, next: NextFunction) {
   try {
-    const orgId = organizationId(req);
+    const orgId = await organizationId(req);
     const { rows } = await pool.query(
       `SELECT COALESCE(MAX(CASE WHEN payment_number ~ '^SP-[0-9]+$'
         THEN CAST(SUBSTRING(payment_number FROM 4) AS INTEGER) ELSE 0 END), 0) + 1 AS next
-       FROM supplier_payments WHERE ($1::uuid IS NULL OR organization_id = $1)`,
+       FROM supplier_payments WHERE organization_id = $1`,
       [orgId]
     );
     res.json({ success: true, data: `SP-${String(rows[0].next).padStart(2, '0')}` });
-  } catch (error: any) {
-    res.status(400).json({ success: false, message: error.message ?? 'Unable to generate payment number.' });
+  } catch (error) {
+    handleError(error, 'Unable to generate payment number.', next);
   }
 }
 
-export async function createSupplierPaymentHandler(req: Request, res: Response) {
+export async function createSupplierPaymentHandler(req: Request, res: Response, next: NextFunction) {
   try {
-    const data = payload(req);
-    if (!data.supplierId || Number(data.amount) <= 0) throw new Error('Supplier and amount greater than zero are required.');
+    const data = req.body ?? {};
+    const orgId = await organizationId(req, data.organizationId);
+    if (!data.supplierId || Number(data.amount) <= 0) {
+      throw new AppError('Supplier and amount greater than zero are required.', 400);
+    }
+    if (typeof data.paymentNumber !== 'string' || !data.paymentNumber.trim()) {
+      throw new AppError('Payment number is required.', 400);
+    }
+    await ensurePaymentNumberAvailable(data.paymentNumber, orgId);
+
     const id = data.id ?? `SP-${Date.now()}`;
     const { rows } = await pool.query(
       `INSERT INTO supplier_payments
@@ -107,76 +152,91 @@ export async function createSupplierPaymentHandler(req: Request, res: Response) 
        RETURNING id, payment_number AS "paymentNumber", supplier_id AS "supplierId", supplier_name AS "supplierName",
          payment_date AS date, invoice_mode AS "invoiceMode", payment_mode AS "paymentMode", amount,
          purchase_invoice_id AS "purchaseInvoiceId", remarks, attachment_names AS "attachmentNames", attachment_files AS "attachmentFiles", approved, organization_id AS "organizationId", created_at AS "createdAt"`,
-      [id, data.paymentNumber, data.supplierId, data.supplierName ?? null, data.date ?? new Date(), data.invoiceMode ?? 'Invoice by Invoice', data.paymentMode ?? 'Cash', Number(data.amount), data.purchaseInvoiceId ?? null, data.remarks ?? null, data.attachmentNames ?? null, data.attachmentFiles ?? null, data.organizationId]
+      [id, data.paymentNumber, data.supplierId, data.supplierName ?? null, data.date ?? new Date(), data.invoiceMode ?? 'Invoice by Invoice', data.paymentMode ?? 'Cash', Number(data.amount), data.purchaseInvoiceId ?? null, data.remarks ?? null, data.attachmentNames ?? null, data.attachmentFiles ?? null, orgId]
     );
-    await syncSupplierInvoiceOutstandingAmounts(data.supplierId, data.organizationId);
+    await syncSupplierInvoiceOutstandingAmounts(data.supplierId, orgId);
     res.status(201).json({ success: true, data: rows[0] });
-  } catch (error: any) {
-    res.status(400).json({ success: false, message: error.message ?? 'Unable to save supplier payment.' });
+  } catch (error) {
+    handleError(error, 'Unable to save supplier payment.', next);
   }
 }
 
-export async function updateSupplierPaymentHandler(req: Request, res: Response) {
+export async function updateSupplierPaymentHandler(req: Request, res: Response, next: NextFunction) {
   try {
-    const data = payload(req);
-    if (Number(data.amount) <= 0) throw new Error('Amount must be greater than zero.');
+    const data = req.body ?? {};
+    const orgId = await organizationId(req, data.organizationId);
+    const paymentId = String(req.params.id);
+    if (Number(data.amount) <= 0) throw new AppError('Amount must be greater than zero.', 400);
+
     const existing = await pool.query(
-      'SELECT supplier_id AS "supplierId", organization_id AS "organizationId" FROM supplier_payments WHERE id=$1',
-      [req.params.id]
+      `SELECT supplier_id AS "supplierId"
+       FROM supplier_payments
+       WHERE id = $1 AND organization_id = $2`,
+      [paymentId, orgId]
     );
-    const oldSupplierId = existing.rows[0]?.supplierId;
-    const oldOrganizationId = existing.rows[0]?.organizationId ?? null;
+    if (!existing.rows[0]) throw new AppError('Supplier payment not found.', 404);
+    if (typeof data.paymentNumber !== 'string' || !data.paymentNumber.trim()) {
+      throw new AppError('Payment number is required.', 400);
+    }
+    await ensurePaymentNumberAvailable(data.paymentNumber, orgId, paymentId);
+
     const { rows } = await pool.query(
       `UPDATE supplier_payments SET payment_number=$2, supplier_id=$3, supplier_name=$4,
         payment_date=$5, invoice_mode=$6, payment_mode=$7, amount=$8, purchase_invoice_id=$9,
         remarks=$10, attachment_names=$11, attachment_files=$12
-       WHERE id=$1 AND ($13::uuid IS NULL OR organization_id=$13)
+       WHERE id=$1 AND organization_id=$13
        RETURNING id, payment_number AS "paymentNumber", supplier_id AS "supplierId", supplier_name AS "supplierName",
          payment_date AS date, invoice_mode AS "invoiceMode", payment_mode AS "paymentMode", amount,
          purchase_invoice_id AS "purchaseInvoiceId", remarks, attachment_names AS "attachmentNames", attachment_files AS "attachmentFiles", approved, organization_id AS "organizationId", created_at AS "createdAt"`,
-      [req.params.id, data.paymentNumber, data.supplierId, data.supplierName ?? null, data.date, data.invoiceMode, data.paymentMode, Number(data.amount), data.purchaseInvoiceId ?? null, data.remarks ?? null, data.attachmentNames ?? null, data.attachmentFiles ?? null, data.organizationId]
+      [paymentId, data.paymentNumber, data.supplierId, data.supplierName ?? null, data.date, data.invoiceMode, data.paymentMode, Number(data.amount), data.purchaseInvoiceId ?? null, data.remarks ?? null, data.attachmentNames ?? null, data.attachmentFiles ?? null, orgId]
     );
-    if (!rows[0]) throw new Error('Supplier payment not found.');
-    if (oldSupplierId) {
-      await syncSupplierInvoiceOutstandingAmounts(oldSupplierId, oldOrganizationId);
+    if (!rows[0]) throw new AppError('Supplier payment not found.', 404);
+    if (existing.rows[0].supplierId) {
+      await syncSupplierInvoiceOutstandingAmounts(existing.rows[0].supplierId, orgId);
     }
-    await syncSupplierInvoiceOutstandingAmounts(data.supplierId, data.organizationId);
+    await syncSupplierInvoiceOutstandingAmounts(data.supplierId, orgId);
     res.json({ success: true, data: rows[0] });
-  } catch (error: any) {
-    res.status(400).json({ success: false, message: error.message ?? 'Unable to update supplier payment.' });
+  } catch (error) {
+    handleError(error, 'Unable to update supplier payment.', next);
   }
 }
 
-export async function approveSupplierPaymentHandler(req: Request, res: Response) {
+export async function approveSupplierPaymentHandler(req: Request, res: Response, next: NextFunction) {
   try {
+    const orgId = await organizationId(req);
+    const paymentId = String(req.params.id);
     const { rows } = await pool.query(
-      `UPDATE supplier_payments SET approved=TRUE WHERE id=$1 AND ($2::uuid IS NULL OR organization_id=$2)
+      `UPDATE supplier_payments SET approved=TRUE WHERE id=$1 AND organization_id=$2
        RETURNING id, payment_number AS "paymentNumber", approved`,
-      [req.params.id, organizationId(req)]
+      [paymentId, orgId]
     );
-    if (!rows[0]) throw new Error('Supplier payment not found.');
+    if (!rows[0]) throw new AppError('Supplier payment not found.', 404);
     res.json({ success: true, data: rows[0] });
-  } catch (error: any) {
-    res.status(400).json({ success: false, message: error.message ?? 'Unable to approve supplier payment.' });
+  } catch (error) {
+    handleError(error, 'Unable to approve supplier payment.', next);
   }
 }
 
-export async function deleteSupplierPaymentHandler(req: Request, res: Response) {
+export async function deleteSupplierPaymentHandler(req: Request, res: Response, next: NextFunction) {
   try {
+    const orgId = await organizationId(req);
+    const paymentId = String(req.params.id);
     const existing = await pool.query(
-      'SELECT supplier_id AS "supplierId", organization_id AS "organizationId" FROM supplier_payments WHERE id=$1',
-      [req.params.id]
+      `SELECT supplier_id AS "supplierId"
+       FROM supplier_payments
+       WHERE id=$1 AND organization_id=$2`,
+      [paymentId, orgId]
     );
     const result = await pool.query(
-      'DELETE FROM supplier_payments WHERE id=$1 AND ($2::uuid IS NULL OR organization_id=$2)',
-      [req.params.id, organizationId(req)]
+      'DELETE FROM supplier_payments WHERE id=$1 AND organization_id=$2',
+      [paymentId, orgId]
     );
-    if (!result.rowCount) throw new Error('Supplier payment not found.');
+    if (!result.rowCount) throw new AppError('Supplier payment not found.', 404);
     if (existing.rows[0]?.supplierId) {
-      await syncSupplierInvoiceOutstandingAmounts(existing.rows[0].supplierId, existing.rows[0].organizationId ?? null);
+      await syncSupplierInvoiceOutstandingAmounts(existing.rows[0].supplierId, orgId);
     }
     res.json({ success: true });
-  } catch (error: any) {
-    res.status(400).json({ success: false, message: error.message ?? 'Unable to delete supplier payment.' });
+  } catch (error) {
+    handleError(error, 'Unable to delete supplier payment.', next);
   }
 }

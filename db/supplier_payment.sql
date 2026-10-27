@@ -23,7 +23,7 @@ END$$;
 -- Create supplier_payments table
 CREATE TABLE IF NOT EXISTS supplier_payments (
   id TEXT PRIMARY KEY,
-  payment_number TEXT NOT NULL UNIQUE,
+  payment_number TEXT NOT NULL,
   supplier_id TEXT,
   supplier_name TEXT,
   payment_date DATE NOT NULL DEFAULT CURRENT_DATE,
@@ -50,6 +50,9 @@ CREATE INDEX IF NOT EXISTS idx_supplier_payments_supplier_id ON supplier_payment
 CREATE INDEX IF NOT EXISTS idx_supplier_payments_date ON supplier_payments(payment_date);
 CREATE INDEX IF NOT EXISTS idx_supplier_payments_invoice_id ON supplier_payments(purchase_invoice_id);
 CREATE INDEX IF NOT EXISTS idx_supplier_payments_organization_id ON supplier_payments(organization_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_supplier_payments_org_number
+  ON supplier_payments(organization_id, payment_number)
+  WHERE organization_id IS NOT NULL;
 
 -- Sample seed data
 INSERT INTO supplier_payments (id, payment_number, supplier_id, supplier_name, payment_date, payment_mode, amount, purchase_invoice_id, remarks, created_at)

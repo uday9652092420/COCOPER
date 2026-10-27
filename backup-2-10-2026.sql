@@ -7614,15 +7614,6 @@ ALTER TABLE ONLY public.sales_orders
 
 
 --
--- TOC entry 3898 (class 2606 OID 83207)
--- Name: supplier_payments supplier_payments_payment_number_key; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.supplier_payments
-    ADD CONSTRAINT supplier_payments_payment_number_key UNIQUE (payment_number);
-
-
---
 -- TOC entry 3900 (class 2606 OID 83209)
 -- Name: supplier_payments supplier_payments_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
@@ -9006,4 +8997,3 @@ ALTER TABLE ONLY public.warehouses
 --
 
 \unrestrict OR3qkUBdv0mtlaJetkvBhsDae5mfq3pawF6wayxUDKgCePcBuchNEU9rH5ZJeW7
-

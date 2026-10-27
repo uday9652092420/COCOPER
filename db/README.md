@@ -38,6 +38,8 @@ following files in dependency order:
     integrity on explicit user-to-labour mappings
 12. `32_mobile_attendance_organization_constraints.sql` for organization-
     scoped mobile attendance labour and branch references
+13. `migrate/33_supplier_payment_number_organization_scope.sql` for
+    organization-scoped supplier-payment number uniqueness
 
 ## Optional / legacy files
 
@@ -111,6 +113,10 @@ following files in dependency order:
   It aborts on preflight inconsistencies and never rewrites attendance. Apply
   it through the numbered migration runner after migration 31; do not edit a
   migration already recorded in `schema_migrations`.
+- `33_supplier_payment_number_organization_scope.sql` removes the legacy global
+  supplier-payment number constraint and ensures numbers are unique within each
+  organization, matching the per-organization number generation. Apply it
+  through the numbered migration runner to existing databases.
 - `17_labour_loading_amounts.sql` is a legacy script that drops
   `labours.loading_amount`. Do not run it against existing databases. Migration
   28 preserves that column and blocks on conflicting values for manual review.

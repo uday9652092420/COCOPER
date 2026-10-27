@@ -5,6 +5,13 @@
 
 import { z } from "zod";
 
+const phoneNumberSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{10}$/, "Phone number must contain exactly 10 digits")
+  .optional()
+  .or(z.literal(""));
+
 /**
  * Customer validation schema
  */
@@ -40,17 +47,9 @@ export const customerSchema = z
       .optional()
       .or(z.literal("")),
 
-    mobile: z
-      .string()
-      .trim()
-      .optional()
-      .or(z.literal("")),
+    mobile: phoneNumberSchema,
 
-    whatsapp: z
-      .string()
-      .trim()
-      .optional()
-      .or(z.literal("")),
+    whatsapp: phoneNumberSchema,
 
     contact_person: z
       .string()
@@ -64,11 +63,7 @@ export const customerSchema = z
       .optional()
       .or(z.literal("")),
 
-    contact_no1: z
-      .string()
-      .trim()
-      .optional()
-      .or(z.literal("")),
+    contact_no1: phoneNumberSchema,
 
     contact_person2: z
       .string()
@@ -76,11 +71,7 @@ export const customerSchema = z
       .optional()
       .or(z.literal("")),
 
-    contact_no2: z
-      .string()
-      .trim()
-      .optional()
-      .or(z.literal("")),
+    contact_no2: phoneNumberSchema,
 
     contact_person3: z
       .string()
@@ -88,11 +79,7 @@ export const customerSchema = z
       .optional()
       .or(z.literal("")),
 
-    contact_no3: z
-      .string()
-      .trim()
-      .optional()
-      .or(z.literal("")),
+    contact_no3: phoneNumberSchema,
 
     credit_limit: z
       .coerce

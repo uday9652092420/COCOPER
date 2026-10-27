@@ -41,6 +41,8 @@ export interface FormFieldConfig {
   section?: string;
   required?: boolean;
   readOnly?: boolean;
+  numericOnly?: boolean;
+  maxLength?: number;
   options?: {
     label: string;
     value: string | number;
@@ -363,8 +365,30 @@ export const MasterFormModal = <
                       field.name as Path<TValues>,
                       {
                         required: field.required,
+                        validate: field.numericOnly
+                          ? (value) => {
+                              const normalized = String(value ?? "");
+                              return (
+                                (field.required
+                                  ? /^\d{10}$/.test(normalized)
+                                  : normalized === "" || /^\d{10}$/.test(normalized)) ||
+                                "Enter exactly 10 digits"
+                              );
+                            }
+                          : undefined,
                       }
                     )}
+                    maxLength={field.maxLength}
+                    inputMode={field.numericOnly ? "numeric" : undefined}
+                    onInput={
+                      field.numericOnly
+                        ? (event) => {
+                            event.currentTarget.value = event.currentTarget.value
+                              .replace(/\D/g, "")
+                              .slice(0, field.maxLength ?? 10);
+                          }
+                        : undefined
+                    }
                   />
                 )}
 
@@ -373,7 +397,7 @@ export const MasterFormModal = <
                   field.name as keyof TValues
                 ] && (
                   <p className="mt-1 text-[10px] text-rose-500">
-                    Required
+                    {String(errors[field.name as keyof TValues]?.message ?? "Required")}
                   </p>
                 )}
               </div>

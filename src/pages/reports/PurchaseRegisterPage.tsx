@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 /**
  * @file PurchaseRegisterPage.tsx
  * @description Read-only purchase register report for saved purchase invoices.
@@ -31,6 +32,7 @@ function escapeHtml(value: unknown): string {
 }
 
 const PurchaseRegisterPage: React.FC = () => {
+  const { t } = useTranslation()
   const { selectedOrganizationId } = useAuthStore()
   const [records, setRecords] = useState<PurchaseInvoiceDTO[]>([])
   const [supplierOptions, setSupplierOptions] = useState<SupplierResponse[]>([])
@@ -77,7 +79,7 @@ const PurchaseRegisterPage: React.FC = () => {
     }
 
     if (invoiceResult.status === 'rejected' || supplierResult.status === 'rejected' || branchResult.status === 'rejected') {
-      toast.error('Some purchase register data could not be loaded. Please refresh.')
+      toast.error(t('Some purchase register data could not be loaded. Please refresh.'))
     }
     setLoading(false)
   }
@@ -114,52 +116,52 @@ const PurchaseRegisterPage: React.FC = () => {
 
   const exportToExcel = () => {
     const body = exportRows(filtered).map((row) => `<tr>${row.map((value) => `<td>${escapeHtml(value)}</td>`).join('')}</tr>`).join('')
-    const workbook = `<html><head><meta charset="UTF-8"></head><body><h1>Purchase Register</h1><table border="1"><thead><tr><th>Date</th><th>Invoice No</th><th>Supplier</th><th>Branch</th><th>Amount</th></tr></thead><tbody>${body}</tbody></table></body></html>`
+    const workbook = `<html><head><meta charset="UTF-8"></head><body><h1>${t('Purchase Register')}</h1><table border="1"><thead><tr><th>${t('Date')}</th><th>${t('Invoice No')}</th><th>${t('Supplier')}</th><th>${t('Branch')}</th><th>${t('Amount')}</th></tr></thead><tbody>${body}</tbody></table></body></html>`
     const url = URL.createObjectURL(new Blob([workbook], { type: 'application/vnd.ms-excel' }))
     const link = document.createElement('a')
     link.href = url
     link.download = 'purchase-register.xls'
     link.click()
     URL.revokeObjectURL(url)
-    toast.success('Purchase register exported to Excel.')
+    toast.success(t('Purchase register exported to Excel.'))
   }
 
   const printRegister = (asPdf = false) => {
-    if (!filtered.length) { toast.info('No purchase invoices to print.'); return }
+    if (!filtered.length) { toast.info(t('No purchase invoices to print.')); return }
     const body = exportRows(filtered).map((row) => `<tr>${row.map((value) => `<td>${escapeHtml(value)}</td>`).join('')}</tr>`).join('')
     const totalAmount = formatAmount(filtered.reduce((sum, invoice) => sum + Number(invoice.grandTotal ?? 0), 0))
     const win = window.open('', '_blank', 'width=1100,height=750')
-    if (!win) { toast.error('Popup blocked. Please allow popups and try again.'); return }
-    win.document.write(`<!DOCTYPE html><html><head><title>${asPdf ? 'Purchase Register PDF' : 'Purchase Register'}</title><style>body{font-family:Arial,sans-serif;margin:24px;color:#172033}h1{font-size:20px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#e2e8f0}tfoot{font-weight:bold;background:#f1f5f9}</style></head><body><h1>Purchase Register</h1><table><thead><tr><th>Date</th><th>Invoice No</th><th>Supplier</th><th>Branch</th><th>Amount</th></tr></thead><tbody>${body}</tbody><tfoot><tr><td colspan="4">Total Purchase Amount</td><td>${escapeHtml(totalAmount)}</td></tr></tfoot></table></body></html>`)
+    if (!win) { toast.error(t('Popup blocked. Please allow popups and try again.')); return }
+    win.document.write(`<!DOCTYPE html><html><head><title>${asPdf ? `${t('Purchase Register')} PDF` : t('Purchase Register')}</title><style>body{font-family:Arial,sans-serif;margin:24px;color:#172033}h1{font-size:20px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#e2e8f0}tfoot{font-weight:bold;background:#f1f5f9}</style></head><body><h1>${t('Purchase Register')}</h1><table><thead><tr><th>${t('Date')}</th><th>${t('Invoice No')}</th><th>${t('Supplier')}</th><th>${t('Branch')}</th><th>${t('Amount')}</th></tr></thead><tbody>${body}</tbody><tfoot><tr><td colspan="4">${t('Total Purchase Amount')}</td><td>${escapeHtml(totalAmount)}</td></tr></tfoot></table></body></html>`)
     win.document.close()
     win.focus()
     setTimeout(() => win.print(), 300)
-    toast.success(asPdf ? 'Purchase register PDF is ready to save.' : 'Purchase register sent to print.')
+    toast.success(asPdf ? t('Purchase register PDF is ready to save.') : t('Purchase register sent to print.'))
   }
 
   return (
     <div>
-      <PageHeader title="Purchase Register" breadcrumb={['Reports', 'Purchase Register']} />
+      <PageHeader title={t('Purchase Register')} breadcrumb={[t('Reports'), t('Purchase Register')]} />
       <Toolbar onExportExcel={exportToExcel} onExportPdf={() => printRegister(true)} onPrint={() => printRegister(false)} onRefresh={() => setRefreshToken((value) => value + 1)} />
-      <SearchFilterPanel onSearchChange={setSearch} searchPlaceholder="Search by invoice, supplier, branch..." />
+      <SearchFilterPanel onSearchChange={setSearch} searchPlaceholder={t('Search by invoice, supplier, branch...')} />
       <div className="mb-4 flex flex-wrap items-center gap-3 text-xs">
-        <label className="font-medium text-slate-700">Supplier</label>
-        <select value={supplierId} onChange={(event) => setSupplierId(event.target.value)} className="min-w-[200px] rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs"><option value="">All Suppliers</option>{supplierOptions.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select>
-        <label className="font-medium text-slate-700">Branch</label>
-        <select value={branchId} onChange={(event) => setBranchId(event.target.value)} className="min-w-[180px] rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs"><option value="">All Branches</option>{branchOptions.map((branch) => <option key={branch.id} value={branch.id}>{branch.branch_name}</option>)}</select>
-        <label className="font-medium text-slate-700">From Date</label>
+        <label className="font-medium text-slate-700">{t('Supplier')}</label>
+        <select value={supplierId} onChange={(event) => setSupplierId(event.target.value)} className="min-w-[200px] rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs"><option value="">{t('All Suppliers')}</option>{supplierOptions.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select>
+        <label className="font-medium text-slate-700">{t('Branch')}</label>
+        <select value={branchId} onChange={(event) => setBranchId(event.target.value)} className="min-w-[180px] rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs"><option value="">{t('All Branches')}</option>{branchOptions.map((branch) => <option key={branch.id} value={branch.id}>{branch.branch_name}</option>)}</select>
+        <label className="font-medium text-slate-700">{t('From Date')}</label>
         <input type="date" value={fromDate} max={toDate || undefined} onChange={(event) => setFromDate(event.target.value)} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs" />
-        <label className="font-medium text-slate-700">To Date</label>
+        <label className="font-medium text-slate-700">{t('To Date')}</label>
         <input type="date" value={toDate} min={fromDate || undefined} onChange={(event) => setToDate(event.target.value)} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs" />
       </div>
       <div className="overflow-x-auto rounded-xl border border-slate-100 bg-white shadow-sm">
         <table className="min-w-full divide-y divide-slate-100 text-sm">
-          <thead className="bg-slate-50"><tr>{['Date', 'Invoice No', 'Supplier', 'Branch', 'Amount'].map((label) => <th key={label} className="px-3 py-3 text-left font-medium text-slate-600">{label}</th>)}</tr></thead>
-          <tbody className="divide-y divide-slate-100">{loading ? <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">Loading...</td></tr> : paginatedRecords.length === 0 ? <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">No records found.</td></tr> : paginatedRecords.map((invoice) => <tr key={invoice.id} className="hover:bg-slate-50"><td className="px-3 py-3 text-slate-700">{formatDate(invoice.invoiceDate)}</td><td className="px-3 py-3 text-slate-700">{invoice.invoiceNo}</td><td className="px-3 py-3 text-slate-700">{supplierName(invoice.supplierId)}</td><td className="px-3 py-3 text-slate-700">{branchName(invoice.branchId)}</td><td className="px-3 py-3 text-slate-700">{formatAmount(Number(invoice.grandTotal ?? 0))}</td></tr>)}</tbody>
+          <thead className="bg-slate-50"><tr>{[t('Date'), t('Invoice No'), t('Supplier'), t('Branch'), t('Amount')].map((label) => <th key={label} className="px-3 py-3 text-left font-medium text-slate-600">{label}</th>)}</tr></thead>
+          <tbody className="divide-y divide-slate-100">{loading ? <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">{t('Loading...')}</td></tr> : paginatedRecords.length === 0 ? <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">{t('No records found.')}</td></tr> : paginatedRecords.map((invoice) => <tr key={invoice.id} className="hover:bg-slate-50"><td className="px-3 py-3 text-slate-700">{formatDate(invoice.invoiceDate)}</td><td className="px-3 py-3 text-slate-700">{invoice.invoiceNo}</td><td className="px-3 py-3 text-slate-700">{supplierName(invoice.supplierId)}</td><td className="px-3 py-3 text-slate-700">{branchName(invoice.branchId)}</td><td className="px-3 py-3 text-slate-700">{formatAmount(Number(invoice.grandTotal ?? 0))}</td></tr>)}</tbody>
         </table>
       </div>
       <PaginationControls currentPage={safeCurrentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
-      <div className="mt-3 rounded-3xl border border-emerald-100 bg-emerald-50/70 px-3 py-2 text-[11px] text-emerald-800"><span className="font-semibold">Total Purchase Amount:</span> {formatAmount(filtered.reduce((sum, invoice) => sum + Number(invoice.grandTotal ?? 0), 0))}</div>
+      <div className="mt-3 rounded-3xl border border-emerald-100 bg-emerald-50/70 px-3 py-2 text-[11px] text-emerald-800"><span className="font-semibold">{t('Total Purchase Amount')}:</span> {formatAmount(filtered.reduce((sum, invoice) => sum + Number(invoice.grandTotal ?? 0), 0))}</div>
     </div>
   )
 }

@@ -56,7 +56,19 @@ const SO_SELECT = `
     so.so_date AS "date",
     so.remarks,
     so.source_po_id AS "sourcePOId",
-    so.po_number AS "poNumber",
+    CASE
+      WHEN NULLIF(so.source_po_id, '') IS NULL THEN COALESCE(so.po_number, '')
+      ELSE COALESCE(
+        (
+        SELECT po.po_number
+        FROM purchase_orders po
+        WHERE po.id = so.source_po_id
+          AND po.organization_id = so.organization_id
+        LIMIT 1
+        ),
+        ''
+      )
+    END AS "poNumber",
     so.mode,
     so.status,
     (
@@ -299,7 +311,7 @@ export async function updateSalesOrderRepo(
   try {
     await client.query("BEGIN");
     const existingOrder = await client.query(
-      `SELECT source_po_id
+      `SELECT source_po_id, status
        FROM sales_orders
        WHERE id = $1 AND organization_id = $2
        FOR UPDATE`,
@@ -307,6 +319,9 @@ export async function updateSalesOrderRepo(
     );
     if (!existingOrder.rows[0]) {
       throw new AppError("Sales order not found", 404);
+    }
+    if (String(existingOrder.rows[0].status ?? "").trim().toUpperCase() === "APPROVED") {
+      throw new AppError("Approved Sales Orders cannot be edited.", 409);
     }
     if (
       payload.sourcePOId !== undefined &&

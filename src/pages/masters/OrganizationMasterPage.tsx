@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 /**
  * @file OrganizationMasterPage.tsx
  * @description Organization Master screen — displays and maintains the
@@ -140,6 +141,7 @@ const Field: React.FC<FieldProps> = ({
  * @description Organization master maintenance screen.
  */
 const OrganizationMasterPage: React.FC = () => {
+  const { t } = useTranslation()
   const selectedOrganizationId = useAuthStore(
     (s) => s.selectedOrganizationId
   )
@@ -307,7 +309,7 @@ const OrganizationMasterPage: React.FC = () => {
       console.error(error)
 
       toast.error(
-        'Failed to load organization details'
+        t('Failed to load organization details')
       )
     } finally {
       setLoading(false)
@@ -342,12 +344,12 @@ const OrganizationMasterPage: React.FC = () => {
     ]
 
     if (!allowed.includes(file.type)) {
-      toast.error('Only JPG, PNG or PDF files are allowed')
+      toast.error(t('Only JPG, PNG or PDF files are allowed'))
       return
     }
 
     if (file.size > 5 * 1024 * 1024) {
-      toast.error('File must be smaller than 5MB')
+      toast.error(t('File must be smaller than 5MB'))
       return
     }
 
@@ -369,10 +371,10 @@ const OrganizationMasterPage: React.FC = () => {
       })
 
       setDocuments((prev) => [...prev, { ...uploaded, file_data: fileData }])
-      toast.success('Document uploaded successfully')
+      toast.success(t('Document uploaded successfully'))
     } catch (error: any) {
       console.error(error)
-      toast.error(error?.message || 'Failed to upload document')
+      toast.error(error?.message || t('Failed to upload document'))
     } finally {
       setUploadingDoc(false)
     }
@@ -433,10 +435,10 @@ const OrganizationMasterPage: React.FC = () => {
       if (doc.file_data) {
         setPreviewDoc(doc)
       } else {
-        toast.error('No document file found')
+        toast.error(t('No document file found'))
       }
     } catch {
-      toast.error('Failed to open document')
+      toast.error(t('Failed to open document'))
     }
   }
 
@@ -450,10 +452,10 @@ const OrganizationMasterPage: React.FC = () => {
     try {
       await deleteOrganizationDocument(organizationId, docType)
       setDocuments((prev) => prev.filter((d) => d.doc_type !== docType))
-      toast.success('Document removed successfully')
+      toast.success(t('Document removed successfully'))
     } catch (error: any) {
       console.error(error)
-      toast.error(error?.message || 'Failed to remove document')
+      toast.error(error?.message || t('Failed to remove document'))
     }
   }
 
@@ -472,7 +474,7 @@ const OrganizationMasterPage: React.FC = () => {
   ) => {
     if (!organizationId) {
       toast.error(
-        'Organization not loaded yet'
+        t('Organization not loaded yet')
       )
       return
     }
@@ -578,7 +580,7 @@ const OrganizationMasterPage: React.FC = () => {
       setStatus(updated.status)
 
       toast.success(
-        'Organization details saved successfully'
+        t('Organization details saved successfully')
       )
     } catch (error: any) {
       console.error(error)
@@ -595,7 +597,7 @@ const OrganizationMasterPage: React.FC = () => {
       toast.error(
         firstError ||
           error?.message ||
-          'Failed to save organization details'
+          t('Failed to save organization details')
       )
     } finally {
       setSaving(false)
@@ -610,7 +612,7 @@ const OrganizationMasterPage: React.FC = () => {
     await loadOrganization()
 
     toast.success(
-      'Form reset to saved values'
+      t('Form reset to saved values')
     )
   }
 
@@ -618,15 +620,15 @@ const OrganizationMasterPage: React.FC = () => {
     return (
       <div>
         <PageHeader
-          title="Organization Master"
+          title={t('Organization Master')}
           breadcrumb={[
-            'Main',
-            'Organization Master',
+            t('Main'),
+            t('Organization Master'),
           ]}
         />
 
         <LoadingSpinner
-          label="Loading organization details..."
+          label={t('Loading organization details...')}
         />
       </div>
     )
@@ -635,10 +637,10 @@ const OrganizationMasterPage: React.FC = () => {
   return (
     <div>
       <PageHeader
-        title="Organization Master"
+        title={t('Organization Master')}
         breadcrumb={[
-          'Main',
-          'Organization Master',
+          t('Main'),
+          t('Organization Master'),
         ]}
       />
 
@@ -652,11 +654,11 @@ const OrganizationMasterPage: React.FC = () => {
 
             <div className="min-w-0">
               <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                Organization Code
+                {t('Organization Code')}
               </p>
 
               <p className="truncate text-sm font-semibold text-slate-900">
-                {organizationCode || '—'}
+                {organizationCode || t('—')}
               </p>
             </div>
           </div>
@@ -670,7 +672,7 @@ const OrganizationMasterPage: React.FC = () => {
 
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                Status
+                {t('Status')}
               </p>
 
               <p className="text-sm font-semibold text-slate-900">
@@ -688,7 +690,7 @@ const OrganizationMasterPage: React.FC = () => {
 
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                Profile Completion
+                {t('Profile Completion')}
               </p>
 
               <p className="text-sm font-semibold text-slate-900">
@@ -711,22 +713,22 @@ const OrganizationMasterPage: React.FC = () => {
             <Building2 className="h-4 w-4 text-[#2E7D32]" />
 
             <h2 className="text-sm font-semibold text-slate-800">
-              Organization Information
+              {t('Organization Information')}
             </h2>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
             <Field
-              label="Organization Code"
+              label={t('Organization Code')}
               readOnly
-              hint="Generated automatically"
+              hint={t('Generated automatically')}
               registration={register(
                 'organizationCode'
               )}
             />
 
             <Field
-              label="Organization Name"
+              label={t('Organization Name')}
               required
               error={
                 errors.organizationName?.message
@@ -741,28 +743,28 @@ const OrganizationMasterPage: React.FC = () => {
             />
 
             <Field
-              label="Registration No"
+              label={t('Registration No')}
               registration={register(
                 'registrationNo'
               )}
             />
 
             <Field
-              label="User ID"
+              label={t('User ID')}
               readOnly
-              hint="Primary login user"
+              hint={t('Primary login user')}
               registration={register('userId')}
             />
 
             <Field
-              label="Owner Name"
+              label={t('Owner Name')}
               registration={register(
                 'ownerName'
               )}
             />
 
             <Field
-              label="Contact No"
+              label={t('Contact No')}
               required
               error={
                 errors.contactNo?.message
@@ -782,7 +784,7 @@ const OrganizationMasterPage: React.FC = () => {
             />
 
             <Field
-              label="Organization Email"
+              label={t('Organization Email')}
               required
               error={
                 errors.email?.message
@@ -803,7 +805,7 @@ const OrganizationMasterPage: React.FC = () => {
             />
 
             <Field
-              label="Contact Person Name"
+              label={t('Contact Person Name')}
               required
               error={errors.contactPersonName?.message}
               registration={register(
@@ -820,13 +822,13 @@ const OrganizationMasterPage: React.FC = () => {
             <MapPin className="h-4 w-4 text-[#2E7D32]" />
 
             <h2 className="text-sm font-semibold text-slate-800">
-              Address Information
+              {t('Address Information')}
             </h2>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
             <Field
-              label="Address Line 1"
+              label={t('Address Line 1')}
               required
               error={errors.addressLine1?.message}
               registration={register(
@@ -836,14 +838,14 @@ const OrganizationMasterPage: React.FC = () => {
             />
 
             <Field
-              label="Address Line 2"
+              label={t('Address Line 2')}
               registration={register(
                 'addressLine2'
               )}
             />
 
             <Field
-              label="Street"
+              label={t('Street')}
               required
               error={errors.street?.message}
               registration={register('street', {
@@ -852,7 +854,7 @@ const OrganizationMasterPage: React.FC = () => {
             />
 
             <Field
-              label="City"
+              label={t('City')}
               required
               error={errors.city?.message}
               registration={register('city', {
@@ -873,7 +875,7 @@ const OrganizationMasterPage: React.FC = () => {
                 })}
               >
                 <option value="">
-                  Select State
+                  {t('Select State')}
                 </option>
 
                 {INDIAN_STATES.map(
@@ -890,7 +892,7 @@ const OrganizationMasterPage: React.FC = () => {
             </div>
 
             <Field
-              label="Pincode"
+              label={t('Pincode')}
               required
               error={
                 errors.pincode?.message
@@ -909,7 +911,7 @@ const OrganizationMasterPage: React.FC = () => {
             />
 
             <Field
-              label="Country"
+              label={t('Country')}
               required
               error={errors.country?.message}
               registration={register(
@@ -926,52 +928,52 @@ const OrganizationMasterPage: React.FC = () => {
             <ReceiptIndianRupee className="h-4 w-4 text-[#2E7D32]" />
 
             <h2 className="text-sm font-semibold text-slate-800">
-              Additional Information
+              {t('Additional Information')}
             </h2>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
             <Field
-              label="GST No"
+              label={t('GST No')}
               registration={register('gstNo')}
             />
 
             <Field
-              label="PAN No"
+              label={t('PAN No')}
               registration={register('panNo')}
             />
 
             <Field
-              label="CIN No"
+              label={t('CIN No')}
               registration={register('cinNo')}
             />
 
             <Field
-              label="Website"
+              label={t('Website')}
               registration={register('website')}
             />
 
             <Field
-              label="Logo URL"
+              label={t('Logo URL')}
               registration={register('logoUrl')}
             />
 
             <Field
-              label="Contact Person"
+              label={t('Contact Person')}
               registration={register(
                 'contactPerson'
               )}
             />
 
             <Field
-              label="Alternate Contact No"
+              label={t('Alternate Contact No')}
               registration={register(
                 'alternateContactNo'
               )}
             />
 
             <Field
-              label="Secondary Email"
+              label={t('Secondary Email')}
               error={
                 errors.emailSecondary?.message
               }
@@ -1006,7 +1008,7 @@ const OrganizationMasterPage: React.FC = () => {
               <FileText className="h-4 w-4 text-[#2E7D32]" />
 
               <h2 className="text-sm font-semibold text-slate-800">
-                Required Documents
+                {t('Required Documents')}
               </h2>
             </div>
 
@@ -1030,9 +1032,7 @@ const OrganizationMasterPage: React.FC = () => {
           </div>
 
           <p className="mb-4 text-[11px] text-slate-500">
-            Upload supporting documents in JPG, PNG or PDF format (max 5MB each).
-            Drag &amp; drop a file anywhere in this section or use the
-            Upload Document button.
+            {t('Upload supporting documents in JPG, PNG or PDF format (max 5MB each). Drag & drop a file anywhere in this section or use the Upload Document button.')}
           </p>
 
           {documents.length === 0 ? (
@@ -1068,7 +1068,7 @@ const OrganizationMasterPage: React.FC = () => {
                       type="button"
                       onClick={() => handleDocView(doc.doc_type)}
                       className="rounded-full p-1.5 text-slate-500 hover:bg-emerald-50 hover:text-emerald-700"
-                      title="View"
+                      title={t('View')}
                     >
                       <Eye className="h-3.5 w-3.5" />
                     </button>
@@ -1077,7 +1077,7 @@ const OrganizationMasterPage: React.FC = () => {
                       type="button"
                       onClick={() => handleDocRemove(doc.doc_type)}
                       className="rounded-full p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-700"
-                      title="Delete"
+                      title={t('Delete')}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -1154,7 +1154,7 @@ const OrganizationMasterPage: React.FC = () => {
                   type="button"
                   onClick={() => setPreviewDoc(null)}
                   className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100"
-                  title="Close"
+                  title={t('Close')}
                 >
                   <X className="h-4 w-4" />
                 </button>

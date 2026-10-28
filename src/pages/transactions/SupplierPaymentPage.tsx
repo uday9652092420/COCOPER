@@ -5,6 +5,7 @@
  */
 
 import type React from 'react'
+import { useTranslation } from 'react-i18next'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
@@ -120,6 +121,7 @@ interface SupplierPaymentAttachment {
  *              shows invoice total and outstanding, and allows partial payments. Remarks capture payment info.
  */
 const SupplierPaymentPage: React.FC = () => {
+  const { t } = useTranslation()
   const { selectedOrganizationId } = useAuthStore()
   const { can } = usePermissions()
   const canCreate = can('supplier-payment', 'create')
@@ -172,7 +174,7 @@ const SupplierPaymentPage: React.FC = () => {
       let serverPayments = paymentResult.status === 'fulfilled' ? paymentResult.value : []
       if (invoiceResult.status === 'rejected') {
         console.error(invoiceResult.reason)
-        toast.error('Unable to load purchase invoices. Supplier payments are still available.')
+        toast.error(t('Unable to load purchase invoices. Supplier payments are still available.'))
       }
       if (paymentResult.status === 'fulfilled' && serverPayments.length === 0) {
         const legacyKeys = [
@@ -220,11 +222,11 @@ const SupplierPaymentPage: React.FC = () => {
       setPurchaseInvoiceOptions(invoices)
       if (paymentResult.status === 'rejected') {
         console.error(paymentResult.reason)
-        toast.error('Unable to load saved supplier payments.')
+        toast.error(t('Unable to load saved supplier payments.'))
       }
     } catch (error) {
       console.error(error)
-      toast.error('Unable to load suppliers from Supplier Master.')
+      toast.error(t('Unable to load suppliers from Supplier Master.'))
     } finally {
       setLoading(false)
     }
@@ -263,22 +265,22 @@ const SupplierPaymentPage: React.FC = () => {
   )
 
   const columns: ColumnDef<SupplierPayment>[] = [
-    { key: 'paymentNumber', label: 'Payment No' },
+    { key: 'paymentNumber', label: t('Payment No') },
     {
       key: 'date',
-      label: 'Date',
+      label: t('Date'),
       render: (row) => formatDate(row.date),
     },
     {
       key: 'supplierId',
-      label: 'Supplier',
+      label: t('Supplier'),
       render: (row) => supplierOptions.find((s) => s.id === row.supplierId)?.name ?? '',
     },
-    { key: 'invoiceMode', label: 'Invoice Mode', render: (row) => row.invoiceMode ?? 'Invoice by Invoice' },
-    { key: 'paymentMode', label: 'Mode' },
+    { key: 'invoiceMode', label: t('Invoice Mode'), render: (row) => row.invoiceMode ?? 'Invoice by Invoice' },
+    { key: 'paymentMode', label: t('Mode') },
     {
       key: 'amount',
-      label: 'Amount',
+      label: t('Amount'),
       render: (row) => formatCurrency(toNumericAmount(row.amount)),
     },
   ]
@@ -302,13 +304,13 @@ const SupplierPaymentPage: React.FC = () => {
     link.download = 'supplier-payments.xls'
     link.click()
     URL.revokeObjectURL(url)
-    toast.success('Supplier payments exported to Excel.')
+    toast.success(t('Supplier payments exported to Excel.'))
   }
 
   const printSupplierPayments = () => {
     const win = window.open('', '_blank', 'width=1100,height=750')
     if (!win) {
-      toast.error('Popup blocked. Please allow popups and try again.')
+      toast.error(t('Popup blocked. Please allow popups and try again.'))
       return
     }
     const headers = visibleColumns.map((column) => `<th>${escapeHtml(column.label)}</th>`).join('')
@@ -388,7 +390,7 @@ const SupplierPaymentPage: React.FC = () => {
    */
   const onSubmit = async (values: SupplierPaymentFormValues) => {
     if (!values.supplierId || toNumericAmount(values.amount) <= 0) {
-      toast.error('Supplier and amount greater than zero are required.')
+      toast.error(t('Supplier and amount greater than zero are required.'))
       return
     }
     const supplier = supplierOptions.find((item) => item.id === values.supplierId)
@@ -414,7 +416,7 @@ const SupplierPaymentPage: React.FC = () => {
         ? records.map((payment) => payment.id === saved.id ? saved as SupplierPayment : payment)
         : [saved as SupplierPayment, ...records]
       setRecords(nextRecords)
-      toast.success(editing ? 'Supplier payment updated.' : 'Supplier payment recorded.')
+      toast.success(editing ? t('Supplier payment updated.') : t('Supplier payment recorded.'))
 
     if (values.purchaseInvoiceId) {
       const invoice = purchaseInvoiceOptions.find((item) => item.id === values.purchaseInvoiceId)
@@ -432,14 +434,14 @@ const SupplierPaymentPage: React.FC = () => {
           : item))
       } catch (error) {
         console.error(error)
-        toast.error('Payment saved, but invoice receipt status could not be updated.')
+        toast.error(t('Payment saved, but invoice receipt status could not be updated.'))
       }
     }
     setModalOpen(false)
     setEditing(null)
     setAttachments([])
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Unable to save supplier payment.')
+      toast.error(error instanceof Error ? error.message: t('Unable to save supplier payment.'))
     }
   }
 
@@ -452,10 +454,10 @@ const SupplierPaymentPage: React.FC = () => {
     try {
       await deleteSupplierPayment(confirmDelete.id)
       setRecords(records.filter((p) => p.id !== confirmDelete.id))
-      toast.success('Supplier payment deleted.')
+      toast.success(t('Supplier payment deleted.'))
       setConfirmDelete(null)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Unable to delete supplier payment.')
+      toast.error(error instanceof Error ? error.message: t('Unable to delete supplier payment.'))
     }
   }
 
@@ -467,7 +469,7 @@ const SupplierPaymentPage: React.FC = () => {
       return allowedExtensions.some((extension) => lowerName.endsWith(extension))
     })
     if (selectedFiles.length !== fileList.length) {
-      toast.error('Attachments must be JPG, PNG, or PDF files.')
+      toast.error(t('Attachments must be JPG, PNG, or PDF files.'))
     }
     const encodedFiles = await Promise.all(selectedFiles.map((file) => new Promise<SupplierPaymentAttachment>((resolve, reject) => {
       const reader = new FileReader()
@@ -482,16 +484,16 @@ const SupplierPaymentPage: React.FC = () => {
     try {
       await approveSupplierPayment(row.id)
       setRecords(records.map((payment) => payment.id === row.id ? { ...payment, approved: true } : payment))
-      toast.success(`${row.paymentNumber} approved.`)
+      toast.success(t('Supplier payment {{paymentNumber}} approved.', { paymentNumber: row.paymentNumber }))
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Unable to approve supplier payment.')
+      toast.error(error instanceof Error ? error.message: t('Unable to approve supplier payment.'))
     }
   }
 
   const printSupplierPayment = (row: SupplierPayment) => {
     const win = window.open('', '_blank', 'width=900,height=700')
     if (!win) {
-      toast.error('Popup blocked. Please allow popups and try again.')
+      toast.error(t('Popup blocked. Please allow popups and try again.'))
       return
     }
     const supplier = supplierOptions.find((item) => item.id === row.supplierId)?.name ?? row.supplierId
@@ -606,18 +608,18 @@ const SupplierPaymentPage: React.FC = () => {
 
   return (
     <div>
-      <PageHeader title="Supplier Payment" breadcrumb={['Transactions', 'Supplier Payment']} />
+      <PageHeader title={t('Supplier Payment')} breadcrumb={[t('Transactions'), t('Supplier Payment')]} />
       <Toolbar
         onAddNew={canCreate ? openAdd : undefined}
         onExportExcel={canPrint ? exportSupplierPaymentsToExcel : undefined}
         onExportPdf={canPrint ? printSupplierPayments : undefined}
         onPrint={canPrint ? printSupplierPayments : undefined}
-        onRefresh={() => { void loadSupplierPayments(); toast.success('Supplier payment list refreshed.') }}
+        onRefresh={() => { void loadSupplierPayments(); toast.success(t('Supplier payment list refreshed.')) }}
         onColumnChooser={() => setColumnChooserOpen((open) => !open)}
       />
       {columnChooserOpen ? (
         <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs shadow-sm">
-          <span className="font-medium text-slate-700">Show columns:</span>
+          <span className="font-medium text-slate-700">{t('Show columns:')}</span>
           {columns.map((column) => {
             const key = String(column.key)
             return <label key={key} className="inline-flex items-center gap-1.5 text-slate-600"><input type="checkbox" checked={visibleColumnKeys.includes(key)} disabled={visibleColumnKeys.length === 1 && visibleColumnKeys.includes(key)} onChange={() => setVisibleColumnKeys((keys) => keys.includes(key) ? keys.filter((item) => item !== key) : [...keys, key])} />{column.label}</label>
@@ -626,7 +628,7 @@ const SupplierPaymentPage: React.FC = () => {
       ) : null}
       <SearchFilterPanel
         onSearchChange={setSearch}
-        searchPlaceholder="Search by payment no or supplier..."
+        searchPlaceholder={t('Search by payment no or supplier...')}
       />
       <DataGrid<SupplierPayment>
         data={paginatedRecords}
@@ -658,14 +660,14 @@ const SupplierPaymentPage: React.FC = () => {
                 }}
                 className="rounded-full border border-slate-200 px-3 py-1 text-xs text-slate-700 hover:bg-slate-50"
               >
-                Close
+                {t('Close')}
               </button>
             </div>
             <form onSubmit={handleSubmit(onSubmit)} className="mt-3 space-y-3 text-xs">
               <div className="grid gap-3 md:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-[11px] font-medium text-slate-700">
-                    Payment Number
+                    {t('Payment Number')}
                   </label>
                   <input
                     readOnly
@@ -675,14 +677,14 @@ const SupplierPaymentPage: React.FC = () => {
                 </div>
                 <div>
                   <label className="mb-1 block text-[11px] font-medium text-slate-700">
-                    Date
+                    {t('Date')}
                   </label>
                   <div className="relative">
                     <input
                       type="text"
                       inputMode="numeric"
                       disabled={viewing}
-                      placeholder="dd/mm/yyyy"
+                      placeholder={t('dd/mm/yyyy')}
                       className="w-full rounded-full border border-slate-200 px-3 py-1.5 pr-9"
                       {...register('date', {
                         required: true,
@@ -701,7 +703,7 @@ const SupplierPaymentPage: React.FC = () => {
                     <button
                       type="button"
                       disabled={viewing}
-                      aria-label="Select date"
+                      aria-label={t('Select date')}
                       onClick={() => dateInputRef.current?.showPicker?.() ?? dateInputRef.current?.click()}
                       className="absolute inset-y-0 right-2 flex items-center justify-center text-slate-500 hover:text-slate-700"
                     >
@@ -711,7 +713,7 @@ const SupplierPaymentPage: React.FC = () => {
                 </div>
                 <div>
                   <label className="mb-1 block text-[11px] font-medium text-slate-700">
-                    Supplier
+                    {t('Supplier')}
                   </label>
                   <select
                     disabled={viewing}
@@ -721,7 +723,7 @@ const SupplierPaymentPage: React.FC = () => {
                       onChange: () => setValue('purchaseInvoiceId', undefined, { shouldDirty: true }),
                     })}
                   >
-                    <option value="">Select supplier</option>
+                    <option value="">{t('Select supplier')}</option>
                     {supplierOptions.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}
@@ -729,13 +731,13 @@ const SupplierPaymentPage: React.FC = () => {
                     ))}
                   </select>
                   {errors.supplierId ? (
-                    <p className="mt-1 text-[10px] text-rose-500">Required</p>
+                    <p className="mt-1 text-[10px] text-rose-500">{t('Required')}</p>
                   ) : null}
                 </div>
 
                 <div>
                   <label className="mb-1 block text-[11px] font-medium text-slate-700">
-                    Invoice Mode
+                    {t('Invoice Mode')}
                   </label>
                   <select
                     disabled={viewing}
@@ -749,12 +751,12 @@ const SupplierPaymentPage: React.FC = () => {
                       },
                     })}
                   >
-                    <option value="Invoice by Invoice">Invoice by Invoice</option>
-                    <option value="Cumulative">Cumulative</option>
+                    <option value="Invoice by Invoice">{t('Invoice by Invoice')}</option>
+                    <option value="Cumulative">{t('Cumulative')}</option>
                   </select>
                   {watchedInvoiceMode === 'Cumulative' && watchedSupplierId ? (
                     <p className="mt-1 text-[11px] text-slate-600">
-                      Total Invoices: <span className="font-medium">{formatRoundedCurrency(cumulativeSupplierSummary.total)}</span>
+                      {t('Total Invoices:')} <span className="font-medium">{formatRoundedCurrency(cumulativeSupplierSummary.total)}</span>
                       {' • '}
                       Paid: <span className="font-medium text-slate-700">{formatRoundedCurrency(cumulativeSupplierSummary.paid)}</span>
                       {' • '}
@@ -766,13 +768,13 @@ const SupplierPaymentPage: React.FC = () => {
                 {watchedInvoiceMode === 'Invoice by Invoice' ? (
                 <div>
                   <label className="mb-1 block text-[11px] font-medium text-slate-700">
-                    Purchase Invoice (optional)
+                    {t('Purchase Invoice (optional)')}
                   </label>
                   <select
                     className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs"
                     {...register('purchaseInvoiceId')}
                   >
-                    <option value="">-- No invoice --</option>
+                    <option value="">{t('-- No invoice --')}</option>
                     {invoiceOptions.map((inv) => (
                       <option key={inv.id} value={inv.id}>
                         {inv.invoiceNo} — {formatRoundedCurrency(inv.grandTotal ?? 0)}
@@ -782,7 +784,7 @@ const SupplierPaymentPage: React.FC = () => {
 
                   {selectedInvoice ? (
                     <p className="mt-1 text-[11px] text-slate-600">
-                      Invoice Total: <span className="font-medium">{formatRoundedCurrency(selectedInvoice.grandTotal ?? 0)}</span>
+                      {t('Invoice Total:')} <span className="font-medium">{formatRoundedCurrency(selectedInvoice.grandTotal ?? 0)}</span>
                       {' • '}
                       Paid: <span className="font-medium text-slate-700">{formatRoundedCurrency(paidBefore)}</span>
                       {' • '}
@@ -796,20 +798,20 @@ const SupplierPaymentPage: React.FC = () => {
               <div className="grid gap-3 md:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-[11px] font-medium text-slate-700">
-                    Payment Mode
+                    {t('Payment Mode')}
                   </label>
                   <select
                     className="w-full rounded-full border border-slate-200 px-3 py-1.5"
                     {...register('paymentMode', { required: true })}
                   >
-                    <option value="Cash">Cash</option>
-                    <option value="Bank">Bank</option>
-                    <option value="UPI">UPI</option>
+                    <option value="Cash">{t('Cash')}</option>
+                    <option value="Bank">{t('Bank')}</option>
+                    <option value="UPI">{t('UPI')}</option>
                   </select>
                 </div>
                 <div>
                   <label className="mb-1 block text-[11px] font-medium text-slate-700">
-                    Amount (partial allowed)
+                    {t('Amount (partial allowed)')}
                   </label>
                   <Controller
                     name="amount"
@@ -852,12 +854,12 @@ const SupplierPaymentPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-slate-700">Remarks</label>
+                <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Remarks')}</label>
                 <input disabled={viewing} className="w-full rounded-full border border-slate-200 px-3 py-1.5" {...register('remarks')} />
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-slate-700">Attachment</label>
+                <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Attachment')}</label>
                 <div
                   onDragOver={(event) => event.preventDefault()}
                   onDrop={(event) => {
@@ -867,8 +869,8 @@ const SupplierPaymentPage: React.FC = () => {
                   className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-2"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <button disabled={viewing} type="button" onClick={() => attachmentInputRef.current?.click()} className="rounded-full bg-slate-200 px-3 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-300">Choose files</button>
-                    <span className="text-[10px] text-slate-500">JPG, PNG, PDF</span>
+                    <button disabled={viewing} type="button" onClick={() => attachmentInputRef.current?.click()} className="rounded-full bg-slate-200 px-3 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-300">{t('Choose files')}</button>
+                    <span className="text-[10px] text-slate-500">{t('JPG, PNG, PDF')}</span>
                   </div>
                   {attachments.length > 0 ? (
                     <div className="mt-2 max-h-20 space-y-1 overflow-y-auto">
@@ -880,7 +882,7 @@ const SupplierPaymentPage: React.FC = () => {
                             onClick={() => {
                               const preview = window.open('', '_blank', 'width=900,height=700')
                               if (!preview) {
-                                toast.error('Popup blocked. Please allow popups to view the attachment.')
+                                toast.error(t('Popup blocked. Please allow popups to view the attachment.'))
                                 return
                               }
                               if (file.type === 'application/pdf') {
@@ -892,9 +894,9 @@ const SupplierPaymentPage: React.FC = () => {
                             }}
                             className="ml-2 text-sky-700 hover:text-sky-900"
                           >
-                            View
+                            {t('View')}
                           </button>
-                          {!viewing ? <button type="button" onClick={() => setAttachments((current) => current.filter((_, fileIndex) => fileIndex !== index))} className="ml-2 text-rose-600 hover:text-rose-700">Delete</button> : null}
+                          {!viewing ? <button type="button" onClick={() => setAttachments((current) => current.filter((_, fileIndex) => fileIndex !== index))} className="ml-2 text-rose-600 hover:text-rose-700">{t('Delete')}</button> : null}
                         </div>
                       ))}
                     </div>
@@ -907,7 +909,7 @@ const SupplierPaymentPage: React.FC = () => {
                 {!viewing ? <button
                   type="submit"
                   className="rounded-full bg-[#2E7D32] px-4 py-1.5 font-semibold text-white shadow-sm hover:bg-[#256427]"
-                >Save</button> : null}
+                >{t('Save')}</button> : null}
               </div>
             </form>
           </div>
@@ -916,14 +918,14 @@ const SupplierPaymentPage: React.FC = () => {
 
       <ConfirmDialog
         open={!!confirmDelete}
-        title="Delete supplier payment?"
+        title={t('Delete supplier payment?')}
         description={
           confirmDelete
             ? `Are you sure you want to delete ${confirmDelete.paymentNumber}? This cannot be undone.`
             : ''
         }
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        confirmLabel={t('Delete')}
+        cancelLabel={t('Cancel')}
         onConfirm={handleDelete}
         onCancel={() => setConfirmDelete(null)}
       />

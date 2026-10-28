@@ -9,6 +9,7 @@ import { useNavigate } from "react-router";
 import { useForm } from "react-hook-form";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { useAuthStore } from "../../store/authStore";
+import { useTranslation } from "react-i18next";
 
 /**
  * @description Login form values.
@@ -26,6 +27,7 @@ interface LoginFormValues {
 const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const { login } = useAuthStore();
+  const { t } = useTranslation();
   const [error, setError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
 
@@ -52,7 +54,7 @@ const LoginPage: React.FC = () => {
     if (!result.success) {
       setError(
         result.message ||
-          "Invalid credentials. Please try again."
+          t("Invalid credentials. Please try again.")
       );
       return;
     }
@@ -70,7 +72,7 @@ const LoginPage: React.FC = () => {
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10 p-1 shadow-lg">
               <img
                 src="logo.jpg"
-                alt="COCOPER Logo"
+                alt={t("COCOPER Logo")}
                 className="h-full w-full rounded-xl object-contain"
               />
             </div>
@@ -81,38 +83,33 @@ const LoginPage: React.FC = () => {
               </span>
 
               <span className="text-xs text-emerald-100">
-                Coconut Wholesale Management System
+                {t("Coconut Wholesale Management System")}
               </span>
             </div>
           </div>
 
           <p className="mt-4 text-sm leading-relaxed text-emerald-50">
-            Manage warehouses, suppliers, customers,
-            purchases, sales and dispatches in a single
-            modern, lightweight application designed
-            exclusively for coconut wholesalers.
+            {t("Manage warehouses, suppliers, customers, purchases, sales and dispatches in a single modern, lightweight application designed exclusively for coconut wholesalers.")}
           </p>
 
           <div className="mt-4 grid grid-cols-2 gap-3 text-xs text-emerald-50">
             <div className="rounded-2xl bg-white/10 p-3">
               <p className="text-[11px] font-semibold">
-                Real-time Overview
+                {t("Real-time Overview")}
               </p>
 
               <p className="mt-1 text-[11px]">
-                Dashboard cards and charts keep you on top
-                of daily purchases and sales.
+                {t("Dashboard cards and charts keep you on top of daily purchases and sales.")}
               </p>
             </div>
 
             <div className="rounded-2xl bg-white/10 p-3">
               <p className="text-[11px] font-semibold">
-                Smart Transactions
+                {t("Smart Transactions")}
               </p>
 
               <p className="mt-1 text-[11px]">
-                Business rules for customer credit, OT,
-                indirect sales and dispatches.
+                {t("Business rules for customer credit, OT, indirect sales and dispatches.")}
               </p>
             </div>
           </div>
@@ -126,7 +123,7 @@ const LoginPage: React.FC = () => {
             <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-lime-400 p-1 text-sm font-bold text-white shadow-lg">
               <img
                 src="logo.jpg"
-                alt="COCOPER Logo"
+                alt={t("COCOPER Logo")}
                 className="h-full w-full rounded-xl object-contain"
               />
             </div>
@@ -137,17 +134,17 @@ const LoginPage: React.FC = () => {
               </span>
 
               <span className="text-[11px] text-slate-500">
-                Coconut Wholesale Management System
+                {t("Coconut Wholesale Management System")}
               </span>
             </div>
           </div>
 
           <h2 className="text-lg font-semibold text-slate-900">
-            Welcome back
+            {t("Welcome back")}
           </h2>
 
           <p className="mb-4 mt-1 text-xs text-slate-500">
-            Sign in with your administrator credentials.
+            {t("Sign in with your administrator credentials.")}
           </p>
 
           <form
@@ -157,7 +154,7 @@ const LoginPage: React.FC = () => {
             {/* Email */}
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">
-                Email
+                {t("Email")}
               </label>
 
               <div className="relative">
@@ -168,7 +165,7 @@ const LoginPage: React.FC = () => {
                     required: true,
                   })}
                   className="w-full rounded-full border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
-                  placeholder="Enter email"
+                  placeholder={t("Enter email")}
                 />
               </div>
             </div>
@@ -176,7 +173,7 @@ const LoginPage: React.FC = () => {
             {/* Password */}
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">
-                Password
+                {t("Password")}
               </label>
 
               <div className="relative">
@@ -188,9 +185,9 @@ const LoginPage: React.FC = () => {
                   })}
                   type={showPassword ? "text" : "password"}
                   className="w-full rounded-full border border-slate-200 bg-white py-2 pl-8 pr-9 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
-                  placeholder="Enter password"
+                  placeholder={t("Enter password")}
                 />
-                <button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((visible) => !visible)} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700">
+                <button type="button" aria-label={showPassword ? t("Hide password") : t("Show password")} onClick={() => setShowPassword((visible) => !visible)} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700">
                   {showPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                 </button>
               </div>
@@ -205,14 +202,14 @@ const LoginPage: React.FC = () => {
                   {...register("rememberMe")}
                 />
 
-                Remember me
+                {t("Remember me")}
               </label>
 
               <button
                 type="button"
                 className="text-[11px] font-medium text-[#2E7D32] hover:underline"
               >
-                Forgot password?
+                {t("Forgot password?")}
               </button>
             </div>
 
@@ -230,8 +227,8 @@ const LoginPage: React.FC = () => {
               className="mt-1 inline-flex w-full items-center justify-center rounded-full bg-[#2E7D32] px-4 py-2 text-xs font-semibold text-white shadow-md transition hover:bg-[#256427] disabled:opacity-60"
             >
               {isSubmitting
-                ? "Signing in..."
-                : "Login"}
+                ? t("Signing in...")
+                : t("Login")}
             </button>
 
             {/* Register */}
@@ -240,7 +237,7 @@ const LoginPage: React.FC = () => {
               onClick={() => navigate("/register")}
               className="mt-2 inline-flex w-full items-center justify-center rounded-full border border-[#2E7D32] bg-white px-4 py-2 text-xs font-semibold text-[#2E7D32] transition hover:bg-emerald-50"
             >
-              Register Organization
+              {t("Register Organization")}
             </button>
 
             <p className="mt-3 text-[10px] text-slate-400">

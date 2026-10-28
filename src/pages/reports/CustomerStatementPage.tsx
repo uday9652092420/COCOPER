@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 /**
  * @file CustomerStatementPage.tsx
  * @description Customer statement report showing organization-scoped sales and receipts.
@@ -71,6 +72,7 @@ function formatStatementCurrency(value: number): string {
  * @description Customer statement page component.
  */
 const CustomerStatementPage: React.FC = () => {
+  const { t } = useTranslation()
   const { selectedOrganizationId } = useAuthStore()
   const [customerOptions, setCustomerOptions] = useState<CustomerResponse[]>([])
   const [customerId, setCustomerId] = useState('')
@@ -103,7 +105,7 @@ const CustomerStatementPage: React.FC = () => {
       console.error(error)
       setCustomerOptions([])
       setCustomerId('')
-      toast.error('Unable to load customers from Customer Master.')
+      toast.error(t('Unable to load customers from Customer Master.'))
     }
   }
 
@@ -147,7 +149,7 @@ const CustomerStatementPage: React.FC = () => {
         console.error(error)
         setSales([])
         setReceipts([])
-        toast.error('Unable to load customer statement transactions.')
+        toast.error(t('Unable to load customer statement transactions.'))
       }
     }
 
@@ -222,11 +224,11 @@ const CustomerStatementPage: React.FC = () => {
   const customer = customerOptions.find((c) => c.id === customerId)
   const selectedCustomerLabel = customer?.name ?? ''
   const statementColumns = [
-    { key: 'date', label: 'Date' },
-    { key: 'voucher', label: 'Voucher' },
-    { key: 'sales', label: 'Sales' },
-    { key: 'receipt', label: 'Receipt' },
-    { key: 'balance', label: 'Running Balance' },
+    { key: 'date', label: t('Date') },
+    { key: 'voucher', label: t('Voucher') },
+    { key: 'sales', label: t('Sales') },
+    { key: 'receipt', label: t('Receipt') },
+    { key: 'balance', label: t('Running Balance') },
   ]
   const visibleColumns = statementColumns
 
@@ -241,60 +243,60 @@ const CustomerStatementPage: React.FC = () => {
   const exportStatementToExcel = () => {
     const headers = visibleColumns.map((column) => `<th>${escapeHtml(column.label)}</th>`).join('')
     const body = rows.map((row) => `<tr>${visibleColumns.map((column) => `<td>${escapeHtml(getStatementValue(row, column.key))}</td>`).join('')}</tr>`).join('')
-    const workbook = `<html><head><meta charset="UTF-8"></head><body><h1>Customer Statement - ${escapeHtml(selectedCustomerLabel)}</h1><table border="1"><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></body></html>`
+    const workbook = `<html><head><meta charset="UTF-8"></head><body><h1>${t('Customer Statement')} - ${escapeHtml(selectedCustomerLabel)}</h1><table border="1"><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></body></html>`
     const url = URL.createObjectURL(new Blob([workbook], { type: 'application/vnd.ms-excel' }))
     const link = document.createElement('a')
     link.href = url
     link.download = 'customer-statement.xls'
     link.click()
     URL.revokeObjectURL(url)
-    toast.success('Customer statement exported to Excel.')
+    toast.success(t('Customer statement exported to Excel.'))
   }
 
   const printStatement = (asPdf = false) => {
     if (!rows.length) {
-      toast.info('No customer statement transactions to print.')
+      toast.info(t('No customer statement transactions to print.'))
       return
     }
     const win = window.open('', '_blank', 'width=1100,height=750')
     if (!win) {
-      toast.error('Popup blocked. Please allow popups and try again.')
+      toast.error(t('Popup blocked. Please allow popups and try again.'))
       return
     }
     const headers = visibleColumns.map((column) => `<th>${escapeHtml(column.label)}</th>`).join('')
     const body = rows.map((row) => `<tr>${visibleColumns.map((column) => `<td>${escapeHtml(getStatementValue(row, column.key))}</td>`).join('')}</tr>`).join('')
-    win.document.write(`<!DOCTYPE html><html><head><title>${asPdf ? 'Customer Statement PDF' : 'Customer Statement'}</title><style>body{font-family:Arial,sans-serif;margin:24px;color:#172033}h1{font-size:20px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#e2e8f0}</style></head><body><h1>Customer Statement</h1><p>Customer: ${escapeHtml(selectedCustomerLabel || '-')}</p><table><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></body></html>`)
+    win.document.write(`<!DOCTYPE html><html><head><title>${asPdf ? `${t('Customer Statement')} PDF` : t('Customer Statement')}</title><style>body{font-family:Arial,sans-serif;margin:24px;color:#172033}h1{font-size:20px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#e2e8f0}</style></head><body><h1>${t('Customer Statement')}</h1><p>${t('Customer')}: ${escapeHtml(selectedCustomerLabel || '-')}</p><table><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></body></html>`)
     win.document.close()
     win.focus()
     setTimeout(() => win.print(), 300)
-    toast.success(asPdf ? 'Customer statement PDF is ready to save.' : 'Customer statement sent to print.')
+    toast.success(asPdf ? t('Customer statement PDF is ready to save.') : t('Customer statement sent to print.'))
   }
 
   return (
     <div>
-      <PageHeader title="Customer Statement" breadcrumb={['Reports', 'Customer Statement']} />
+      <PageHeader title={t('Customer Statement')} breadcrumb={[t('Reports'), t('Customer Statement')]} />
       <Toolbar
-        title="Customer Statement"
-        onRefresh={() => { setRefreshToken((value) => value + 1); toast.success('Customer statement refreshed.') }}
+        title={t('Customer Statement')}
+        onRefresh={() => { setRefreshToken((value) => value + 1); toast.success(t('Customer statement refreshed.')) }}
         onExportExcel={exportStatementToExcel}
         onExportPdf={() => printStatement(true)}
         onPrint={() => printStatement(false)}
       />
       <div className="mb-3 flex flex-wrap items-center gap-3 text-xs">
-        <label className="text-[11px] font-medium text-slate-700">Customer</label>
+        <label className="text-[11px] font-medium text-slate-700">{t('Customer')}</label>
         <select
           value={customerId}
           onChange={(e) => setCustomerId(e.target.value)}
           className="min-w-[200px] rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs"
         >
-          <option value="">Select customer</option>
+          <option value="">{t('Select customer')}</option>
           {customerOptions.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name} ({c.type}{c.status === 'Inactive' ? ', Inactive' : ''})
             </option>
           ))}
         </select>
-        <label className="text-[11px] font-medium text-slate-700">From Date</label>
+        <label className="text-[11px] font-medium text-slate-700">{t('From Date')}</label>
         <input
           type="date"
           value={fromDate}
@@ -302,7 +304,7 @@ const CustomerStatementPage: React.FC = () => {
           onChange={(event) => setFromDate(event.target.value)}
           className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs"
         />
-        <label className="text-[11px] font-medium text-slate-700">To Date</label>
+        <label className="text-[11px] font-medium text-slate-700">{t('To Date')}</label>
         <input
           type="date"
           value={toDate}
@@ -330,7 +332,7 @@ const CustomerStatementPage: React.FC = () => {
             <tr>
               {visibleColumns.map((column) => (
                 <td key={column.key} className="px-3 py-2">
-                  {column.key === 'date' ? 'Totals' : column.key === 'sales' ? formatStatementCurrency(totalSales) : column.key === 'receipt' ? formatStatementCurrency(totalReceipt) : column.key === 'balance' ? formatStatementCurrency(closingBalance) : ''}
+                  {column.key === 'date' ? t('Totals') : column.key === 'sales' ? formatStatementCurrency(totalSales) : column.key === 'receipt' ? formatStatementCurrency(totalReceipt) : column.key === 'balance' ? formatStatementCurrency(closingBalance) : ''}
                 </td>
               ))}
             </tr>
@@ -344,7 +346,7 @@ const CustomerStatementPage: React.FC = () => {
               disabled={safeCurrentPage === 1}
               className="rounded-md px-3 py-1.5 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Previous
+              {t('Previous')}
             </button>
             {Array.from({ length: totalPages }, (_, index) => index + 1).map((page) => (
               <button
@@ -363,7 +365,7 @@ const CustomerStatementPage: React.FC = () => {
               disabled={safeCurrentPage === totalPages}
               className="rounded-md px-3 py-1.5 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Next
+              {t('Next')}
             </button>
           </div>
         ) : null}

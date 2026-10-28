@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 /**
  * @file BagPurchasePage.tsx
  * @description Master screen to manage Bag Purchases.
@@ -34,6 +35,7 @@ import {
 import { onScopeChange } from "../../utils/scopeEvents";
 import { usePermissions } from "../../hooks/usePermissions";
 const BagPurchasePage: React.FC = () => {
+  const { t } = useTranslation()
   const { can } = usePermissions();
 
   const [purchases, setPurchases] = useState<
@@ -122,8 +124,8 @@ const BagPurchasePage: React.FC = () => {
 
     toast.success(
       editingPurchase
-        ? "Bag purchase updated."
-        : "Bag purchase saved."
+        ? t('Bag purchase updated.')
+        : t('Bag purchase saved.')
     );
 
     if (!resetAfter) {
@@ -146,7 +148,7 @@ const BagPurchasePage: React.FC = () => {
       );
 
       toast.success(
-        "Purchase deleted."
+        t('Purchase deleted.')
       );
 
       setConfirmDelete(null);
@@ -208,7 +210,7 @@ const BagPurchasePage: React.FC = () => {
   const columns: ColumnDef<BagPurchaseResponse>[] = [
     {
       key: "purchase_no",
-      label: "Purchase No",
+      label: t('Purchase No'),
       render: (
         r: BagPurchaseResponse
       ) => r.purchase_no,
@@ -216,7 +218,7 @@ const BagPurchasePage: React.FC = () => {
 
     {
   key: "purchase_date",
-  label: "Date",
+  label: t('Date'),
   render: (
     r: BagPurchaseResponse
   ) =>
@@ -227,7 +229,7 @@ const BagPurchasePage: React.FC = () => {
 
     {
       key: "supplier",
-      label: "Supplier",
+      label: t('Supplier'),
       render: (
         r: BagPurchaseResponse
       ) =>
@@ -238,7 +240,7 @@ const BagPurchasePage: React.FC = () => {
 
     {
       key: "remarks",
-      label: "Remarks",
+      label: t('Remarks'),
       render: (
         r: BagPurchaseResponse
       ) =>
@@ -252,7 +254,7 @@ const BagPurchasePage: React.FC = () => {
 
     {
       key: "lines",
-      label: "Lines",
+      label: t('Lines'),
       render: (
         r: BagPurchaseResponse
       ) =>
@@ -263,7 +265,7 @@ const BagPurchasePage: React.FC = () => {
 
     {
       key: "total_amount",
-      label: "Total Amount",
+      label: t('Total Amount'),
       render: (
         r: BagPurchaseResponse
       ) =>
@@ -276,7 +278,7 @@ const BagPurchasePage: React.FC = () => {
 
     {
       key: "actions",
-      label: "Actions",
+      label: t('Actions'),
       render: (
         r: BagPurchaseResponse
       ) => (
@@ -312,15 +314,15 @@ const BagPurchasePage: React.FC = () => {
   return (
     <div>
       <PageHeader
-        title="Bag Purchase"
+        title={t('Bag Purchase')}
         breadcrumb={[
-          "Masters",
-          "Bag Purchase",
+          t('Masters'),
+          t('Bag Purchase'),
         ]}
       />
 
       <Toolbar
-        title="Bag Purchase"
+        title={t('Bag Purchase')}
         onAdd={can("bagpurchase", "create") ? handleAdd : undefined}
       />
 
@@ -350,14 +352,14 @@ const BagPurchasePage: React.FC = () => {
 
       <ConfirmDialog
         open={!!confirmDelete}
-        title="Delete purchase?"
+        title={t('Delete purchase?')}
         description={
           confirmDelete
-            ? `Delete purchase ${confirmDelete.purchase_no}? This cannot be undone.`
+            ? t('Delete purchase {{purchaseNo}}? This cannot be undone.', { purchaseNo: confirmDelete.purchase_no })
             : ""
         }
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        confirmLabel={t('Delete')}
+        cancelLabel={t('Cancel')}
         onConfirm={handleDelete}
         onCancel={() =>
           setConfirmDelete(null)

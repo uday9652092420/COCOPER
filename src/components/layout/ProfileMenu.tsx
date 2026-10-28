@@ -7,6 +7,7 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ChevronDown, KeyRound, UserRound } from 'lucide-react'
 import { useAuthStore } from '../../store/authStore'
@@ -23,6 +24,7 @@ const DEFAULT_AVATAR =
  * @description Avatar + dropdown menu with profile actions.
  */
 export const ProfileMenu: React.FC = () => {
+  const { t } = useTranslation()
   const { user } = useAuthStore()
   const navigate = useNavigate()
 
@@ -62,7 +64,7 @@ export const ProfileMenu: React.FC = () => {
         <div className="h-8 w-8 overflow-hidden rounded-full border border-emerald-100 bg-emerald-50">
           <img
             src={profile?.profile_picture || DEFAULT_AVATAR}
-            alt="Profile"
+            alt={t('Profile')}
             className="h-full w-full object-cover"
           />
         </div>
@@ -76,7 +78,7 @@ export const ProfileMenu: React.FC = () => {
               {profile?.full_name || user.fullName || (user.username ? user.username.split('@')[0] : 'User')}
             </p>
             <p className="mt-1 text-[10px] text-slate-400">
-              {user.isSuperAdmin ? 'Super Admin' : user.role}
+              {user.isSuperAdmin ? t('Super Admin') : user.role}
             </p>
           </div>
 
@@ -90,7 +92,7 @@ export const ProfileMenu: React.FC = () => {
               className="flex w-full items-center gap-2 rounded-full px-3 py-2 text-left text-xs text-slate-700 hover:bg-slate-50"
             >
               <UserRound className="h-3.5 w-3.5 text-slate-400" />
-              Edit Profile
+              {t('Edit Profile')}
             </button>
 
             {!user.isSuperAdmin ? (
@@ -103,7 +105,7 @@ export const ProfileMenu: React.FC = () => {
                 className="flex w-full items-center gap-2 rounded-full px-3 py-2 text-left text-xs text-slate-700 hover:bg-slate-50"
               >
                 <KeyRound className="h-3.5 w-3.5 text-slate-400" />
-                Change Password
+                {t('Change Password')}
               </button>
             ) : null}
           </div>

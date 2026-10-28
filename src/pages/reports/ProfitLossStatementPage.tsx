@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 /**
  * @file ProfitLossStatementPage.tsx
  * @description Profit and loss statement built from sales, purchase invoices,
@@ -75,6 +76,7 @@ const DateField: React.FC<{
   value: string
   onChange: (value: string) => void
 }> = ({ id, value, onChange }) => {
+  const { t } = useTranslation()
   const datePickerRef = useRef<HTMLInputElement | null>(null)
 
   return (
@@ -83,7 +85,7 @@ const DateField: React.FC<{
         id={id}
         type="text"
         inputMode="numeric"
-        placeholder="DD/MM/YYYY"
+        placeholder={t('DD/MM/YYYY')}
         maxLength={10}
         value={value}
         onChange={(event) => onChange(formatDateInput(event.target.value))}
@@ -91,7 +93,7 @@ const DateField: React.FC<{
       />
       <button
         type="button"
-        aria-label={`Select date for ${id}`}
+        aria-label={t('Select date')}
         onClick={() => datePickerRef.current?.showPicker()}
         className="absolute right-2 text-slate-500 hover:text-slate-800"
       >
@@ -132,6 +134,7 @@ const EMPTY_STOCK_SNAPSHOT: ProfitLossStockSnapshot = {
 }
 
 const ProfitLossStatementPage: React.FC = () => {
+  const { t } = useTranslation()
   const [sales, setSales] = useState<DirectSales[]>([])
   const [purchases, setPurchases] = useState<PurchaseInvoiceDTO[]>([])
   const [cashBankEntries, setCashBankEntries] = useState<CashBankExpenseResponse[]>([])
@@ -174,7 +177,7 @@ const ProfitLossStatementPage: React.FC = () => {
       setStockSnapshot(stockRows)
     } catch (error: any) {
       if (requestId === loadRequestIdRef.current) {
-        toast.error(error?.message || 'Failed to load profit and loss statement.')
+        toast.error(error?.message || t('Failed to load profit and loss statement.'))
       }
     } finally {
       if (requestId === loadRequestIdRef.current) setLoading(false)
@@ -228,33 +231,33 @@ const ProfitLossStatementPage: React.FC = () => {
   }, [cashBankEntries, fromDate, purchases, sales, stockSnapshot, toDate])
 
   const rows: StatementRow[] = [
-    { label: 'Total Sales', amount: summary.salesAmount },
-    { label: 'Opening Stock', amount: summary.openingAmount },
-    { label: 'Add: Purchases', amount: summary.purchaseAmount },
-    { label: 'Less: Closing Stock', amount: summary.closingAmount, negative: true },
-    { label: 'Cost of Goods Sold (COGS)', amount: summary.costOfGoodsSold, emphasis: true },
-    { label: 'Gross Profit', amount: summary.grossProfit },
-    { label: 'Less: Expenses', amount: summary.expenses, negative: true },
-    { label: 'Add: Other Income', amount: summary.otherIncome },
-    { label: summary.netProfit < 0 ? 'Net Loss' : 'Net Profit', amount: summary.netProfit, emphasis: true },
+    { label: t('Total Sales'), amount: summary.salesAmount },
+    { label: t('Opening Stock'), amount: summary.openingAmount },
+    { label: t('Add: Purchases'), amount: summary.purchaseAmount },
+    { label: t('Less: Closing Stock'), amount: summary.closingAmount, negative: true },
+    { label: t('Cost of Goods Sold (COGS)'), amount: summary.costOfGoodsSold, emphasis: true },
+    { label: t('Gross Profit'), amount: summary.grossProfit },
+    { label: t('Less: Expenses'), amount: summary.expenses, negative: true },
+    { label: t('Add: Other Income'), amount: summary.otherIncome },
+    { label: summary.netProfit < 0 ? t('Net Loss') : t('Net Profit'), amount: summary.netProfit, emphasis: true },
   ]
 
   const exportToExcel = () => {
     const body = rows.map((row) => `<tr><td>${row.label}</td><td>${row.amount.toFixed(2)}</td></tr>`).join('')
-    const html = `<html><body><table border="1"><thead><tr><th>Particulars</th><th>Amount (INR)</th></tr></thead><tbody>${body}</tbody></table></body></html>`
+    const html = `<html><body><table border="1"><thead><tr><th>${t('Particulars')}</th><th>${t('Amount (INR)')}</th></tr></thead><tbody>${body}</tbody></table></body></html>`
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob([html], { type: 'application/vnd.ms-excel' }))
     link.download = 'profit-loss-statement.xls'
     link.click()
     URL.revokeObjectURL(link.href)
-    toast.success('Profit and loss statement exported to Excel.')
+    toast.success(t('Profit and loss statement exported to Excel.'))
   }
 
   const printStatement = () => {
     const body = rows.map((row) => `<tr><td>${row.label}</td><td>${formatCurrency(row.amount)}</td></tr>`).join('')
-    const html = `<html><head><title>Profit & Loss Statement</title><style>body{font-family:Arial;margin:28px;color:#0f172a}table{border-collapse:collapse;width:100%;margin-top:20px}th,td{border:1px solid #cbd5e1;padding:10px;text-align:left}th{background:#f1f5f9}td:last-child{text-align:right}</style></head><body><h1>Profit & Loss Statement</h1><p>Period: ${fromDate || 'Beginning'} to ${toDate || 'Present'}</p><table><thead><tr><th>Particulars</th><th>Amount (INR)</th></tr></thead><tbody>${body}</tbody></table></body></html>`
+    const html = `<html><head><title>${t('Profit & Loss Statement')}</title><style>body{font-family:Arial;margin:28px;color:#0f172a}table{border-collapse:collapse;width:100%;margin-top:20px}th,td{border:1px solid #cbd5e1;padding:10px;text-align:left}th{background:#f1f5f9}td:last-child{text-align:right}</style></head><body><h1>${t('Profit & Loss Statement')}</h1><p>${t('Period')}: ${fromDate || t('Beginning')} ${t('to')} ${toDate || t('Present')}</p><table><thead><tr><th>${t('Particulars')}</th><th>${t('Amount (INR)')}</th></tr></thead><tbody>${body}</tbody></table></body></html>`
     const win = window.open('', '_blank', 'width=900,height=700')
-    if (!win) { toast.error('Popup blocked. Please allow popups to print.'); return }
+    if (!win) { toast.error(t('Popup blocked. Please allow popups to print.')); return }
     win.document.write(html)
     win.document.close()
     win.focus()
@@ -263,7 +266,7 @@ const ProfitLossStatementPage: React.FC = () => {
 
   return (
     <div className="space-y-3">
-      <PageHeader title="Profit & Loss Statement" breadcrumb={['Reports', 'Profit & Loss Statement']} />
+      <PageHeader title={t('Profit & Loss Statement')} breadcrumb={[t('Reports'), t('Profit & Loss Statement')]} />
       <Toolbar
         onRefresh={() => { void loadData() }}
         onExportExcel={exportToExcel}
@@ -271,27 +274,27 @@ const ProfitLossStatementPage: React.FC = () => {
         onPrint={printStatement}
       />
       <div className="mb-2 flex flex-wrap items-center gap-3 text-xs">
-        <label className="font-medium text-slate-700" htmlFor="profit-loss-from">From Date</label>
+        <label className="font-medium text-slate-700" htmlFor="profit-loss-from">{t('From Date')}</label>
         <DateField id="profit-loss-from" value={fromDate} onChange={setFromDate} />
-        <label className="font-medium text-slate-700" htmlFor="profit-loss-to">To Date</label>
+        <label className="font-medium text-slate-700" htmlFor="profit-loss-to">{t('To Date')}</label>
         <DateField id="profit-loss-to" value={toDate} onChange={setToDate} />
       </div>
-      {loading ? <div className="rounded-3xl border border-slate-100 bg-white/80 px-3 py-10 text-center text-xs text-slate-500 shadow-sm">Loading...</div> : <>
+      {loading ? <div className="rounded-3xl border border-slate-100 bg-white/80 px-3 py-10 text-center text-xs text-slate-500 shadow-sm">{t('Loading...')}</div> : <>
         <section className="rounded-3xl border border-slate-100 bg-white/80 p-3 shadow-sm">
-          <h2 className="mb-2 text-xs font-semibold text-slate-800">Stock &amp; Movement</h2>
+          <h2 className="mb-2 text-xs font-semibold text-slate-800">{t('Stock & Movement')}</h2>
           <div className="grid gap-2 md:grid-cols-2">
-            <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3 text-[11px] text-slate-600"><p>Opening Stock</p><p>{summary.openingUnits.toLocaleString('en-IN')} units</p><p>Rate: {formatCurrency(summary.openingUnits ? summary.openingAmount / summary.openingUnits : 0)}</p><p>Amount: {formatCurrency(summary.openingAmount)}</p></div>
-            <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3 text-[11px] text-slate-600"><p>Purchases (In Range)</p><p>Amount: {formatCurrency(summary.purchaseAmount)}</p></div>
-            <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3 text-[11px] text-slate-600"><p>Sales (In Range)</p><p>Amount: {formatCurrency(summary.salesAmount)}</p></div>
-            <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3 text-[11px] text-slate-600"><p>Closing Stock</p><p>{summary.closingUnits.toLocaleString('en-IN')} units</p><p>Rate: {formatCurrency(summary.closingUnits ? summary.closingAmount / summary.closingUnits : 0)}</p><p>Amount: {formatCurrency(summary.closingAmount)}</p></div>
+            <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3 text-[11px] text-slate-600"><p>{t('Opening Stock')}</p><p>{summary.openingUnits.toLocaleString('en-IN')} {t('units')}</p><p>{t('Rate')}: {formatCurrency(summary.openingUnits ? summary.openingAmount / summary.openingUnits : 0)}</p><p>{t('Amount')}: {formatCurrency(summary.openingAmount)}</p></div>
+            <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3 text-[11px] text-slate-600"><p>{t('Purchases (In Range)')}</p><p>{t('Amount')}: {formatCurrency(summary.purchaseAmount)}</p></div>
+            <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3 text-[11px] text-slate-600"><p>{t('Sales (In Range)')}</p><p>{t('Amount')}: {formatCurrency(summary.salesAmount)}</p></div>
+            <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3 text-[11px] text-slate-600"><p>{t('Closing Stock')}</p><p>{summary.closingUnits.toLocaleString('en-IN')} {t('units')}</p><p>{t('Rate')}: {formatCurrency(summary.closingUnits ? summary.closingAmount / summary.closingUnits : 0)}</p><p>{t('Amount')}: {formatCurrency(summary.closingAmount)}</p></div>
           </div>
         </section>
 
         <section className="rounded-3xl border border-slate-100 bg-white/80 p-3 shadow-sm">
-          <h2 className="mb-2 text-xs font-semibold text-slate-800">Expenses &amp; Other Income</h2>
+          <h2 className="mb-2 text-xs font-semibold text-slate-800">{t('Expenses & Other Income')}</h2>
           <div className="grid gap-2 md:grid-cols-2">
-            <div className="rounded-xl border border-rose-100 bg-rose-50/60 p-3 text-[11px] text-rose-700"><p>Total Expenses (In Range)</p><p className="font-semibold">{formatCurrency(summary.expenses)}</p></div>
-            <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-3 text-[11px] text-emerald-700"><p>Total Other Income (In Range)</p><p className="font-semibold">{formatCurrency(summary.otherIncome)}</p></div>
+            <div className="rounded-xl border border-rose-100 bg-rose-50/60 p-3 text-[11px] text-rose-700"><p>{t('Total Expenses (In Range)')}</p><p className="font-semibold">{formatCurrency(summary.expenses)}</p></div>
+            <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-3 text-[11px] text-emerald-700"><p>{t('Total Other Income (In Range)')}</p><p className="font-semibold">{formatCurrency(summary.otherIncome)}</p></div>
           </div>
         </section>
 
@@ -305,7 +308,7 @@ const ProfitLossStatementPage: React.FC = () => {
           </div>
         </section>
       </>}
-      <p className="text-[11px] text-slate-500">Statement is calculated from sales invoices, purchase invoices, and approved cash/bank income and expense entries for the selected period.</p>
+      <p className="text-[11px] text-slate-500">{t('Statement is calculated from sales invoices, purchase invoices, and approved cash/bank income and expense entries for the selected period.')}</p>
     </div>
   )
 }

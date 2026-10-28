@@ -57,32 +57,17 @@ export function validateSupplierPayload(
 
 
 
-  /**
-   * Mobile Validation
-   */
-  if(
-    payload.mobile &&
-    !/^[0-9]{10}$/.test(payload.mobile)
-  ){
-
-    errors.mobile =
-      "Mobile number must be 10 digits";
-
-  }
-
-
-
-  /**
-   * Whatsapp Validation
-   */
-  if(
-    payload.whatsapp &&
-    !/^[0-9]{10}$/.test(payload.whatsapp)
-  ){
-
-    errors.whatsapp =
-      "Whatsapp number must be 10 digits";
-
+  for (const [field, label] of [
+    ["mobile", "Mobile"],
+    ["whatsapp", "Whatsapp"],
+    ["contact_no1", "Contact number"],
+    ["contact_no2", "Contact number"],
+    ["contact_no3", "Contact number"],
+  ] as const) {
+    const value = payload[field];
+    if (value && !/^\d{10}$/.test(value)) {
+      errors[field] = `${label} must be exactly 10 digits`;
+    }
   }
 
 

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 /**
  * @file LabourMasterPage.tsx
  * @description Labour Staff Master Screen
@@ -74,6 +75,7 @@ interface LabourFormValues {
 }
 
 const LabourMasterPage: React.FC = () => {
+  const { t } = useTranslation()
   const { can } = usePermissions();
   const { selectedOrganizationId } = useAuthStore();
   const [records, setRecords] = useState<LabourResponse[]>([]);
@@ -111,7 +113,7 @@ const LabourMasterPage: React.FC = () => {
         ? response.filter((row) => row.organization_id === selectedOrganizationId)
         : response);
     } catch (error: any) {
-      toast.error(error.message ?? "Failed to load labour staff");
+      toast.error(error.message ?? t('Failed to load labour staff'));
     } finally {
       setLoading(false);
     }
@@ -143,27 +145,27 @@ const LabourMasterPage: React.FC = () => {
   const columns: ColumnDef<LabourResponse>[] = [
     {
       key: "labour_name",
-      label: "Labour Name",
+      label: t('Labour Name'),
     },
 
     {
       key: "gender",
-      label: "Gender",
+      label: t('Gender'),
     },
 
     {
       key: "contact_number",
-      label: "Contact",
+      label: t('Contact'),
     },
 
     {
       key: "address",
-      label: "Address",
+      label: t('Address'),
     },
 
     {
       key: "status",
-      label: "Status",
+      label: t('Status'),
       render: (row: LabourResponse) => (
         <span
           className={`rounded-full px-2 py-1 text-xs font-medium ${
@@ -172,7 +174,7 @@ const LabourMasterPage: React.FC = () => {
               : "bg-red-100 text-red-600"
           }`}
         >
-          {row.status}
+          {t(row.status === 'ACTIVE' || row.status === 'Active' ? 'Active' : 'Inactive')}
         </span>
       ),
     },
@@ -184,108 +186,108 @@ const LabourMasterPage: React.FC = () => {
   const fields: FormFieldConfig[] = [
     {
       name: "labourName",
-      label: "Labour Name",
+      label: t('Labour Name'),
       type: "text",
       required: true,
     },
 
     {
       name: "gender",
-      label: "Gender",
+      label: t('Gender'),
       type: "select",
       required: true,
       options: [
-        { label: "Male", value: "Male" },
-        { label: "Female", value: "Female" },
+        { label: t('Male'), value: "Male" },
+        { label: t('Female'), value: "Female" },
       ],
     },
 
     {
       name: "contactNumber",
-      label: "Contact Number",
+      label: t('Contact Number'),
       type: "text",
       required: true,
     },
 
     {
       name: "address",
-      label: "Address",
+      label: t('Address'),
       type: "textarea",
       required: true,
     },
 
     {
       name: "inTime",
-      label: "In Time",
+      label: t('In Time'),
       type: "time",
       required: true,
     },
 
     {
       name: "outTime",
-      label: "Out Time",
+      label: t('Out Time'),
       type: "time",
       required: true,
     },
 
     {
       name: "overtime_5_8",
-      label: "5AM - 8AM",
+      label: t('5AM - 8AM'),
       type: "number",
-      section: "Overtime Loading Charges Amount",
+      section: t('Overtime Loading Charges Amount'),
     },
 
     {
       name: "overtime_6_8",
-      label: "6AM - 8AM",
+      label: t('6AM - 8AM'),
       type: "number",
-      section: "Overtime Loading Charges Amount",
+      section: t('Overtime Loading Charges Amount'),
     },
 
     {
       name: "overtime_7_8",
-      label: "7AM - 8AM",
+      label: t('7AM - 8AM'),
       type: "number",
-      section: "Overtime Loading Charges Amount",
+      section: t('Overtime Loading Charges Amount'),
     },
 
     {
       name: "overtime_7p_9p",
-      label: "7PM - 9PM",
+      label: t('7PM - 9PM'),
       type: "number",
-      section: "Overtime Loading Charges Amount",
+      section: t('Overtime Loading Charges Amount'),
     },
 
     {
       name: "overtime_7p_10p",
-      label: "7PM - 10PM",
+      label: t('7PM - 10PM'),
       type: "number",
-      section: "Overtime Loading Charges Amount",
+      section: t('Overtime Loading Charges Amount'),
     },
 
     {
       name: "loading10TonsAmount",
-      label: "Loading 10 Tons Amount",
+      label: t('Loading 10 Tons Amount'),
       type: "number",
-      section: "Overtime Loading Charges Amount",
+      section: t('Overtime Loading Charges Amount'),
     },
 
     {
       name: "loading20TonsAmount",
-      label: "Loading 20 Tons Amount",
+      label: t('Loading 20 Tons Amount'),
       type: "number",
-      section: "Overtime Loading Charges Amount",
+      section: t('Overtime Loading Charges Amount'),
     },
 
     {
       name: "status",
-      label: "Status",
+      label: t('Status'),
       type: "select",
-      section: "__status",
+      section: '__status',
       required: true,
       options: [
-        { label: "Active", value: "Active" },
-        { label: "Inactive", value: "Inactive" },
+        { label: t('Active'), value: "Active" },
+        { label: t('Inactive'), value: "Inactive" },
       ],
     },
 
@@ -341,11 +343,11 @@ const LabourMasterPage: React.FC = () => {
       if (editing) {
         await updateLabour(editing.id, payload);
 
-        toast.success("Labour updated successfully.");
+        toast.success(t('Labour updated successfully.'));
       } else {
         await createLabour(payload);
 
-        toast.success("Labour created successfully.");
+        toast.success(t('Labour created successfully.'));
       }
 
       await loadLabours();
@@ -354,7 +356,7 @@ const LabourMasterPage: React.FC = () => {
         setEditing(null);
         setFormInstance((current) => current + 1);
         setModalOpen(true);
-        toast.success("Ready for a new labour.");
+        toast.success(t('Ready for a new labour.'));
 
         return;
       }
@@ -362,7 +364,7 @@ const LabourMasterPage: React.FC = () => {
       setModalOpen(false);
       setEditing(null);
     } catch (error: any) {
-      toast.error(error.message || "Failed to save labour.");
+      toast.error(error.message || t('Failed to save labour.'));
     }
   };
     /**
@@ -374,13 +376,13 @@ const LabourMasterPage: React.FC = () => {
     try {
       await deleteLabour(confirmDelete.id);
 
-      toast.success("Labour deleted successfully.");
+      toast.success(t('Labour deleted successfully.'));
 
       setConfirmDelete(null);
 
       await loadLabours();
     } catch (error: any) {
-      toast.error(error.message || "Failed to delete labour.");
+      toast.error(error.message || t('Failed to delete labour.'));
     }
   };
 
@@ -394,7 +396,7 @@ const LabourMasterPage: React.FC = () => {
 
   const exportLabourToExcel = () => {
     const rows = getLabourListRows();
-    const tableRows = rows.map((row) => `<tr><td>${escapeHtml(row.name)}</td><td>${escapeHtml(row.gender)}</td><td>${escapeHtml(row.contact)}</td><td>${escapeHtml(row.address)}</td><td>${escapeHtml(row.status)}</td></tr>`).join("");
+    const tableRows = rows.map((row) => `<tr><td>${escapeHtml(row.name)}</td><td>${escapeHtml(row.gender)}</td><td>${escapeHtml(row.contact)}</td><td>${escapeHtml(row.address)}</td><td>${escapeHtml(t(row.status === 'ACTIVE' || row.status === 'Active' ? 'Active' : 'Inactive'))}</td></tr>`).join("");
     const workbook = `<html><head><meta charset="UTF-8"></head><body><table border="1"><thead><tr><th>Labour Name</th><th>Gender</th><th>Contact Number</th><th>Address</th><th>Status</th></tr></thead><tbody>${tableRows}</tbody></table></body></html>`;
     const url = URL.createObjectURL(new Blob([workbook], { type: "application/vnd.ms-excel" }));
     const link = document.createElement("a");
@@ -402,38 +404,38 @@ const LabourMasterPage: React.FC = () => {
     link.download = "labour-staff.xls";
     link.click();
     URL.revokeObjectURL(url);
-    toast.success("Labour staff exported to Excel.");
+    toast.success(t('Labour staff exported to Excel.'));
   };
 
   const printLabourList = (asPdf = false) => {
     const rows = getLabourListRows();
     if (!rows.length) {
-      toast.info("No labour staff to print.");
+      toast.info(t('No labour staff to print.'));
       return;
     }
     const win = window.open("", "_blank", "width=1100,height=750");
     if (!win) {
-      toast.error("Popup blocked. Please allow popups and try again.");
+      toast.error(t('Popup blocked. Please allow popups and try again.'));
       return;
     }
-    const tableRows = rows.map((row) => `<tr><td>${escapeHtml(row.name)}</td><td>${escapeHtml(row.gender)}</td><td>${escapeHtml(row.contact)}</td><td>${escapeHtml(row.address)}</td><td>${escapeHtml(row.status)}</td></tr>`).join("");
+    const tableRows = rows.map((row) => `<tr><td>${escapeHtml(row.name)}</td><td>${escapeHtml(row.gender)}</td><td>${escapeHtml(row.contact)}</td><td>${escapeHtml(row.address)}</td><td>${escapeHtml(t(row.status === 'ACTIVE' || row.status === 'Active' ? 'Active' : 'Inactive'))}</td></tr>`).join("");
     win.document.write(`<!DOCTYPE html><html><head><title>${asPdf ? "Labour Staff PDF" : "Labour Staff"}</title><style>body{font-family:Arial,sans-serif;margin:24px;color:#172033}h1{font-size:20px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#e2e8f0}</style></head><body><h1>Labour Staff</h1><p>Generated on ${escapeHtml(formatDate(new Date().toISOString()))}</p><table><thead><tr><th>Labour Name</th><th>Gender</th><th>Contact Number</th><th>Address</th><th>Status</th></tr></thead><tbody>${tableRows}</tbody></table></body></html>`);
     win.document.close();
     win.focus();
     setTimeout(() => win.print(), 300);
-    toast.success(asPdf ? "Labour staff PDF is ready to save." : "Labour staff sent to print.");
+    toast.success(asPdf ? t('Labour staff PDF is ready to save.') : t('Labour staff sent to print.'));
   };
 
   return (
     <>
       <PageHeader
-        title="Labour Staff"
-        breadcrumb={["Masters", "Labour Staff"]}
+        title={t('Labour Staff')}
+        breadcrumb={[t('Masters'), t('Labour Staff')]}
       />
 
       <Toolbar
         onAddNew={can("labour", "create") ? openAdd : undefined}
-        onRefresh={() => { void loadLabours(); toast.success("Labour staff list refreshed."); }}
+        onRefresh={() => { void loadLabours(); toast.success(t('Labour staff list refreshed.')); }}
         onExportExcel={exportLabourToExcel}
         onExportPdf={() => printLabourList(true)}
         onPrint={() => printLabourList(false)}
@@ -461,7 +463,7 @@ const LabourMasterPage: React.FC = () => {
         <MasterFormModal<LabourFormValues>
           key={formInstance}
           open={modalOpen}
-          title={editing ? "Edit Labour" : "New Labour"}
+          title={editing ? t('Edit Labour') : t('New Labour')}
           fields={fields}
           defaultValues={
             editing
@@ -517,14 +519,14 @@ const LabourMasterPage: React.FC = () => {
 
         <ConfirmDialog
           open={!!confirmDelete}
-          title="Delete Labour"
+          title={t('Delete Labour')}
           description={
             confirmDelete
-              ? `Are you sure you want to delete "${confirmDelete.labour_name}"?`
+              ? t('Are you sure you want to delete {{name}}?', { name: confirmDelete.labour_name })
               : ""
           }
-          confirmLabel="Delete"
-          cancelLabel="Cancel"
+          confirmLabel={t('Delete')}
+          cancelLabel={t('Cancel')}
           onConfirm={handleDelete}
           onCancel={() => setConfirmDelete(null)}
         />

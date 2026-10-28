@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 /**
  * @file LabourAttendanceReportPage.tsx
  * @description Labour attendance report with monthly attendance and OT summary.
@@ -18,6 +19,7 @@ import {
  * @description Mobile labour attendance details report page component.
  */
 const LabourAttendanceReportPage: React.FC = () => {
+  const { t } = useTranslation()
   const [rows, setRows] = useState<MobileAttendanceDetails[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -26,7 +28,7 @@ const LabourAttendanceReportPage: React.FC = () => {
       setLoading(true)
       setRows(await getMobileAttendanceDetails())
     } catch (error: any) {
-      toast.error(error?.message || 'Failed to load labour attendance details')
+      toast.error(error?.message || t('Failed to load labour attendance details'))
     } finally {
       setLoading(false)
     }
@@ -65,24 +67,24 @@ const LabourAttendanceReportPage: React.FC = () => {
 
   return (
     <div>
-      <PageHeader title="Labour Attendance Details" breadcrumb={['Reports', 'Labour Attendance Details']} />
+      <PageHeader title={t('Labour Attendance Details')} breadcrumb={[t('Reports'), t('Labour Attendance Details')]} />
       <Toolbar
-        onExportExcel={() => toast.info('Export is not available for this report yet.')}
-        onExportPdf={() => toast.info('Export is not available for this report yet.')}
+        onExportExcel={() => toast.info(t('Export is not available for this report yet.'))}
+        onExportPdf={() => toast.info(t('Export is not available for this report yet.'))}
         onPrint={() => window.print()}
         onRefresh={() => void loadRows()}
       />
 
-      {loading ? <LoadingSpinner label="Loading attendance details..." /> : (
+      {loading ? <LoadingSpinner label={t('Loading attendance details...')} /> : (
         <div className="overflow-x-auto rounded-2xl border border-slate-100 bg-white/90 shadow-sm">
           <table className="w-full min-w-[680px] border-collapse text-left text-xs">
             <thead className="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500">
               <tr>
-                <th className="px-4 py-3">Attendance Date</th>
-                <th className="px-4 py-3">Labour Name</th>
-                <th className="px-4 py-3">In Time</th>
-                <th className="px-4 py-3">Out Time</th>
-                <th className="px-4 py-3">Total Working Hours</th>
+                <th className="px-4 py-3">{t('Attendance Date')}</th>
+                <th className="px-4 py-3">{t('Labour Name')}</th>
+                <th className="px-4 py-3">{t('In Time')}</th>
+                <th className="px-4 py-3">{t('Out Time')}</th>
+                <th className="px-4 py-3">{t('Total Working Hours')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -98,7 +100,7 @@ const LabourAttendanceReportPage: React.FC = () => {
               {rows.length === 0 && (
                 <tr>
                   <td colSpan={5} className="px-4 py-10 text-center text-slate-500">
-                    No mobile labour attendance records found.
+                    {t('No mobile labour attendance records found.')}
                   </td>
                 </tr>
               )}

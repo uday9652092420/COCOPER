@@ -6,6 +6,7 @@
 import type React from 'react'
 import { useNavigate } from 'react-router'
 import { ArrowLeft, Ghost } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
 /**
  * @component NotFoundPage
@@ -13,6 +14,7 @@ import { ArrowLeft, Ghost } from 'lucide-react'
  */
 const NotFoundPage: React.FC = () => {
   const navigate = useNavigate()
+  const { t } = useTranslation()
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-slate-50 via-emerald-50/40 to-lime-50/60 px-4">
@@ -20,9 +22,9 @@ const NotFoundPage: React.FC = () => {
         <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
           <Ghost className="h-8 w-8" />
         </div>
-        <h1 className="text-xl font-semibold text-slate-900">Page not found</h1>
+        <h1 className="text-xl font-semibold text-slate-900">{t('Page not found')}</h1>
         <p className="text-xs text-slate-500">
-          The page you are looking for does not exist or you do not have access to it.
+          {t('The page you are looking for does not exist or you do not have access to it.')}
         </p>
         <button
           type="button"
@@ -30,7 +32,7 @@ const NotFoundPage: React.FC = () => {
           className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          Go back
+          {t('Go back')}
         </button>
       </div>
     </div>
@@ -38,4 +40,3 @@ const NotFoundPage: React.FC = () => {
 }
 
 export default NotFoundPage
-

@@ -4,6 +4,7 @@
  */
 
 import React, { useState } from "react";
+import { useTranslation } from "react-i18next";
 
 /**
  * @interface SearchFilterPanelProps
@@ -34,6 +35,7 @@ export const SearchFilterPanel: React.FC<SearchFilterPanelProps> = ({
   onSearchChange,
   onStatusChange,
 }) => {
+  const { t } = useTranslation()
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
 
@@ -77,9 +79,7 @@ export const SearchFilterPanel: React.FC<SearchFilterPanelProps> = ({
         value={q}
         onChange={(e) => setQ(e.target.value)}
         placeholder={
-          searchPlaceholder ??
-          placeholder ??
-          "Search..."
+          t(searchPlaceholder ?? placeholder ?? "Search...")
         }
         className="flex-1 rounded-full border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-200"
       />
@@ -94,9 +94,9 @@ export const SearchFilterPanel: React.FC<SearchFilterPanelProps> = ({
           }}
           className="rounded-full border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-200"
         >
-          <option value="">All Status</option>
-          <option value="Active">Active</option>
-          <option value="Inactive">Inactive</option>
+          <option value="">{t('All Status')}</option>
+          <option value="Active">{t('Active')}</option>
+          <option value="Inactive">{t('Inactive')}</option>
         </select>
       )}
 
@@ -104,7 +104,7 @@ export const SearchFilterPanel: React.FC<SearchFilterPanelProps> = ({
         type="submit"
         className="rounded-full bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700"
       >
-        Search
+        {t('Search')}
       </button>
 
       <button
@@ -112,7 +112,7 @@ export const SearchFilterPanel: React.FC<SearchFilterPanelProps> = ({
         onClick={handleClear}
         className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50"
       >
-        Clear
+        {t('Clear')}
       </button>
     </form>
   );

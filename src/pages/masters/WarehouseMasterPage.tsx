@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 /**
  * @file WarehouseMasterPage.tsx
  * @description Warehouse master maintenance screen.
@@ -56,6 +57,7 @@ interface WarehouseFormValues {
  * @description Warehouse master maintenance screen.
  */
 const WarehouseMasterPage: React.FC = () => {
+  const { t } = useTranslation()
   const [nextCode, setNextCode] = useState("");
   const [records, setRecords] = useState<Warehouse[]>([])
   const [loading, setLoading] = useState(true)
@@ -85,7 +87,7 @@ const WarehouseMasterPage: React.FC = () => {
     setRecords(mapped);
   } catch (error) {
     console.error(error);
-    toast.error("Failed to load warehouses");
+    toast.error(t('Failed to load warehouses'));
   } finally {
     setLoading(false);
   }
@@ -110,24 +112,24 @@ useEffect(() => {
   const fields: FormFieldConfig[] = [
   {
     name: 'code',
-    label: 'Warehouse Code',
+    label: t('Warehouse Code'),
     type: 'text',
     required: true,
     readOnly: true,
    
   },
-    { name: 'name', label: 'Warehouse Name', type: 'text', required: true },
-    { name: 'address', label: 'Address', type: 'textarea', required: true },
-    { name: 'manager', label: 'Manager', type: 'text', required: true },
-    { name: 'contactNumber', label: 'Contact Number', type: 'text', required: true },
+    { name: 'name', label: t('Warehouse Name'), type: 'text', required: true },
+    { name: 'address', label: t('Address'), type: 'textarea', required: true },
+    { name: 'manager', label: t('Manager'), type: 'text', required: true },
+    { name: 'contactNumber', label: t('Contact Number'), type: 'text', required: true },
     {
       name: 'status',
-      label: 'Status',
+      label: t('Status'),
       type: 'select',
       required: true,
       options: [
-        { label: 'Active', value: 'Active' },
-        { label: 'Inactive', value: 'Inactive' },
+        { label: t('Active'), value: 'Active' },
+        { label: t('Inactive'), value: 'Inactive' },
       ],
     },
   ]
@@ -142,7 +144,7 @@ useEffect(() => {
 
         setModalOpen(true);
     } catch {
-        toast.error("Failed to generate warehouse code");
+        toast.error(t('Failed to generate warehouse code'));
     }
 }
 
@@ -180,7 +182,7 @@ const handleSave = async (
 
   await loadWarehouses();
 
-  toast.success("Warehouse updated successfully.");
+  toast.success(t('Warehouse updated successfully.'));
 }
     else {
 
@@ -222,7 +224,7 @@ await createWarehouse(payload);
      
       await loadWarehouses();
 
-      toast.success("Warehouse created successfully.");
+      toast.success(t('Warehouse created successfully.'));
     }
 
     if (!resetAfter) {
@@ -235,7 +237,7 @@ await createWarehouse(payload);
   toast.error(
     error?.message ||
     error?.details?.errors?.contact_number ||
-    "Failed to save warehouse."
+    t('Failed to save warehouse.')
   );
 }
 };
@@ -250,7 +252,7 @@ await createWarehouse(payload);
   try {
     await deleteWarehouse(confirmDelete.id);
 
-    toast.success("Warehouse deleted successfully.");
+    toast.success(t('Warehouse deleted successfully.'));
 
     await loadWarehouses();
 
@@ -260,7 +262,7 @@ await createWarehouse(payload);
 
     toast.error(
       error?.message ||
-      "Unable to delete warehouse."
+      t('Unable to delete warehouse.')
     );
 
     setConfirmDelete(null);
@@ -271,27 +273,27 @@ await createWarehouse(payload);
    * @description Table column definitions (placed after handlers to avoid any reference issues).
    */
   const columns = [
-    { key: 'code', label: 'Code' },
-    { key: 'name', label: 'Name' },
-    { key: 'manager', label: 'Manager' },
-    { key: 'contactNumber', label: 'Contact No.' },
+    { key: 'code', label: t('Code') },
+    { key: 'name', label: t('Name') },
+    { key: 'manager', label: t('Manager') },
+    { key: 'contactNumber', label: t('Contact No.') },
     {
       key: 'status',
-      label: 'Status',
+      label: t('Status'),
       render: (row: Warehouse) => (
         <span className={`rounded-full px-2 py-0.5 text-[10px] ${row.status === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
-          {row.status}
+          {t(row.status === 'ACTIVE' || row.status === 'Active' ? 'Active' : 'Inactive')}
         </span>
       ),
     },
     {
       key: 'createdAt',
-      label: 'Created Date',
+      label: t('Created Date'),
       render: (row: Warehouse) => formatDate(row.createdAt),
     },
     {
       key: 'actions',
-      label: 'Actions',
+      label: t('Actions'),
       width: '180px',
       render: (row: Warehouse) => (
         <div className="flex items-center gap-2">
@@ -321,13 +323,13 @@ await createWarehouse(payload);
 
   return (
     <div>
-      <PageHeader title="Warehouse Master" breadcrumb={['Masters', 'Warehouse Master']} />
-      <Toolbar title="Warehouse Master" onAdd={openAdd} />
+      <PageHeader title={t('Warehouse Master')} breadcrumb={[t('Masters'), t('Warehouse Master')]} />
+      <Toolbar title={t('Warehouse Master')} onAdd={openAdd} />
       <SearchFilterPanel onSearch={setSearch} onClear={() => setSearch('')} />
       <DataGrid columns={columns} data={filtered} rowKey={(r: Warehouse) => r.id} />
       <MasterFormModal<WarehouseFormValues>
         open={modalOpen}
-        title={editing ? 'Edit Warehouse' : 'Add Warehouse'}
+        title={editing ? t('Edit Warehouse') : t('Add Warehouse')}
         fields={fields}
         defaultValues={
           editing
@@ -356,10 +358,10 @@ await createWarehouse(payload);
       />
       <ConfirmDialog
         open={!!confirmDelete}
-        title="Delete warehouse?"
-        description={confirmDelete ? `Are you sure you want to delete ${confirmDelete.name}? This cannot be undone.` : ''}
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        title={t('Delete warehouse?')}
+        description={confirmDelete ? t('Are you sure you want to delete {{name}}? This cannot be undone.', { name: confirmDelete.name }) : ''}
+        confirmLabel={t('Delete')}
+        cancelLabel={t('Cancel')}
         onConfirm={handleDelete}
         onCancel={() => setConfirmDelete(null)}
       />

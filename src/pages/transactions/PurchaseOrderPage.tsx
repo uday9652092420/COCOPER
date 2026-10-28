@@ -5,6 +5,7 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useForm, useFieldArray, useWatch, useFormState, type FieldValues } from 'react-hook-form'
 import { toast } from 'sonner'
 import {
@@ -197,6 +198,7 @@ const PurchaseOrderModal: React.FC<{
   generatePONumber: () => string
   generateSONumber: () => string
 }> = ({ open, onClose, onSave, onPrintPurchaseOrder, onApprove, onApproveSalesOrder, onSalesOrderSaved, salesOrder, existing, suppliers, items, customers, branches, generatePONumber, generateSONumber }) => {
+  const { t } = useTranslation()
   const { selectedOrganizationId } = useAuthStore()
 
   /**
@@ -638,9 +640,9 @@ const PurchaseOrderModal: React.FC<{
     saveSalesOrder
       .then((created) => {
         onSalesOrderSaved?.({ ...so, ...created })
-        toast.success(`Sales order ${so.soNumber} saved as draft.`)
+        toast.success(t('Sales order {{orderNumber}} saved as draft.', { orderNumber: so.soNumber }))
       })
-      .catch(() => toast.error(salesOrder ? 'Failed to update sales order.' : 'Failed to create sales order.'))
+      .catch(() => toast.error(salesOrder ? t('Failed to update sales order.') : t('Failed to create sales order.')))
   }
 
   // Conversion UI state
@@ -653,7 +655,7 @@ const PurchaseOrderModal: React.FC<{
   const printSalesOrder = (order: SalesOrder) => {
     const win = window.open('', '_blank', 'width=900,height=700')
     if (!win) {
-      toast.error('Popup blocked. Please allow popups and try again.')
+      toast.error(t('Popup blocked. Please allow popups and try again.'))
       return
     }
     const customer = customers.find((customer) => customer.id === order.customerId)
@@ -696,7 +698,7 @@ const PurchaseOrderModal: React.FC<{
   const openConversionFromPO = () => {
     // Only allow conversion when PO exists and is Approved
     if (!existing || existing.status !== 'Approved') {
-      toast.warning('Only approved purchase orders can be converted to sales orders.')
+      toast.warning(t('Only approved purchase orders can be converted to sales orders.'))
       return
     }
     // Build sales initial from current watched purchase lines to capture live edits
@@ -734,7 +736,7 @@ const PurchaseOrderModal: React.FC<{
         <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
           <h2 className="text-sm font-semibold text-slate-900">{existing ? 'Edit Purchase Order' : 'New Purchase Order'}</h2>
           <button type="button" onClick={onClose} className="rounded-full px-3 py-1 text-xs text-slate-500 hover:bg-slate-100">
-            Close
+            {t('Close')}
           </button>
         </div>
 
@@ -742,24 +744,24 @@ const PurchaseOrderModal: React.FC<{
         <form onSubmit={handleSubmit(submit)} className="flex-1 overflow-y-auto px-4 py-4 text-xs">
           <div className="rounded-2xl border border-pink-200 bg-pink-50/70 p-4 shadow-sm">
             <div className="mb-3 flex items-center gap-2">
-              <h3 className="text-sm font-semibold text-pink-800">Purchase Order</h3>
+              <h3 className="text-sm font-semibold text-pink-800">{t('Purchase Order')}</h3>
               {existing?.status === 'Approved' ? (
-                <span className="rounded-full border border-pink-300 bg-pink-100 px-2 py-0.5 text-[10px] font-semibold text-pink-700">Approved</span>
+                <span className="rounded-full border border-pink-300 bg-pink-100 px-2 py-0.5 text-[10px] font-semibold text-pink-700">{t('Approved')}</span>
               ) : null}
             </div>
 
           <div className="grid gap-3 md:grid-cols-4">
             <div className="max-w-[200px]">
               <label className="mb-1 block text-[11px] font-medium text-slate-700">
-                PO Number <span className="text-rose-500">*</span>
+                {t('PO Number')} <span className="text-rose-500">*</span>
               </label>
               <input disabled={isPurchaseLocked} className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs disabled:cursor-not-allowed disabled:bg-slate-100" {...register('poNumber', { required: true })} />
-              {errors.poNumber ? <p className="mt-1 text-[10px] text-rose-500">Required</p> : null}
+              {errors.poNumber ? <p className="mt-1 text-[10px] text-rose-500">{t('Required')}</p> : null}
             </div>
 
             <div className="max-w-[200px]">
               <label className="mb-1 block text-[11px] font-medium text-slate-700">
-                Date <span className="text-rose-500">*</span>
+                {t('Date')} <span className="text-rose-500">*</span>
               </label>
               <div className="relative">
                 <input
@@ -768,7 +770,7 @@ const PurchaseOrderModal: React.FC<{
                   value={toDDMMYYYY(purchaseDateValue || new Date().toISOString().slice(0, 10))}
                   onChange={(e) => setValue('date', e.target.value, { shouldDirty: true })}
                   onBlur={(e) => setValue('date', toISODate(e.target.value) || e.target.value, { shouldDirty: true })}
-                  placeholder="DD/MM/YYYY"
+                  placeholder={t('DD/MM/YYYY')}
                   className="w-full rounded-full border border-slate-200 px-3 py-1.5 pr-10 text-xs disabled:cursor-not-allowed disabled:bg-slate-100"
                 />
                 <input
@@ -778,21 +780,21 @@ const PurchaseOrderModal: React.FC<{
                   value={toISODate(purchaseDateValue || new Date().toISOString().slice(0, 10))}
                   onChange={(e) => setValue('date', e.target.value, { shouldDirty: true })}
                   className="absolute right-2 top-1/2 h-6 w-6 -translate-y-1/2 cursor-pointer opacity-0 disabled:cursor-not-allowed"
-                  aria-label="Select purchase order date"
+                  aria-label={t('Select purchase order date')}
                 />
-                <button type="button" disabled={isPurchaseLocked} onClick={() => purchaseDatePickerRef.current?.showPicker?.()} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-600 disabled:cursor-not-allowed" aria-label="Open purchase order date picker">
+                <button type="button" disabled={isPurchaseLocked} onClick={() => purchaseDatePickerRef.current?.showPicker?.()} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-600 disabled:cursor-not-allowed" aria-label={t('Open purchase order date picker')}>
                   &#128197;
                 </button>
               </div>
-              {errors.date ? <p className="mt-1 text-[10px] text-rose-500">Required</p> : null}
+              {errors.date ? <p className="mt-1 text-[10px] text-rose-500">{t('Required')}</p> : null}
             </div>
 
             <div className="max-w-[200px]">
               <label className="mb-1 block text-[11px] font-medium text-slate-700">
-                Branch
+                {t('Branch')}
               </label>
               <select disabled={isPurchaseLocked} className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs disabled:cursor-not-allowed disabled:bg-slate-100" {...register('branchId')}>
-                <option value="">Select branch</option>
+                <option value="">{t('Select branch')}</option>
                 {branches.filter((b) => b.status?.toUpperCase() !== 'INACTIVE').map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.branch_name}
@@ -803,10 +805,10 @@ const PurchaseOrderModal: React.FC<{
 
             <div className="max-w-[200px]">
               <label className="mb-1 block text-[11px] font-medium text-slate-700">
-                Supplier <span className="text-rose-500">*</span>
+                {t('Supplier')} <span className="text-rose-500">*</span>
               </label>
               <select disabled={isPurchaseLocked} className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs disabled:cursor-not-allowed disabled:bg-slate-100" {...register('supplierId', { required: true })}>
-                <option value="">Select supplier</option>
+                <option value="">{t('Select supplier')}</option>
                 {suppliers.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
@@ -818,7 +820,7 @@ const PurchaseOrderModal: React.FC<{
 
           {/* Tonnage / Lessing mode (below the header fields, above Remarks) */}
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-slate-100 bg-slate-50/70 px-3 py-2 text-[11px]">
-            <span className="font-semibold text-slate-700">Quantity Mode</span>
+            <span className="font-semibold text-slate-700">{t('Quantity Mode')}</span>
             <label className="inline-flex items-center gap-2">
               <input
                 type="radio"
@@ -830,7 +832,7 @@ const PurchaseOrderModal: React.FC<{
                   ;(fields || []).forEach((_, idx) => recalcLine(idx, 'tonage'))
                 }}
               />
-              <span>Tonnage</span>
+              <span>{t('Tonnage')}</span>
             </label>
             <label className="inline-flex items-center gap-2">
               <input
@@ -843,7 +845,7 @@ const PurchaseOrderModal: React.FC<{
                   ;(fields || []).forEach((_, idx) => recalcLine(idx, 'lessing'))
                 }}
               />
-              <span>Lessing</span>
+              <span>{t('Lessing')}</span>
             </label>
             {mode !== 'lessing' && (
               <label className="inline-flex items-center gap-2">
@@ -857,20 +859,20 @@ const PurchaseOrderModal: React.FC<{
                     ;(fields || []).forEach((_, idx) => recalcLine(idx, nextMode))
                   }}
                 />
-                <span>Pieces %</span>
+                <span>{t('Pieces %')}</span>
               </label>
             )}
           </div>
 
           <div className="mt-3">
-            <label className="mb-1 block text-[11px] font-medium text-slate-700">Remarks</label>
+            <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Remarks')}</label>
             <textarea rows={2} disabled={isPurchaseLocked} className="w-full rounded-2xl border border-slate-200 px-3 py-1.5 text-xs disabled:cursor-not-allowed disabled:bg-slate-100" {...register('remarks')} />
           </div>
 
           <div className="mt-2 space-y-2">
             <div className="flex items-center justify-between text-[11px] font-medium text-slate-700">
               <span>
-                Line Items <span className="text-rose-500">*</span>
+                {t('Line Items')} <span className="text-rose-500">*</span>
               </span>
               {!isPurchaseLocked && (
                 <button
@@ -890,7 +892,7 @@ const PurchaseOrderModal: React.FC<{
                   }
                   className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
                 >
-                  Add Line
+                  {t('Add Line')}
                 </button>
               )}
             </div>
@@ -901,15 +903,15 @@ const PurchaseOrderModal: React.FC<{
               <table className="min-w-full text-left text-[11px] rounded-2xl border border-slate-100">
                 <thead className="bg-slate-50 text-slate-500">
                   <tr>
-                    <th className="min-w-[220px] px-3 py-2">Item</th>
+                    <th className="min-w-[220px] px-3 py-2">{t('Item')}</th>
                     <th className="px-3 py-2">{quantityColumnLabel}</th>
                     <th className="px-3 py-2">{discountLabel}</th>
                     {mode === 'tonagePercentage' && <th className="px-3 py-2">{discountColumnLabel}</th>}
-                    <th className="px-3 py-2">Actual Quantity</th>
-                    <th className="px-3 py-2">Purchase Cost</th>
-                    <th className="px-3 py-2">Purchase Amount</th>
-                    <th className="px-3 py-2">Pieces</th>
-                    <th className="px-3 py-2 text-right">Actions</th>
+                    <th className="px-3 py-2">{t('Actual Quantity')}</th>
+                    <th className="px-3 py-2">{t('Purchase Cost')}</th>
+                    <th className="px-3 py-2">{t('Purchase Amount')}</th>
+                    <th className="px-3 py-2">{t('Pieces')}</th>
+                    <th className="px-3 py-2 text-right">{t('Actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -918,7 +920,7 @@ const PurchaseOrderModal: React.FC<{
                       <tr key={field.id} className="border-t border-slate-100">
                         <td className="min-w-[220px] px-3 py-1.5">
                           <select disabled={isPurchaseLocked} className="w-[210px] rounded-full border border-slate-200 px-2 py-1 text-[11px] disabled:cursor-not-allowed disabled:bg-slate-100" {...register(`lines.${index}.itemId` as const, { required: true })}>
-                            <option value="">Select item</option>
+                            <option value="">{t('Select item')}</option>
                             {items.map((it) => (
                               <option key={it.id} value={it.id}>
                                 {it.name}
@@ -1007,7 +1009,7 @@ const PurchaseOrderModal: React.FC<{
                         <td className="px-3 py-1.5 text-right">
                           {!isPurchaseLocked && (
                             <button type="button" onClick={() => remove(index)} className="rounded-full border border-rose-100 bg-rose-50 px-2 py-1 text-[10px] text-rose-600 hover:bg-rose-100">
-                              Remove
+                              {t('Remove')}
                             </button>
                           )}
                         </td>
@@ -1018,7 +1020,7 @@ const PurchaseOrderModal: React.FC<{
 
                 <tfoot>
                   <tr className="border-t bg-slate-50">
-                    <td className="px-3 py-2 font-semibold text-slate-700">Total Lines Amount</td>
+                    <td className="px-3 py-2 font-semibold text-slate-700">{t('Total Lines Amount')}</td>
                     <td className="px-3 py-2 font-semibold text-slate-700">{totals.totalQuantity}</td>
                     <td className="px-3 py-2" colSpan={mode === 'tonagePercentage' ? 4 : 3} />
                     <td className="px-3 py-2 font-semibold text-slate-700">{formatAmount(totals.totalAmount)}</td>
@@ -1036,9 +1038,9 @@ const PurchaseOrderModal: React.FC<{
                 return (
                   <div key={field.id} className="rounded-xl border border-slate-100 bg-white p-3">
                     <div className="mb-2">
-                      <label className="mb-1 block text-[11px] font-medium text-slate-700">Item</label>
+                      <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Item')}</label>
                       <select className="w-full rounded-full border border-slate-200 px-3 py-1 text-[11px]" {...register(`lines.${index}.itemId` as const, { required: true })}>
-                        <option value="">Select item</option>
+                        <option value="">{t('Select item')}</option>
                         {items.map((it) => (
                           <option key={it.id} value={it.id}>
                             {it.name}
@@ -1089,7 +1091,7 @@ const PurchaseOrderModal: React.FC<{
 
                     <div className="mt-2 grid grid-cols-2 gap-2">
                       <div>
-                        <label className="mb-1 block text-[11px] font-medium text-slate-700">Actual Quantity</label>
+                        <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Actual Quantity')}</label>
                         <input
                           type="text"
                           inputMode="decimal"
@@ -1102,7 +1104,7 @@ const PurchaseOrderModal: React.FC<{
 
                     <div className="mt-2 grid grid-cols-2 gap-2">
                       <div>
-                        <label className="mb-1 block text-[11px] font-medium text-slate-700">Purchase Cost</label>
+                        <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Purchase Cost')}</label>
                         <input
                           type="text"
                           inputMode="decimal"
@@ -1114,7 +1116,7 @@ const PurchaseOrderModal: React.FC<{
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-[11px] font-medium text-slate-700">Purchase Amount</label>
+                        <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Purchase Amount')}</label>
                           <div className="w-full rounded-full border border-slate-200 bg-slate-50 px-3 py-1">
                             {formatAmount(Number(watchedLines[index]?.purchaseAmount ?? 0))}
                           </div>
@@ -1123,7 +1125,7 @@ const PurchaseOrderModal: React.FC<{
 
                     <div className="mt-2 grid grid-cols-2 gap-2">
                       <div>
-                        <label className="mb-1 block text-[11px] font-medium text-slate-700">Pieces</label>
+                        <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Pieces')}</label>
                         <input
                           type="text"
                           inputMode="decimal"
@@ -1136,7 +1138,7 @@ const PurchaseOrderModal: React.FC<{
 
                     <div className="mt-3 flex justify-end">
                       <button type="button" onClick={() => remove(index)} className="rounded-full border border-rose-100 bg-rose-50 px-3 py-1 text-[10px] text-rose-600 hover:bg-rose-100">
-                        Remove
+                        {t('Remove')}
                       </button>
                     </div>
                   </div>
@@ -1146,11 +1148,11 @@ const PurchaseOrderModal: React.FC<{
               {/* Mobile lines total */}
               <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
                 <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700">
-                  <span>Total Quantity</span>
+                  <span>{t('Total Quantity')}</span>
                   <span>{totals.totalQuantity}</span>
                 </div>
                 <div className="mt-1 flex items-center justify-between text-[13px] font-semibold text-slate-700">
-                  <span>Total Lines Amount</span>
+                  <span>{t('Total Lines Amount')}</span>
                   <span>{formatAmount(totals.totalAmount)}</span>
                 </div>
               </div>
@@ -1163,7 +1165,7 @@ const PurchaseOrderModal: React.FC<{
                   onClick={() => onPrintPurchaseOrder(existing)}
                   className="rounded-full bg-pink-700 px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-pink-800"
                 >
-                  Print
+                  {t('Print')}
                 </button>
               </div>
             ) : null}
@@ -1177,15 +1179,15 @@ const PurchaseOrderModal: React.FC<{
             <div className="mt-4 rounded-2xl border border-[#8bc53f]/50 bg-[#fff8e8] p-4 shadow-inner">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-semibold text-[#00534f]">Sales Order (Conversion)</h3>
+                  <h3 className="text-sm font-semibold text-[#00534f]">{t('Sales Order (Conversion)')}</h3>
                   {salesOrder?.status === 'Approved' ? (
-                    <span className="rounded-full border border-[#8bc53f] bg-[#e8f4c8] px-2 py-0.5 text-[10px] font-semibold text-[#00534f]">Approved</span>
+                    <span className="rounded-full border border-[#8bc53f] bg-[#e8f4c8] px-2 py-0.5 text-[10px] font-semibold text-[#00534f]">{t('Approved')}</span>
                   ) : (
-                    <span className="rounded-full border border-[#ff7043]/40 bg-[#fff0e8] px-2 py-0.5 text-[10px] font-semibold text-[#c94f2d]">Draft</span>
+                    <span className="rounded-full border border-[#ff7043]/40 bg-[#fff0e8] px-2 py-0.5 text-[10px] font-semibold text-[#c94f2d]">{t('Draft')}</span>
                   )}
                 </div>
                 <button type="button" onClick={() => setConvertOpen(false)} className="text-xs text-slate-500 hover:text-slate-700">
-                  Close Sales Order
+                  {t('Close Sales Order')}
                 </button>
               </div>
               <p className="mt-1 text-[11px] text-slate-600">
@@ -1199,15 +1201,15 @@ const PurchaseOrderModal: React.FC<{
 
               <div className="mt-3 grid gap-3 md:grid-cols-3">
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-slate-700">SO Number</label>
+                  <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('SO Number')}</label>
                   <input disabled={isSalesLocked} className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs disabled:cursor-not-allowed disabled:bg-[#e8f4c8]" {...registerS('soNumber')} />
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-slate-700">Date</label>
+                  <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Date')}</label>
                   <div className="relative">
                     <input
-                      placeholder="DD/MM/YYYY"
+                      placeholder={t('DD/MM/YYYY')}
                       disabled={isSalesLocked}
                       value={salesDateValue ?? ''}
                       onChange={(e) => setValueS('date', e.target.value, { shouldDirty: true })}
@@ -1221,9 +1223,9 @@ const PurchaseOrderModal: React.FC<{
                       value={toISODate(salesDateValue ?? '')}
                       onChange={(e) => setValueS('date', toDDMMYYYY(e.target.value), { shouldDirty: true })}
                       className="absolute right-2 top-1/2 h-6 w-6 -translate-y-1/2 cursor-pointer opacity-0 disabled:cursor-not-allowed"
-                      aria-label="Select sales order date"
+                      aria-label={t('Select sales order date')}
                     />
-                    <button type="button" disabled={isSalesLocked} onClick={() => salesDatePickerRef.current?.showPicker?.()} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-600 disabled:cursor-not-allowed" aria-label="Open sales order date picker">
+                    <button type="button" disabled={isSalesLocked} onClick={() => salesDatePickerRef.current?.showPicker?.()} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-600 disabled:cursor-not-allowed" aria-label={t('Open sales order date picker')}>
                       &#128197;
                     </button>
                   </div>
@@ -1231,9 +1233,9 @@ const PurchaseOrderModal: React.FC<{
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-slate-700">Customer</label>
+                  <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Customer')}</label>
                   <select disabled={isSalesLocked} className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs disabled:cursor-not-allowed disabled:bg-[#e8f4c8]" {...registerS('customerId', { required: true })}>
-                    <option value="">Select customer</option>
+                    <option value="">{t('Select customer')}</option>
                     {salesOrder?.customerId && !customers.some((customer) => customer.id === salesOrder.customerId) ? (
                       <option value={salesOrder.customerId}>{salesOrder.customerName || salesOrder.customerId}</option>
                     ) : null}
@@ -1246,7 +1248,7 @@ const PurchaseOrderModal: React.FC<{
                 </div>
 
                 <div className="md:col-span-3">
-                  <label className="mb-1 block text-[11px] font-medium text-slate-700">Remarks</label>
+                  <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Remarks')}</label>
                   <input disabled={isSalesLocked} className="w-full rounded-2xl border border-slate-200 px-3 py-1.5 text-xs disabled:cursor-not-allowed disabled:bg-[#e8f4c8]" {...registerS('remarks')} />
                 </div>
               </div>
@@ -1254,7 +1256,7 @@ const PurchaseOrderModal: React.FC<{
               {/* Sales lines: mirror of PO lines but editable */}
               <div className="mt-3 space-y-2">
                 <div className="flex items-center justify-between text-[11px] font-medium text-slate-700">
-                  <span>Sales Line Items</span>
+                  <span>{t('Sales Line Items')}</span>
                   {!isSalesLocked && <button
                     type="button"
                     onClick={() =>
@@ -1272,7 +1274,7 @@ const PurchaseOrderModal: React.FC<{
                     }
                     className="rounded-full border border-[#8bc53f] bg-[#e8f4c8] px-3 py-1 text-[11px] font-semibold text-[#00534f] hover:bg-[#d9edaa]"
                   >
-                    Add Line
+                    {t('Add Line')}
                   </button>}
                 </div>
 
@@ -1280,15 +1282,15 @@ const PurchaseOrderModal: React.FC<{
                   <table className="min-w-full text-left text-[11px] rounded-2xl border border-slate-100">
                     <thead className="bg-[#e8f4c8] text-[#00534f]">
                       <tr>
-                        <th className="px-3 py-2">Item</th>
+                        <th className="px-3 py-2">{t('Item')}</th>
                         <th className="px-3 py-2">{salesMode === 'lessing' ? 'Quantity (Pieces)' : 'Quantity (Tons)'}</th>
-                        {salesMode === 'tonagePercentage' ? <th className="px-3 py-2">Pieces %</th> : null}
+                        {salesMode === 'tonagePercentage' ? <th className="px-3 py-2">{t('Pieces %')}</th> : null}
                         <th className="px-3 py-2">{salesMode === 'tonagePercentage' ? 'Discount (Kgs)' : salesMode === 'tonage' ? 'Discount (Kgs)' : 'Discount (Pieces)'}</th>
-                        <th className="px-3 py-2">Actual Quantity</th>
-                        <th className="px-3 py-2">Sale Cost</th>
-                        <th className="px-3 py-2">Sale Amount</th>
-                        <th className="px-3 py-2">Pieces</th>
-                        <th className="px-3 py-2 text-right">Actions</th>
+                        <th className="px-3 py-2">{t('Actual Quantity')}</th>
+                        <th className="px-3 py-2">{t('Sale Cost')}</th>
+                        <th className="px-3 py-2">{t('Sale Amount')}</th>
+                        <th className="px-3 py-2">{t('Pieces')}</th>
+                        <th className="px-3 py-2 text-right">{t('Actions')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1304,7 +1306,7 @@ const PurchaseOrderModal: React.FC<{
                                 className="pointer-events-none w-[145px] rounded-full border border-slate-200 bg-[#e8f4c8] px-2 py-1 text-[11px]"
                                 {...registerS(`lines.${index}.itemId` as const, { required: true })}
                               >
-                                <option value="">Select item</option>
+                                <option value="">{t('Select item')}</option>
                                   {salesOrder?.lines[index]?.itemId === watchedSalesLines?.[index]?.itemId
                                     && !items.some((item) => item.id === salesOrder.lines[index].itemId) ? (
                                     <option value={salesOrder.lines[index].itemId}>
@@ -1361,7 +1363,7 @@ const PurchaseOrderModal: React.FC<{
 
                             <td className="px-3 py-1.5 text-right">
                               {!isSalesLocked && <button type="button" onClick={() => salesRemove(index)} className="rounded-full border border-[#ff7043]/30 bg-[#fff0e8] px-2 py-1 text-[10px] text-[#c94f2d] hover:bg-[#ffe0d2]">
-                                Remove
+                                {t('Remove')}
                               </button>}
                             </td>
                           </tr>
@@ -1371,7 +1373,7 @@ const PurchaseOrderModal: React.FC<{
 
                     <tfoot>
                       <tr className="border-t bg-[#fff8e8]">
-                        <td className="px-3 py-2 font-semibold text-slate-700">Total Lines Amount</td>
+                        <td className="px-3 py-2 font-semibold text-slate-700">{t('Total Lines Amount')}</td>
                         <td className="px-3 py-2 font-semibold text-slate-700">{salesTotals.totalQuantity}</td>
                         <td className="px-3 py-2" colSpan={salesMode === 'tonagePercentage' ? 4 : 3} />
                         <td className="px-3 py-2 font-semibold text-slate-700">{formatAmount(effectiveSalesTotal)}</td>
@@ -1390,21 +1392,21 @@ const PurchaseOrderModal: React.FC<{
               <div className="mt-3 flex justify-end gap-2">
                 {salesOrder?.status === 'Approved' ? (
                   <button type="button" onClick={() => printSalesOrder(salesOrder)} className="rounded-full bg-[#00534f] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#003f3b]">
-                    Print
+                    {t('Print')}
                   </button>
                 ) : salesOrder ? (
                   onApproveSalesOrder ? (
                     <button type="button" onClick={() => onApproveSalesOrder(salesOrder)} className="rounded-full bg-[#00534f] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#003f3b]">
-                      Approve
+                      {t('Approve')}
                     </button>
                   ) : null
                 ) : (
                   <>
                     <button type="button" onClick={() => setConvertOpen(false)} className="rounded-full bg-[#E0E7D9] px-4 py-1.5 text-xs font-semibold text-slate-700 shadow-sm">
-                      Cancel
+                      {t('Cancel')}
                     </button>
                     <button type="button" onClick={handleSubmitS(onSaveSales)} className="rounded-full bg-[#00534f] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#003f3b]">
-                      Save
+                      {t('Save')}
                     </button>
                   </>
                 )}
@@ -1415,7 +1417,7 @@ const PurchaseOrderModal: React.FC<{
 
         {/* Footer */}
         <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-xs">
-          <div className="text-[11px] text-slate-500">Save to keep PO as draft or approve when final, then convert to Sales Order.</div>
+          <div className="text-[11px] text-slate-500">{t('Save to keep PO as draft or approve when final, then convert to Sales Order.')}</div>
           <div className="flex gap-2">
             {existing && existing.status !== 'Approved' && (
               <button
@@ -1425,7 +1427,7 @@ const PurchaseOrderModal: React.FC<{
                 }}
                 className="rounded-full bg-[#0EA5A4] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#0b8b89]"
               >
-                Approve
+                {t('Approve')}
               </button>
             )}
 
@@ -1435,13 +1437,13 @@ const PurchaseOrderModal: React.FC<{
                 onClick={openConversionFromPO}
                 className="rounded-full bg-[#0EA5A4] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#0b8b89]"
               >
-                Convert Sales Order
+                {t('Convert Sales Order')}
               </button>
             )}
 
             {!isPurchaseLocked && (
               <button type="button" onClick={handleSubmit(submit)} className="rounded-full bg-[#8bc53f] px-4 py-1.5 text-xs font-semibold text-[#00534f] shadow-sm hover:bg-[#79ad30]">
-                Save
+                {t('Save')}
               </button>
             )}
           </div>
@@ -1465,6 +1467,7 @@ const ViewPurchaseOrderModal: React.FC<{
   branches: Branch[]
   resolveSupplierName: (id: string) => string
 }> = ({ open, onClose, onPrint, order, suppliers, items, branches, resolveSupplierName }) => {
+  const { t } = useTranslation()
   if (!open || !order) return null
 
   const totalQty = order.lines.reduce((s, l) => s + Number(l.quantity ?? 0), 0)
@@ -1477,36 +1480,36 @@ const ViewPurchaseOrderModal: React.FC<{
     <div className="fixed inset-0 z-40 flex items-end md:items-center justify-center bg-black/40 px-3 py-4">
       <div className="w-full max-w-3xl md:rounded-2xl rounded-t-2xl bg-white shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
         <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-          <h2 className="text-sm font-semibold text-slate-900">Purchase Order Details</h2>
+          <h2 className="text-sm font-semibold text-slate-900">{t('Purchase Order Details')}</h2>
           <button type="button" onClick={onClose} className="rounded-full px-3 py-1 text-xs text-slate-500 hover:bg-slate-100">
-            Close
+            {t('Close')}
           </button>
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-4 text-xs">
           <div className="grid gap-3 md:grid-cols-3">
             <div>
-              <div className="text-[11px] font-medium text-slate-500">PO Number</div>
+              <div className="text-[11px] font-medium text-slate-500">{t('PO Number')}</div>
               <div className="font-semibold text-slate-900">{order.poNumber}</div>
             </div>
             <div>
-              <div className="text-[11px] font-medium text-slate-500">Date</div>
+              <div className="text-[11px] font-medium text-slate-500">{t('Date')}</div>
               <div className="font-semibold text-slate-900">{toDDMMYYYY(order.date)}</div>
             </div>
             <div>
-              <div className="text-[11px] font-medium text-slate-500">Supplier</div>
+              <div className="text-[11px] font-medium text-slate-500">{t('Supplier')}</div>
               <div className="font-semibold text-slate-900">{supplier?.name ?? order.supplierId}</div>
             </div>
             <div>
-              <div className="text-[11px] font-medium text-slate-500">Branch</div>
+              <div className="text-[11px] font-medium text-slate-500">{t('Branch')}</div>
               <div className="font-semibold text-slate-900">{branchName || '-'}</div>
             </div>
             <div>
-              <div className="text-[11px] font-medium text-slate-500">Warehouse</div>
+              <div className="text-[11px] font-medium text-slate-500">{t('Warehouse')}</div>
               <div className="font-semibold text-slate-900">{wh?.name ?? '-'}</div>
             </div>
             <div>
-              <div className="text-[11px] font-medium text-slate-500">Status</div>
+              <div className="text-[11px] font-medium text-slate-500">{t('Status')}</div>
               <span
                 className={`inline-block rounded-full px-2 py-0.5 text-[10px] ${
                   order.status === 'Approved' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
@@ -1516,11 +1519,11 @@ const ViewPurchaseOrderModal: React.FC<{
               </span>
             </div>
             <div>
-              <div className="text-[11px] font-medium text-slate-500">Quantity Mode</div>
+              <div className="text-[11px] font-medium text-slate-500">{t('Quantity Mode')}</div>
               <div className="font-semibold text-slate-900">{order.mode === 'lessing' ? 'Lessing' : 'Tonnage'}</div>
             </div>
             <div className="md:col-span-3">
-              <div className="text-[11px] font-medium text-slate-500">Remarks</div>
+              <div className="text-[11px] font-medium text-slate-500">{t('Remarks')}</div>
               <div className="text-slate-700">{order.remarks || '-'}</div>
             </div>
           </div>
@@ -1529,13 +1532,13 @@ const ViewPurchaseOrderModal: React.FC<{
             <table className="min-w-full text-left text-[11px]">
               <thead className="bg-slate-50 text-slate-500">
                 <tr>
-                  <th className="px-3 py-2">Item</th>
-                  <th className="px-3 py-2">Qty</th>
-                  <th className="px-3 py-2">Discount</th>
-                  <th className="px-3 py-2">Actual Qty</th>
-                  <th className="px-3 py-2">Purchase Cost</th>
-                  <th className="px-3 py-2 text-right">Purchase Amount</th>
-                  <th className="px-3 py-2">Pieces</th>
+                  <th className="px-3 py-2">{t('Item')}</th>
+                  <th className="px-3 py-2">{t('Qty')}</th>
+                  <th className="px-3 py-2">{t('Discount')}</th>
+                  <th className="px-3 py-2">{t('Actual Qty')}</th>
+                  <th className="px-3 py-2">{t('Purchase Cost')}</th>
+                  <th className="px-3 py-2 text-right">{t('Purchase Amount')}</th>
+                  <th className="px-3 py-2">{t('Pieces')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1557,7 +1560,7 @@ const ViewPurchaseOrderModal: React.FC<{
                 {order.lines.length === 0 && (
                   <tr className="border-t border-slate-100">
                     <td colSpan={7} className="px-3 py-4 text-center text-slate-400">
-                      No line items
+                      {t('No line items')}
                     </td>
                   </tr>
                 )}
@@ -1565,10 +1568,10 @@ const ViewPurchaseOrderModal: React.FC<{
               <tfoot>
                 <tr className="border-t bg-slate-50">
                   <td className="px-3 py-2 font-semibold text-slate-700" colSpan={2}>
-                    Total Quantity
+                    {t('Total Quantity')}
                   </td>
                   <td className="px-3 py-2 font-semibold text-slate-700">{totalQty}</td>
-                  <td className="px-3 py-2 font-semibold text-slate-700">Total Lines Amount</td>
+                  <td className="px-3 py-2 font-semibold text-slate-700">{t('Total Lines Amount')}</td>
                   <td className="px-3 py-2" colSpan={2} />
                   <td className="px-3 py-2 text-right font-semibold text-slate-700">{formatAmount(totalAmount)}</td>
                 </tr>
@@ -1579,14 +1582,14 @@ const ViewPurchaseOrderModal: React.FC<{
 
         <div className="flex items-center justify-end gap-2 border-t border-slate-100 px-4 py-3">
           <button type="button" onClick={onClose} className="rounded-full bg-[#E0E7D9] px-4 py-1.5 text-xs font-semibold text-slate-700 shadow-sm">
-            Close
+            {t('Close')}
           </button>
           <button
             type="button"
             onClick={onPrint}
             className="rounded-full bg-[#1E40AF] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#12337a]"
           >
-            Print
+            {t('Print')}
           </button>
         </div>
       </div>
@@ -1599,11 +1602,13 @@ const ViewPurchaseOrderModal: React.FC<{
  * @description Purchase order list and entry page with Convert -> Sales Order feature inside modal.
  */
 const PurchaseOrderPage: React.FC = () => {
+  const { t } = useTranslation()
   const { selectedOrganizationId } = useAuthStore()
   const { can } = usePermissions()
   const canCreate = can('purchase-order', 'create')
   const canEdit = can('purchase-order', 'edit')
   const canApprove = can('purchase-order', 'approve')
+  const canApproveSalesOrder = can('sales', 'approve')
   const canPrint = can('purchase-order', 'print')
   const canDelete = can('purchase-order', 'delete')
   const [records, setRecords] = useState<PurchaseOrder[]>([])
@@ -1687,7 +1692,7 @@ const PurchaseOrderPage: React.FC = () => {
     } catch (error) {
       console.error('Failed to load purchase orders.', error)
       setRecords([])
-      toast.error('Unable to load purchase orders. Check the database schema and API server.')
+      toast.error(t('Unable to load purchase orders. Check the database schema and API server.'))
     } finally {
       setLoading(false)
     }
@@ -1820,7 +1825,7 @@ const PurchaseOrderPage: React.FC = () => {
     } catch (error) {
       if (requestId === editRequestId.current) {
         console.error('Failed to load purchase order details for editing.', error)
-        toast.error('Unable to load purchase order details.')
+        toast.error(t('Unable to load purchase order details.'))
       }
     }
   }
@@ -1861,9 +1866,9 @@ const PurchaseOrderPage: React.FC = () => {
         await createPurchaseOrder({ ...payload, id: order.id })
       }
       await loadRecords()
-      toast.success('Purchase order saved.')
+      toast.success(t('Purchase order saved.'))
     } catch {
-      toast.error('Failed to save purchase order.')
+      toast.error(t('Failed to save purchase order.'))
     }
   }
 
@@ -1873,36 +1878,36 @@ const PurchaseOrderPage: React.FC = () => {
       await deletePurchaseOrder(confirmDelete.id)
       setConfirmDelete(null)
       await loadRecords()
-      toast.success('Purchase order deleted.')
+      toast.success(t('Purchase order deleted.'))
     } catch {
-      toast.error('Failed to delete purchase order.')
+      toast.error(t('Failed to delete purchase order.'))
     }
   }
 
   const approveOrder = async (row: PurchaseOrder) => {
     if (row.status === 'Approved') {
-      toast.info('Purchase order already approved.')
+      toast.info(t('Purchase order already approved.'))
       return
     }
     try {
       await updatePurchaseOrder(row.id, { status: 'Approved' })
       await loadRecords()
       setEditing((prev) => (prev && prev.id === row.id ? { ...prev, status: 'Approved' } : prev))
-      toast.success('Purchase order approved.')
+      toast.success(t('Purchase order approved.'))
     } catch {
-      toast.error('Failed to approve purchase order.')
+      toast.error(t('Failed to approve purchase order.'))
     }
   }
 
   const approveSalesOrder = async (row: SalesOrder) => {
     const updated = { ...row, status: 'Approved' as const }
     try {
-      await updateSalesOrder(row.id, { soNumber: row.soNumber, status: 'Approved', lines: row.lines })
+      await updateSalesOrder(row.id, { status: 'Approved' })
       setSalesOrders((prev) => prev.map((so) => (so.id === row.id ? updated : so)))
       setEditingSalesOrder(updated)
-      toast.success(`Sales order ${row.soNumber} approved.`)
+      toast.success(t('Sales order {{orderNumber}} approved.', { orderNumber: row.soNumber }))
     } catch {
-      toast.error('Failed to approve sales order.')
+      toast.error(t('Failed to approve sales order.'))
     }
   }
 
@@ -1911,7 +1916,7 @@ const PurchaseOrderPage: React.FC = () => {
    */
   const convertToSalesOrder = (row: PurchaseOrder) => {
     if (row.status !== 'Approved') {
-      toast.warning('Only approved purchase orders can be converted to sales orders.')
+      toast.warning(t('Only approved purchase orders can be converted to sales orders.'))
       return
     }
     const soNumber = `SO-${(Math.floor(Math.random() * 9000) + 1000).toString()}`
@@ -1959,9 +1964,9 @@ const PurchaseOrderPage: React.FC = () => {
           ...prev.filter((order) => order.id !== persistedOrder.id),
         ])
         setEditingSalesOrder(persistedOrder)
-        toast.success(`Sales order ${soNumber} created from ${row.poNumber}.`)
+        toast.success(t('Sales order {{orderNumber}} created from {{purchaseOrderNumber}}.', { orderNumber: soNumber, purchaseOrderNumber: row.poNumber }))
       })
-      .catch(() => toast.error('Failed to create sales order.'))
+      .catch(() => toast.error(t('Failed to create sales order.')))
   }
 
   /**
@@ -1970,7 +1975,7 @@ const PurchaseOrderPage: React.FC = () => {
   const printPurchaseOrder = (row: PurchaseOrder) => {
     const win = window.open('', '_blank', 'width=900,height=700')
     if (!win) {
-      toast.error('Popup blocked. Please allow popups and try again.')
+      toast.error(t('Popup blocked. Please allow popups and try again.'))
       return
     }
     const lineRows = row.lines
@@ -2061,7 +2066,7 @@ const PurchaseOrderPage: React.FC = () => {
   const printSalesOrder = (order: SalesOrder) => {
     const win = window.open('', '_blank', 'width=900,height=700')
     if (!win) {
-      toast.error('Popup blocked. Please allow popups and try again.')
+      toast.error(t('Popup blocked. Please allow popups and try again.'))
       return
     }
     const customer = customers.find((customer) => customer.id === order.customerId)
@@ -2108,32 +2113,32 @@ const PurchaseOrderPage: React.FC = () => {
       }
     }
     if (!salesOrder) {
-      toast.info('No Sales Order has been saved for this Purchase Order.')
+      toast.info(t('No Sales Order has been saved for this Purchase Order.'))
       return
     }
     printSalesOrder(salesOrder)
   }
 
   const columns: ColumnDef<PurchaseOrder>[] = [
-    { key: 'poNumber', label: 'PO Number' },
+    { key: 'poNumber', label: t('PO Number') },
     {
       key: 'date',
-      label: 'Date',
+      label: t('Date'),
       render: (row) => toDDMMYYYY(row.date),
     },
     {
       key: 'supplierId',
-      label: 'Supplier',
+      label: t('Supplier'),
       render: (row) => resolveSupplierName(row.supplierId),
     },
     {
       key: 'branchId',
-      label: 'Branch',
+      label: t('Branch'),
       render: (row) => (row.branchId ? branches.find((b) => b.id === row.branchId)?.branch_name ?? row.branchId : '-'),
     },
     {
       key: 'status',
-      label: 'Status',
+      label: t('Status'),
       render: (row) => (
         <div className="flex flex-wrap items-center gap-1">
           <span className={`rounded-full px-2 py-0.5 text-[10px] ${row.status === 'Approved' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
@@ -2141,7 +2146,7 @@ const PurchaseOrderPage: React.FC = () => {
           </span>
           {row.convertedToSalesOrder && (
             <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] text-blue-700">
-              Converted
+              {t('Converted')}
             </span>
           )}
         </div>
@@ -2149,7 +2154,7 @@ const PurchaseOrderPage: React.FC = () => {
     },
     {
       key: 'actions',
-      label: 'Actions',
+      label: t('Actions'),
       width: 'w-[220px]',
       render: (row) => (
         <RowActions
@@ -2188,18 +2193,18 @@ const PurchaseOrderPage: React.FC = () => {
     link.download = 'purchase-orders.xls'
     link.click()
     URL.revokeObjectURL(url)
-    toast.success('Purchase orders exported to Excel.')
+    toast.success(t('Purchase orders exported to Excel.'))
   }
 
   const printPurchaseOrderList = (asPdf = false) => {
     const rows = getPurchaseOrderListRows()
     if (!rows.length) {
-      toast.info('No purchase orders to print.')
+      toast.info(t('No purchase orders to print.'))
       return
     }
     const win = window.open('', '_blank', 'width=1100,height=750')
     if (!win) {
-      toast.error('Popup blocked. Please allow popups and try again.')
+      toast.error(t('Popup blocked. Please allow popups and try again.'))
       return
     }
     const tableRows = rows.map((row) => `<tr><td>${escapeHtml(row.poNumber)}</td><td>${escapeHtml(row.date)}</td><td>${escapeHtml(row.supplier)}</td><td>${escapeHtml(row.branch)}</td><td>${escapeHtml(row.status)}</td></tr>`).join('')
@@ -2207,33 +2212,33 @@ const PurchaseOrderPage: React.FC = () => {
     win.document.close()
     win.focus()
     setTimeout(() => win.print(), 300)
-    toast.success(asPdf ? 'Purchase order PDF is ready to save.' : 'Purchase orders sent to print.')
+    toast.success(asPdf ? t('Purchase order PDF is ready to save.') : t('Purchase orders sent to print.'))
   }
 
   return (
     <div>
-      <PageHeader title="Purchase Order" breadcrumb={['Transactions', 'Purchase Order']} />
+      <PageHeader title={t('Purchase Order')} breadcrumb={[t('Transactions'), t('Purchase Order')]} />
       <Toolbar
         onAddNew={canCreate ? openAdd : undefined}
         onExportExcel={canPrint ? exportPurchaseOrdersToExcel : undefined}
         onExportPdf={canPrint ? () => printPurchaseOrderList(true) : undefined}
         onPrint={canPrint ? () => printPurchaseOrderList(false) : undefined}
-        onRefresh={() => { void loadRecords(); toast.success('Purchase order list refreshed.') }}
+        onRefresh={() => { void loadRecords(); toast.success(t('Purchase order list refreshed.')) }}
         onColumnChooser={() => setColumnChooserOpen((open) => !open)}
       />
       {columnChooserOpen ? (
         <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs shadow-sm">
-          <span className="font-medium text-slate-700">Show columns:</span>
+          <span className="font-medium text-slate-700">{t('Show columns:')}</span>
           {columns.filter((column) => String(column.key) !== 'actions').map((column) => {
             const key = String(column.key)
             return <label key={key} className="inline-flex items-center gap-1.5 text-slate-600"><input type="checkbox" checked={visibleColumnKeys.includes(key)} disabled={visibleColumnKeys.length === 1 && visibleColumnKeys.includes(key)} onChange={() => setVisibleColumnKeys((keys) => keys.includes(key) ? keys.filter((item) => item !== key) : [...keys, key])} />{column.label}</label>
           })}
         </div>
       ) : null}
-      <SearchFilterPanel onSearchChange={setSearch} searchPlaceholder="Search by PO number, supplier, branch..." />
+      <SearchFilterPanel onSearchChange={setSearch} searchPlaceholder={t('Search by PO number, supplier, branch...')} />
       <div className="mt-3 rounded-3xl border border-emerald-100 bg-emerald-50/30 p-3 shadow-sm">
         <div className="mb-2 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-emerald-800">Purchase Orders</h3>
+          <h3 className="text-sm font-semibold text-emerald-800">{t('Purchase Orders')}</h3>
           <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">{filtered.length} records</span>
         </div>
         <DataGrid<PurchaseOrder> data={paginatedRecords} columns={visibleColumns} getRowId={(row) => row.id} loading={loading} />
@@ -2255,7 +2260,7 @@ const PurchaseOrderPage: React.FC = () => {
         }}
         onPrintPurchaseOrder={canPrint ? printPurchaseOrder : undefined}
         onApprove={canApprove ? approveOrder : undefined}
-        onApproveSalesOrder={approveSalesOrder}
+        onApproveSalesOrder={canApproveSalesOrder ? approveSalesOrder : undefined}
         onSalesOrderSaved={(order) => {
           setSalesOrders((prev) => [order, ...prev.filter((salesOrder) => salesOrder.id !== order.id)])
           setEditingSalesOrder(order)
@@ -2278,9 +2283,9 @@ const PurchaseOrderPage: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
           <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-800">Select Print Document</h3>
+              <h3 className="text-sm font-semibold text-slate-800">{t('Select Print Document')}</h3>
               <button type="button" onClick={() => setPrintSelection(null)} className="rounded-full px-2 py-1 text-xs text-slate-500 hover:bg-slate-100">
-                Close
+                {t('Close')}
               </button>
             </div>
             <p className="mt-1 text-xs text-slate-500">Choose a document to print for {printSelection.poNumber}.</p>
@@ -2290,14 +2295,14 @@ const PurchaseOrderPage: React.FC = () => {
                 onClick={() => printSavedOrder(printSelection, 'purchase')}
                 className="rounded-full bg-[#1E40AF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#12337a]"
               >
-                Print Purchase Order
+                {t('Print Purchase Order')}
               </button>
               <button
                 type="button"
                 onClick={() => printSavedOrder(printSelection, 'sales')}
                 className="rounded-full bg-[#00534f] px-4 py-2 text-xs font-semibold text-white hover:bg-[#003f3b]"
               >
-                Print Sales Order
+                {t('Print Sales Order')}
               </button>
             </div>
           </div>
@@ -2306,26 +2311,26 @@ const PurchaseOrderPage: React.FC = () => {
 
       <ConfirmDialog
         open={!!confirmDelete}
-        title="Delete purchase order?"
+        title={t('Delete purchase order?')}
         description={confirmDelete ? `Are you sure you want to delete ${confirmDelete.poNumber}? This cannot be undone.` : ''}
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        confirmLabel={t('Delete')}
+        cancelLabel={t('Cancel')}
         onConfirm={handleDelete}
         onCancel={() => setConfirmDelete(null)}
       />
 
       <div className="mt-3 grid gap-2 text-[11px] text-slate-500 md:grid-cols-3">
         <div className="rounded-2xl bg-white/70 p-3 shadow-sm">
-          <p className="font-semibold text-slate-700">Workflow</p>
-          <p className="mt-1">Save as draft, approve when final, then convert to Purchase Invoice.</p>
+          <p className="font-semibold text-slate-700">{t('Workflow')}</p>
+          <p className="mt-1">{t('Save as draft, approve when final, then convert to Purchase Invoice.')}</p>
         </div>
         <div className="rounded-2xl bg-white/70 p-3 shadow-sm">
-          <p className="font-semibold text-slate-700">Quick Actions</p>
-          <p className="mt-1">Use the row actions to approve a PO or convert it to a Purchase Invoice (mock).</p>
+          <p className="font-semibold text-slate-700">{t('Quick Actions')}</p>
+          <p className="mt-1">{t('Use the row actions to approve a PO or convert it to a Purchase Invoice (mock).')}</p>
         </div>
         <div className="rounded-2xl bg-white/70 p-3 shadow-sm">
-          <p className="font-semibold text-slate-700">Approval Hint</p>
-          <p className="mt-1">Only approved POs can be converted to orders, ensuring clean downstream documents.</p>
+          <p className="font-semibold text-slate-700">{t('Approval Hint')}</p>
+          <p className="mt-1">{t('Only approved POs can be converted to orders, ensuring clean downstream documents.')}</p>
         </div>
       </div>
     </div>

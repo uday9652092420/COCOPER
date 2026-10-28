@@ -10,6 +10,7 @@ import { ArrowLeft, Eye, EyeOff, KeyRound, Loader2 } from 'lucide-react'
 import { PageHeader } from '../../components/common/PageHeader'
 import { useAuthStore } from '../../store/authStore'
 import { changePassword } from '../../services/profileservices/profile.service'
+import { useTranslation } from 'react-i18next'
 
 /**
  * @component ChangePasswordPage
@@ -18,6 +19,7 @@ import { changePassword } from '../../services/profileservices/profile.service'
 const ChangePasswordPage: React.FC = () => {
   const navigate = useNavigate()
   const { user } = useAuthStore()
+  const { t } = useTranslation()
 
   const [oldPassword, setOldPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
@@ -30,28 +32,28 @@ const ChangePasswordPage: React.FC = () => {
     if (!user) return
 
     if (!oldPassword) {
-      toast.error('Please enter your current password')
+      toast.error(t('Please enter your current password'))
       return
     }
 
     if (newPassword.length < 6) {
-      toast.error('New password must be at least 6 characters')
+      toast.error(t('New password must be at least 6 characters'))
       return
     }
 
     if (newPassword !== confirmPassword) {
-      toast.error('New passwords do not match')
+      toast.error(t('New passwords do not match'))
       return
     }
 
     try {
       setSaving(true)
       await changePassword(user.id, user.isSuperAdmin ? 'super' : 'org', oldPassword, newPassword)
-      toast.success('Password changed successfully')
+      toast.success(t('Password changed successfully'))
       navigate('/dashboard')
     } catch (error: any) {
       console.error(error)
-      toast.error(error?.message || 'Failed to change password')
+      toast.error(error?.message || t('Failed to change password'))
     } finally {
       setSaving(false)
     }
@@ -60,8 +62,8 @@ const ChangePasswordPage: React.FC = () => {
   return (
     <div className="mx-auto max-w-xl">
       <PageHeader
-        title="Change Password"
-        breadcrumb={['Profile', 'Change Password']}
+        title={t('Change Password')}
+        breadcrumb={[t('Profile'), t('Change Password')]}
         extra={
           <button
             type="button"
@@ -69,7 +71,7 @@ const ChangePasswordPage: React.FC = () => {
             className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Back
+            {t('Back')}
           </button>
         }
       />
@@ -80,16 +82,16 @@ const ChangePasswordPage: React.FC = () => {
             <KeyRound className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-sm font-semibold text-slate-900">Update your password</h2>
+            <h2 className="text-sm font-semibold text-slate-900">{t('Update your password')}</h2>
             <p className="text-[11px] text-slate-500">
-              For @{user?.username ?? ''}
+              {t('For')} @{user?.username ?? ''}
             </p>
           </div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 px-6 py-6">
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Current Password</label>
+            <label className="mb-1 block text-xs font-medium text-slate-700">{t('Current Password')}</label>
             <div className="relative">
             <input
               type={visiblePasswords.old ? 'text' : 'password'}
@@ -97,12 +99,12 @@ const ChangePasswordPage: React.FC = () => {
               onChange={(e) => setOldPassword(e.target.value)}
               className="w-full rounded-full border border-slate-200 bg-white px-3 py-2 pr-9 text-xs text-slate-900 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
             />
-            <button type="button" aria-label={visiblePasswords.old ? 'Hide password' : 'Show password'} onClick={() => setVisiblePasswords((current) => ({ ...current, old: !current.old }))} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700">{visiblePasswords.old ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}</button>
+            <button type="button" aria-label={visiblePasswords.old ? t('Hide password') : t('Show password')} onClick={() => setVisiblePasswords((current) => ({ ...current, old: !current.old }))} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700">{visiblePasswords.old ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}</button>
             </div>
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">New Password</label>
+            <label className="mb-1 block text-xs font-medium text-slate-700">{t('New Password')}</label>
             <div className="relative">
             <input
               type={visiblePasswords.next ? 'text' : 'password'}
@@ -110,12 +112,12 @@ const ChangePasswordPage: React.FC = () => {
               onChange={(e) => setNewPassword(e.target.value)}
               className="w-full rounded-full border border-slate-200 bg-white px-3 py-2 pr-9 text-xs text-slate-900 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
             />
-            <button type="button" aria-label={visiblePasswords.next ? 'Hide password' : 'Show password'} onClick={() => setVisiblePasswords((current) => ({ ...current, next: !current.next }))} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700">{visiblePasswords.next ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}</button>
+            <button type="button" aria-label={visiblePasswords.next ? t('Hide password') : t('Show password')} onClick={() => setVisiblePasswords((current) => ({ ...current, next: !current.next }))} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700">{visiblePasswords.next ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}</button>
             </div>
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Confirm New Password</label>
+            <label className="mb-1 block text-xs font-medium text-slate-700">{t('Confirm New Password')}</label>
             <div className="relative">
             <input
               type={visiblePasswords.confirm ? 'text' : 'password'}
@@ -123,7 +125,7 @@ const ChangePasswordPage: React.FC = () => {
               onChange={(e) => setConfirmPassword(e.target.value)}
               className="w-full rounded-full border border-slate-200 bg-white px-3 py-2 pr-9 text-xs text-slate-900 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
             />
-            <button type="button" aria-label={visiblePasswords.confirm ? 'Hide password' : 'Show password'} onClick={() => setVisiblePasswords((current) => ({ ...current, confirm: !current.confirm }))} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700">{visiblePasswords.confirm ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}</button>
+            <button type="button" aria-label={visiblePasswords.confirm ? t('Hide password') : t('Show password')} onClick={() => setVisiblePasswords((current) => ({ ...current, confirm: !current.confirm }))} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700">{visiblePasswords.confirm ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}</button>
             </div>
           </div>
 
@@ -133,7 +135,7 @@ const ChangePasswordPage: React.FC = () => {
               onClick={() => navigate(-1)}
               className="rounded-full border border-slate-200 bg-white px-4 py-1.5 text-xs text-slate-700 hover:bg-slate-50"
             >
-              Cancel
+              {t('Cancel')}
             </button>
 
             <button
@@ -144,10 +146,10 @@ const ChangePasswordPage: React.FC = () => {
               {saving ? (
                 <>
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Saving...
+                  {t('Saving...')}
                 </>
               ) : (
-                'Change Password'
+                t('Change Password')
               )}
             </button>
           </div>

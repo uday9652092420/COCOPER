@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import {
   indirectSales as dbIndirectSales,
@@ -60,6 +61,7 @@ const IndirectSalesModal: React.FC<{
   onClose: () => void
   onSave: (record: LocalIndirectSales) => void
 }> = ({ open, existing, onClose, onSave }) => {
+  const { t } = useTranslation()
   const [supplierState, setSupplierState] = useState<SupplierSectionState>({
     supplierId: '',
     itemId: '',
@@ -116,28 +118,28 @@ const IndirectSalesModal: React.FC<{
    */
   const validateAndSave = () => {
     if (!supplierState.supplierId) {
-      toast.error('Select a supplier.')
+      toast.error(t('Select a supplier.'))
       return
     }
     if (!supplierState.itemId) {
-      toast.error('Select an item.')
+      toast.error(t('Select an item.'))
       return
     }
     if (supplierState.quantity <= 0) {
-      toast.error('Enter a valid quantity (> 0).')
+      toast.error(t('Enter a valid quantity (> 0).'))
       return
     }
     if (supplierState.purchaseCost <= 0) {
-      toast.error('Enter a valid purchase cost (> 0).')
+      toast.error(t('Enter a valid purchase cost (> 0).'))
       return
     }
     if (!salesState.customerId) {
-      toast.error('Select a customer for sales transaction.')
+      toast.error(t('Select a customer for sales transaction.'))
       return
     }
     if (salesState.salesPrice <= supplierState.purchaseCost) {
       setShowPriceWarning(true)
-      toast.error('Sales price must be greater than purchase cost.')
+      toast.error(t('Sales price must be greater than purchase cost.'))
       return
     }
 
@@ -160,11 +162,11 @@ const IndirectSalesModal: React.FC<{
     onSave(record)
 
     // Simulate prints and statement bookings
-    toast.success('Indirect sales transaction recorded (mock).')
-    toast.info(`Printing Purchase document for ${record.id} (mock).`)
-    toast.info(`Printing Sales document for ${record.id} (mock).`)
-    toast.info('Supplier statement updated (mock, outstanding booked).')
-    toast.info('Customer statement updated (mock, outstanding booked).')
+    toast.success(t('Indirect sales transaction recorded (mock).'))
+    toast.info(t('Printing Purchase document for {{documentNumber}} (mock).', { documentNumber: record.id }))
+    toast.info(t('Printing Sales document for {{documentNumber}} (mock).', { documentNumber: record.id }))
+    toast.info(t('Supplier statement updated (mock, outstanding booked).'))
+    toast.info(t('Customer statement updated (mock, outstanding booked).'))
 
     onClose()
   }
@@ -179,26 +181,26 @@ const IndirectSalesModal: React.FC<{
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-3 py-6">
       <div className="max-h-full w-full max-w-3xl overflow-auto rounded-3xl bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
-          <h2 className="text-sm font-semibold text-slate-900">Indirect Sales Transaction</h2>
+          <h2 className="text-sm font-semibold text-slate-900">{t('Indirect Sales Transaction')}</h2>
           <button type="button" onClick={onClose} className="rounded-full px-3 py-1 text-xs text-slate-500 hover:bg-slate-100">
-            Close
+            {t('Close')}
           </button>
         </div>
 
         <div className="p-5 space-y-4 text-xs">
           {/* Supplier Transaction */}
           <section className="rounded-2xl border border-slate-100 bg-slate-50/40 p-4">
-            <h3 className="mb-2 text-sm font-semibold text-slate-800">Supplier Transaction</h3>
+            <h3 className="mb-2 text-sm font-semibold text-slate-800">{t('Supplier Transaction')}</h3>
 
             <div className="grid gap-3 md:grid-cols-2">
               <div>
-                <label className="mb-1 block text-[11px] text-slate-700">Supplier</label>
+                <label className="mb-1 block text-[11px] text-slate-700">{t('Supplier')}</label>
                 <select
                   value={supplierState.supplierId}
                   onChange={(e) => setSupplierState((s) => ({ ...s, supplierId: e.target.value }))}
                   className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs"
                 >
-                  <option value="">Select supplier</option>
+                  <option value="">{t('Select supplier')}</option>
                   {suppliers.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}
@@ -208,13 +210,13 @@ const IndirectSalesModal: React.FC<{
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] text-slate-700">Item</label>
+                <label className="mb-1 block text-[11px] text-slate-700">{t('Item')}</label>
                 <select
                   value={supplierState.itemId}
                   onChange={(e) => setSupplierState((s) => ({ ...s, itemId: e.target.value }))}
                   className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs"
                 >
-                  <option value="">Select item</option>
+                  <option value="">{t('Select item')}</option>
                   {items.map((it) => (
                     <option key={it.id} value={it.id}>
                       {it.name}
@@ -224,7 +226,7 @@ const IndirectSalesModal: React.FC<{
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] text-slate-700">Quantity</label>
+                <label className="mb-1 block text-[11px] text-slate-700">{t('Quantity')}</label>
                 <input
                   type="number"
                   value={supplierState.quantity}
@@ -234,7 +236,7 @@ const IndirectSalesModal: React.FC<{
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] text-slate-700">Purchase Cost (per unit)</label>
+                <label className="mb-1 block text-[11px] text-slate-700">{t('Purchase Cost (per unit)')}</label>
                 <input
                   type="number"
                   value={supplierState.purchaseCost}
@@ -247,18 +249,18 @@ const IndirectSalesModal: React.FC<{
             <div className="mt-3 flex items-center justify-between gap-3">
               <div className="text-[11px] text-slate-600">
                 <div>
-                  Selected: <span className="font-medium text-slate-800">{selectedItem?.name ?? '-'}</span>
+                  {t('Selected:')} <span className="font-medium text-slate-800">{selectedItem?.name ?? '-'}</span>
                 </div>
                 <div>
-                  Supplier: <span className="font-medium text-slate-800">{supplier?.name ?? '-'}</span>
+                  {t('Supplier:')} <span className="font-medium text-slate-800">{supplier?.name ?? '-'}</span>
                 </div>
                 <div>
-                  Quantity: <span className="font-medium text-slate-800">{supplierState.quantity}</span>
+                  {t('Quantity:')} <span className="font-medium text-slate-800">{supplierState.quantity}</span>
                 </div>
               </div>
 
               <div className="rounded-2xl bg-white px-4 py-2 text-[12px]">
-                <div className="text-slate-600">Purchase Total</div>
+                <div className="text-slate-600">{t('Purchase Total')}</div>
                 <div className="mt-1 text-lg font-semibold text-emerald-700">{formatCurrency(purchaseTotal)}</div>
               </div>
             </div>
@@ -266,17 +268,17 @@ const IndirectSalesModal: React.FC<{
 
           {/* Sales Transaction */}
           <section className="rounded-2xl border border-slate-100 bg-white p-4">
-            <h3 className="mb-2 text-sm font-semibold text-slate-800">Sales Transaction</h3>
+            <h3 className="mb-2 text-sm font-semibold text-slate-800">{t('Sales Transaction')}</h3>
 
             <div className="grid gap-3 md:grid-cols-2">
               <div>
-                <label className="mb-1 block text-[11px] text-slate-700">Customer</label>
+                <label className="mb-1 block text-[11px] text-slate-700">{t('Customer')}</label>
                 <select
                   value={salesState.customerId}
                   onChange={(e) => setSalesState((s) => ({ ...s, customerId: e.target.value }))}
                   className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs"
                 >
-                  <option value="">Select customer</option>
+                  <option value="">{t('Select customer')}</option>
                   {customers.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} ({c.type})
@@ -286,21 +288,21 @@ const IndirectSalesModal: React.FC<{
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] text-slate-700">Item (from Purchase)</label>
+                <label className="mb-1 block text-[11px] text-slate-700">{t('Item (from Purchase)')}</label>
                 <div className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs bg-slate-50">
                   {selectedItem ? `${selectedItem.name}` : 'No item selected'}
                 </div>
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] text-slate-700">Quantity (from Purchase)</label>
+                <label className="mb-1 block text-[11px] text-slate-700">{t('Quantity (from Purchase)')}</label>
                 <div className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs bg-slate-50">
                   {supplierState.quantity}
                 </div>
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] text-slate-700">Sales Price (per unit)</label>
+                <label className="mb-1 block text-[11px] text-slate-700">{t('Sales Price (per unit)')}</label>
                 <input
                   type="number"
                   value={salesState.salesPrice}
@@ -311,25 +313,25 @@ const IndirectSalesModal: React.FC<{
                   }}
                   className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs"
                 />
-                {showPriceWarning ? <p className="mt-1 text-[11px] text-rose-600">Sales price must be greater than purchase cost.</p> : null}
+                {showPriceWarning ? <p className="mt-1 text-[11px] text-rose-600">{t('Sales price must be greater than purchase cost.')}</p> : null}
               </div>
             </div>
 
             <div className="mt-3 flex items-center justify-between gap-3">
               <div className="text-[11px] text-slate-600">
                 <div>
-                  Customer: <span className="font-medium text-slate-800">{customer?.name ?? '-'}</span>
+                  {t('Customer:')} <span className="font-medium text-slate-800">{customer?.name ?? '-'}</span>
                 </div>
                 <div>
-                  Price: <span className="font-medium text-slate-800">{formatCurrency(salesState.salesPrice)}</span>
+                  {t('Price:')} <span className="font-medium text-slate-800">{formatCurrency(salesState.salesPrice)}</span>
                 </div>
                 <div>
-                  Quantity: <span className="font-medium text-slate-800">{supplierState.quantity}</span>
+                  {t('Quantity:')} <span className="font-medium text-slate-800">{supplierState.quantity}</span>
                 </div>
               </div>
 
               <div className="rounded-2xl bg-white px-4 py-2 text-[12px]">
-                <div className="text-slate-600">Sales Total</div>
+                <div className="text-slate-600">{t('Sales Total')}</div>
                 <div className="mt-1 text-lg font-semibold text-amber-700">{formatCurrency(salesTotal)}</div>
               </div>
             </div>
@@ -337,10 +339,10 @@ const IndirectSalesModal: React.FC<{
 
           <div className="flex items-center justify-end gap-2">
             <button type="button" onClick={onClose} className="rounded-full border border-slate-200 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50">
-              Cancel
+              {t('Cancel')}
             </button>
             <button type="button" onClick={validateAndSave} className="rounded-full bg-[#2E7D32] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#256427]">
-              Confirm and Save
+              {t('Confirm and Save')}
             </button>
           </div>
         </div>
@@ -354,6 +356,7 @@ const IndirectSalesModal: React.FC<{
  * @description Page listing indirect sales and opening the modal for new/edit.
  */
 const IndirectSalesPage: React.FC = () => {
+  const { t } = useTranslation()
   const [records, setRecords] = useState<LocalIndirectSales[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
@@ -406,21 +409,21 @@ const IndirectSalesPage: React.FC = () => {
   const handleDelete = () => {
     if (!confirmDelete) return
     setRecords((prev) => prev.filter((x) => x.id !== confirmDelete.id))
-    toast.success('Indirect sales deleted.')
+    toast.success(t('Indirect sales deleted.'))
     setConfirmDelete(null)
   }
 
   const columns: ColumnDef<LocalIndirectSales>[] = [
-    { key: 'date', label: 'Date', render: (row) => formatDate(row.date) },
-    { key: 'supplier', label: 'Supplier', render: (row) => suppliers.find((s) => s.id === row.supplierId)?.name ?? '' },
-    { key: 'customer', label: 'Customer', render: (row) => customers.find((c) => c.id === row.customerId)?.name ?? '' },
-    { key: 'item', label: 'Item', render: (r) => items.find((it) => it.id === r.itemId)?.name ?? '-' },
-    { key: 'quantity', label: 'Quantity', render: (r) => String(r.quantity) },
-    { key: 'purchaseRate', label: 'Purchase Rate', render: (r) => formatCurrency(r.purchaseRate) },
-    { key: 'salesRate', label: 'Sales Rate', render: (r) => formatCurrency(r.salesRate) },
+    { key: 'date', label: t('Date'), render: (row) => formatDate(row.date) },
+    { key: 'supplier', label: t('Supplier'), render: (row) => suppliers.find((s) => s.id === row.supplierId)?.name ?? '' },
+    { key: 'customer', label: t('Customer'), render: (row) => customers.find((c) => c.id === row.customerId)?.name ?? '' },
+    { key: 'item', label: t('Item'), render: (r) => items.find((it) => it.id === r.itemId)?.name ?? '-' },
+    { key: 'quantity', label: t('Quantity'), render: (r) => String(r.quantity) },
+    { key: 'purchaseRate', label: t('Purchase Rate'), render: (r) => formatCurrency(r.purchaseRate) },
+    { key: 'salesRate', label: t('Sales Rate'), render: (r) => formatCurrency(r.salesRate) },
     {
       key: 'actions',
-      label: 'Actions',
+      label: t('Actions'),
       width: 'w-[180px]',
       render: (row) => (
         <div className="flex justify-end">
@@ -428,7 +431,7 @@ const IndirectSalesPage: React.FC = () => {
             row={row as any}
             onView={(r: LocalIndirectSales) => openEdit(r)}
             onEdit={(r: LocalIndirectSales) => openEdit(r)}
-            onPrint={(r: LocalIndirectSales) => toast.info(`Printing indirect sales ${r.id} (mock).`)}
+            onPrint={(r: LocalIndirectSales) => toast.info(t('Printing indirect sales {{documentNumber}} (mock).', { documentNumber: r.id }))}
             onDelete={(r: LocalIndirectSales) => setConfirmDelete(r)}
           />
         </div>
@@ -438,27 +441,27 @@ const IndirectSalesPage: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Indirect Sales" breadcrumb={['Transactions', 'Indirect Sales']} />
+      <PageHeader title={t('Indirect Sales')} breadcrumb={[t('Transactions'), t('Indirect Sales')]} />
 
       <div className="flex items-center justify-between gap-3">
         <Toolbar
           onAddNew={openAdd}
           onAdd={openAdd}
-          onExportExcel={() => toast.info('Exported indirect sales to Excel (mock).')}
-          onExportPdf={() => toast.info('Exported indirect sales to PDF (mock).')}
-          onPrint={() => toast.info('Sending indirect sales list to printer (mock).')}
-          onRefresh={() => toast.success('Indirect sales list refreshed.')}
+          onExportExcel={() => toast.info(t('Exported indirect sales to Excel (mock).'))}
+          onExportPdf={() => toast.info(t('Exported indirect sales to PDF (mock).'))}
+          onPrint={() => toast.info(t('Sending indirect sales list to printer (mock).'))}
+          onRefresh={() => toast.success(t('Indirect sales list refreshed.'))}
         />
         <div>
           <button type="button" onClick={openAdd} className="rounded-full bg-emerald-600 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-700">
-            Add New
+            {t('Add New')}
           </button>
         </div>
       </div>
 
-      <SearchFilterPanel onSearchChange={setSearch} searchPlaceholder="Search by supplier, customer, id..." />
+      <SearchFilterPanel onSearchChange={setSearch} searchPlaceholder={t('Search by supplier, customer, id...')} />
 
-      <DataGrid<LocalIndirectSales> data={filtered} columns={columns} getRowId={(row) => row.id} loading={loading} onPrint={(r) => toast.info(`Printing ${r.id} (mock).`)} />
+      <DataGrid<LocalIndirectSales> data={filtered} columns={columns} getRowId={(row) => row.id} loading={loading} onPrint={(r) => toast.info(t('Printing {{documentNumber}} (mock).', { documentNumber: r.id }))} />
 
       <IndirectSalesModal
         open={modalOpen}
@@ -472,10 +475,10 @@ const IndirectSalesPage: React.FC = () => {
 
       <ConfirmDialog
         open={!!confirmDelete}
-        title="Delete indirect sales?"
+        title={t('Delete indirect sales?')}
         description={confirmDelete ? `Are you sure you want to delete record ${confirmDelete.id}? This cannot be undone.` : ''}
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        confirmLabel={t('Delete')}
+        cancelLabel={t('Cancel')}
         onConfirm={handleDelete}
         onCancel={() => setConfirmDelete(null)}
       />

@@ -14,6 +14,7 @@ import {
   updateProfile,
   type Profile,
 } from '../../services/profileservices/profile.service'
+import { useTranslation } from 'react-i18next'
 
 const DEFAULT_AVATAR =
   'https://pub-cdn.sider.ai/u/U0VEH8VKN6G/web-coder/6a61c625388e2f3cd0e01060/resource/b02b3ed2-19f2-4acf-94db-7870bd977184.jpg'
@@ -33,6 +34,7 @@ const readFileAsDataUrl = (file: File): Promise<string> =>
 const EditProfilePage: React.FC = () => {
   const navigate = useNavigate()
   const { user, updateUser } = useAuthStore()
+  const { t } = useTranslation()
 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -58,7 +60,7 @@ const EditProfilePage: React.FC = () => {
         setMobileNo(profile.mobile_no ?? '')
         setProfilePicture(profile.profile_picture ?? '')
       })
-      .catch(() => toast.error('Failed to load profile'))
+      .catch(() => toast.error(t('Failed to load profile')))
       .finally(() => setLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user])
@@ -68,12 +70,12 @@ const EditProfilePage: React.FC = () => {
     if (!file) return
 
     if (!['image/jpeg', 'image/png', 'image/jpg'].includes(file.type)) {
-      toast.error('Please select a JPG or PNG image')
+      toast.error(t('Please select a JPG or PNG image'))
       return
     }
 
     if (file.size > 2 * 1024 * 1024) {
-      toast.error('Image must be smaller than 2MB')
+      toast.error(t('Image must be smaller than 2MB'))
       return
     }
 
@@ -81,7 +83,7 @@ const EditProfilePage: React.FC = () => {
       const dataUrl = await readFileAsDataUrl(file)
       setProfilePicture(dataUrl)
     } catch {
-      toast.error('Failed to read the selected image')
+      toast.error(t('Failed to read the selected image'))
     }
   }
 
@@ -104,11 +106,11 @@ const EditProfilePage: React.FC = () => {
       })
 
       updateUser({ fullName: updated.full_name })
-      toast.success('Profile updated successfully')
+      toast.success(t('Profile updated successfully'))
       navigate('/dashboard')
     } catch (error: any) {
       console.error(error)
-      toast.error(error?.message || 'Failed to update profile')
+      toast.error(error?.message || t('Failed to update profile'))
     } finally {
       setSaving(false)
     }
@@ -117,8 +119,8 @@ const EditProfilePage: React.FC = () => {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader
-        title="Edit Profile"
-        breadcrumb={['Profile', 'Edit Profile']}
+        title={t('Edit Profile')}
+        breadcrumb={[t('Profile'), t('Edit Profile')]}
         extra={
           <button
             type="button"
@@ -126,7 +128,7 @@ const EditProfilePage: React.FC = () => {
             className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Back
+            {t('Back')}
           </button>
         }
       />
@@ -139,7 +141,7 @@ const EditProfilePage: React.FC = () => {
         <div className="overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-sm">
           {/* Header banner */}
           <div className="flex h-24 items-end bg-gradient-to-br from-emerald-500 via-emerald-600 to-lime-500 px-6 pb-4">
-            <h2 className="text-lg font-semibold text-white">Your Profile</h2>
+            <h2 className="text-lg font-semibold text-white">{t('Your Profile')}</h2>
           </div>
 
           <form onSubmit={handleSubmit} className="px-6 pb-8">
@@ -149,7 +151,7 @@ const EditProfilePage: React.FC = () => {
                 <div className="h-24 w-24 overflow-hidden rounded-full border-4 border-white bg-emerald-50 shadow-lg">
                   <img
                     src={profilePicture || DEFAULT_AVATAR}
-                    alt="Profile"
+                    alt={t('Profile')}
                     className="h-full w-full object-cover"
                   />
                 </div>
@@ -158,7 +160,7 @@ const EditProfilePage: React.FC = () => {
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full bg-emerald-600 text-white shadow-md hover:bg-emerald-700"
-                  title="Upload profile picture"
+                  title={t('Upload profile picture')}
                 >
                   <Camera className="h-4 w-4" />
                 </button>
@@ -178,7 +180,7 @@ const EditProfilePage: React.FC = () => {
                   onClick={() => fileInputRef.current?.click()}
                   className="text-xs font-medium text-[#2E7D32] hover:underline"
                 >
-                  Upload picture
+                  {t('Upload picture')}
                 </button>
 
                 {profilePicture ? (
@@ -188,13 +190,13 @@ const EditProfilePage: React.FC = () => {
                     className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:underline"
                   >
                     <Trash2 className="h-3 w-3" />
-                    Remove
+                    {t('Remove')}
                   </button>
                 ) : null}
               </div>
 
               <p className="mt-1 text-[10px] text-slate-400">
-                JPG or PNG, max 2MB
+                {t('JPG or PNG, max 2MB')}
               </p>
             </div>
 
@@ -202,7 +204,7 @@ const EditProfilePage: React.FC = () => {
             <div className="mx-auto grid max-w-xl gap-4">
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Username
+                  {t('Username')}
                 </label>
                 <input
                   readOnly
@@ -213,7 +215,7 @@ const EditProfilePage: React.FC = () => {
 
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Full Name
+                  {t('Full Name')}
                 </label>
                 <input
                   value={fullName}
@@ -226,7 +228,7 @@ const EditProfilePage: React.FC = () => {
                 <>
                   <div>
                     <label className="mb-1 block text-xs font-medium text-slate-700">
-                      Email
+                      {t('Email')}
                     </label>
                     <input
                       type="email"
@@ -238,7 +240,7 @@ const EditProfilePage: React.FC = () => {
 
                   <div>
                     <label className="mb-1 block text-xs font-medium text-slate-700">
-                      Mobile No
+                      {t('Mobile No')}
                     </label>
                     <input
                       value={mobileNo}
@@ -257,7 +259,7 @@ const EditProfilePage: React.FC = () => {
                 onClick={() => navigate(-1)}
                 className="rounded-full border border-slate-200 bg-white px-4 py-1.5 text-xs text-slate-700 hover:bg-slate-50"
               >
-                Cancel
+                {t('Cancel')}
               </button>
 
               <button
@@ -268,10 +270,10 @@ const EditProfilePage: React.FC = () => {
                 {saving ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    Saving...
+                    {t('Saving...')}
                   </>
                 ) : (
-                  'Save Changes'
+                  t('Save Changes')
                 )}
               </button>
             </div>

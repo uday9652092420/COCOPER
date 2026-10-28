@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 /**
  * @file UserMasterPage.tsx
  * @description User Master maintenance screen (organization users).
@@ -37,6 +38,7 @@ interface UserFormValues {
 const EXISTING_PASSWORD_MASK = '********'
 
 const UserMasterPage: React.FC = () => {
+  const { t } = useTranslation()
   const { can } = usePermissions()
   const [records, setRecords] = useState<OrgUser[]>([])
   const [roles, setRoles] = useState<Role[]>([])
@@ -58,7 +60,7 @@ const UserMasterPage: React.FC = () => {
       setRoles(rolesList)
     } catch (error) {
       console.error(error)
-      toast.error('Failed to load users')
+      toast.error(t('Failed to load users'))
     } finally {
       setLoading(false)
     }
@@ -84,26 +86,26 @@ const UserMasterPage: React.FC = () => {
   )
 
   const fields: FormFieldConfig[] = [
-    { name: 'username', label: 'Username (Email)', type: 'text', required: true, readOnly: Boolean(editing) },
-    { name: 'password', label: editing ? 'Password (leave blank to keep)' : 'Password', type: 'password' },
-    { name: 'fullName', label: 'Full Name', type: 'text' },
-    { name: 'email', label: 'Email', type: 'text', required: true },
-    { name: 'mobileNo', label: 'Mobile No', type: 'text' },
+    { name: 'username', label: t('Username (Email)'), type: 'text', required: true, readOnly: Boolean(editing) },
+    { name: 'password', label: editing ? t('Password (leave blank to keep)') : t('Password'), type: 'password' },
+    { name: 'fullName', label: t('Full Name'), type: 'text' },
+    { name: 'email', label: t('Email'), type: 'text', required: true },
+    { name: 'mobileNo', label: t('Mobile No'), type: 'text', numericOnly: true, maxLength: 10 },
     {
       name: 'role',
-      label: 'Role',
+      label: t('Role'),
       type: 'select',
       required: true,
       options: roles.map((r) => ({ label: r.role_name, value: r.role_name })),
     },
     {
       name: 'status',
-      label: 'Status',
+      label: t('Status'),
       type: 'select',
       required: true,
       options: [
-        { label: 'Active', value: 'ACTIVE' },
-        { label: 'Inactive', value: 'INACTIVE' },
+        { label: t('Active'), value: 'ACTIVE' },
+        { label: t('Inactive'), value: 'INACTIVE' },
       ],
     },
   ]
@@ -124,21 +126,21 @@ const UserMasterPage: React.FC = () => {
             ? values.password
             : undefined,
         })
-        toast.success('User updated successfully')
+        toast.success(t('User updated successfully'))
       } else {
         const normalizedUsername = values.username.trim()
 
         if (!emailPattern.test(normalizedUsername)) {
-          toast.error('Username must be a valid email address (example: name@example.com)')
+          toast.error(t('Username must be a valid email address (example: name@example.com)'))
           return
         }
 
         if (!organizationId) {
-          toast.error('Please select an organization first')
+          toast.error(t('Please select an organization first'))
           return
         }
         if (!values.password || values.password.length < 6) {
-          toast.error('Password must be at least 6 characters')
+          toast.error(t('Password must be at least 6 characters'))
           return
         }
         await createUser({
@@ -151,7 +153,7 @@ const UserMasterPage: React.FC = () => {
           role: values.role,
           status: values.status,
         })
-        toast.success('User created successfully')
+        toast.success(t('User created successfully'))
       }
 
       await loadData()
@@ -167,7 +169,7 @@ const UserMasterPage: React.FC = () => {
       setModalOpen(true)
     } catch (error: any) {
       console.error(error)
-      toast.error(error?.message || 'Failed to save user')
+      toast.error(error?.message || t('Failed to save user'))
     }
   }
 
@@ -175,49 +177,49 @@ const UserMasterPage: React.FC = () => {
     if (!confirmDelete) return
     try {
       await deleteUser(confirmDelete.id)
-      toast.success('User deleted successfully')
+      toast.success(t('User deleted successfully'))
       setConfirmDelete(null)
       await loadData()
     } catch (error: any) {
       console.error(error)
-      toast.error(error?.message || 'Failed to delete user')
+      toast.error(error?.message || t('Failed to delete user'))
       setConfirmDelete(null)
     }
   }
 
   const columns = [
-    { key: 'username', label: 'Username' },
-    { key: 'full_name', label: 'Full Name' },
-    { key: 'email', label: 'Email' },
-    { key: 'role', label: 'Role' },
+    { key: 'username', label: t('Username') },
+    { key: 'full_name', label: t('Full Name') },
+    { key: 'email', label: t('Email') },
+    { key: 'role', label: t('Role') },
     {
       key: 'labour_name',
-      label: 'Linked Labour',
-      render: (row: OrgUser) => row.labour_name ?? (row.labour_id ? 'Invalid mapping' : 'Not linked'),
+      label: t('Linked Labour'),
+      render: (row: OrgUser) => row.labour_name ?? (row.labour_id ? t('Invalid mapping') : t('Not linked')),
     },
     {
       key: 'status',
-      label: 'Status',
+      label: t('Status'),
       render: (row: OrgUser) => (
         <span className={`rounded-full px-2 py-0.5 text-[10px] ${String(row.status).toUpperCase() === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
-          {row.status}
+          {t(row.status === 'ACTIVE' || row.status === 'Active' ? 'Active' : 'Inactive')}
         </span>
       ),
     },
     {
       key: 'created_at',
-      label: 'Created Date',
+      label: t('Created Date'),
       render: (row: OrgUser) => formatDate(row.created_at),
     },
     {
       key: 'actions',
-      label: 'Actions',
+      label: t('Actions'),
       width: '180px',
       render: (row: OrgUser) => (
-        <div className="flex items-center gap-2">
+        <div className='flex items-center gap-2'>
           {can('users', 'edit') ? (
             <button
-              type="button"
+              type='button'
               onClick={() => { setEditing(row); setModalKey((key) => key + 1); setModalOpen(true) }}
               className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-3 py-1 text-xs font-medium text-white hover:bg-emerald-700"
             >
@@ -242,14 +244,14 @@ const UserMasterPage: React.FC = () => {
 
   return (
     <div>
-      <PageHeader title="User Master" breadcrumb={['Masters', 'User Master']} />
-      <Toolbar title="User Master" onAdd={can('users', 'create') ? () => { setEditing(null); setModalKey((key) => key + 1); setModalOpen(true) } : undefined} />
+      <PageHeader title={t('User Master')} breadcrumb={[t('Masters'), t('User Master')]} />
+      <Toolbar title={t('User Master')} onAdd={can('users', 'create') ? () => { setEditing(null); setModalKey((key) => key + 1); setModalOpen(true) } : undefined} />
       <SearchFilterPanel onSearch={setSearch} onClear={() => setSearch('')} />
       <DataGrid columns={columns} data={filtered} rowKey={(u: OrgUser) => u.id} loading={loading} />
       <MasterFormModal<UserFormValues>
         key={`user-modal-${modalKey}`}
         open={modalOpen}
-        title={editing ? 'Edit User' : 'Add User'}
+        title={editing ? t('Edit User') : t('Add User')}
         fields={fields}
         defaultValues={
           editing
@@ -277,9 +279,9 @@ const UserMasterPage: React.FC = () => {
       />
       <ConfirmDialog
         open={!!confirmDelete}
-        title="Delete user?"
-        description={confirmDelete ? `Are you sure you want to delete "${confirmDelete.username}"?` : ''}
-        confirmLabel="Delete"
+        title={t('Delete user?')}
+        description={confirmDelete ? t('Are you sure you want to delete {{name}}?', { name: confirmDelete.username }) : ''}
+        confirmLabel={t('Delete')}
         onConfirm={handleDelete}
         onCancel={() => setConfirmDelete(null)}
       />

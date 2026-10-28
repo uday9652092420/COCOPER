@@ -5,6 +5,7 @@
 
 import type React from 'react'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Bell, Building2, LogOut, Network } from 'lucide-react'
 import { useAuthStore } from '../../store/authStore'
 import { useUIStore, type LanguageCode } from '../../store/uiStore'
@@ -37,6 +38,7 @@ const languageOptions: { code: LanguageCode; label: string }[] = [
  * @description Top navigation bar used inside MainLayout.
  */
 export const TopBar: React.FC = () => {
+  const { t } = useTranslation()
   const {
     user,
     logout,
@@ -153,7 +155,7 @@ export const TopBar: React.FC = () => {
         <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-2xl bg-white shadow-md">
           <img
             src="logo.jpg"
-            alt="COCOPER Logo"
+            alt={t('COCOPER Logo')}
             className="h-full w-full object-cover"
           />
         </div>
@@ -163,7 +165,7 @@ export const TopBar: React.FC = () => {
             COCOPER
           </span>
           <span className="text-[10px] text-slate-500 md:text-[11px]">
-            Coconut Wholesale Management System
+            {t('Coconut Wholesale Management System')}
           </span>
         </div>
       </div>
@@ -199,10 +201,10 @@ export const TopBar: React.FC = () => {
             value={selectedBranchId}
             onChange={(e) => handleBranchChange(e.target.value)}
             className="max-w-[180px] rounded-full border-0 bg-transparent text-[11px] font-medium text-slate-700 focus:outline-none"
-            title="Select branch"
+            title={t('Select branch')}
           >
             {user?.isSuperAdmin ? (
-              <option value="">All Branches</option>
+              <option value="">{t('All Branches')}</option>
             ) : null}
 
             {branches.map((branch) => (
@@ -223,10 +225,10 @@ export const TopBar: React.FC = () => {
                 handleOrganizationChange(e.target.value)
               }
               className="max-w-[220px] rounded-full border-0 bg-transparent text-[11px] font-medium text-slate-700 focus:outline-none"
-              title="Select organization"
+              title={t('Select organization')}
             >
               <option value="">
-                All Organizations
+                {t('All Organizations')}
               </option>
 
               {organizations.map((org) => (
@@ -243,7 +245,7 @@ export const TopBar: React.FC = () => {
         ) : currentOrg ? (
           <div
             className="flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50/60 px-2 py-1"
-            title="Organization"
+            title={t('Organization')}
           >
             <Building2 className="h-3.5 w-3.5 text-emerald-600" />
 
@@ -256,13 +258,13 @@ export const TopBar: React.FC = () => {
 
         <div className="hidden flex-col text-right leading-tight md:flex">
           <span className="text-[11px] font-medium text-slate-800">
-            {user?.fullName || (user?.username ? user.username.split('@')[0] : 'Guest')}
+            {user?.fullName || (user?.username ? user.username.split('@')[0] : t('Guest'))}
           </span>
 
           <span className="text-[10px] text-slate-400">
             {user?.isSuperAdmin
-              ? 'Super Admin'
-              : user?.role ?? 'Administrator'}
+              ? t('Super Admin')
+              : user?.role ?? t('Administrator')}
           </span>
         </div>
 
@@ -274,7 +276,7 @@ export const TopBar: React.FC = () => {
           className="ml-1 inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-1 text-[10px] font-medium text-slate-700 shadow-sm hover:bg-slate-50 md:px-3 md:text-xs"
         >
           <LogOut className="h-3.5 w-3.5" />
-          Logout
+          {t('Logout')}
         </button>
       </div>
     </header>

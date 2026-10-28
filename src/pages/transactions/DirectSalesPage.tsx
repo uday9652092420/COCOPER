@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useForm, useFieldArray, type FieldValues } from 'react-hook-form'
 import { toast } from 'sonner'
 import {
@@ -98,13 +99,14 @@ const ReceiptPopup: React.FC<{
   onConfirm: () => void
   onCancel: () => void
 }> = ({ open, amount, onConfirm, onCancel }) => {
+  const { t } = useTranslation()
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-3">
       <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
-        <h2 className="text-sm font-semibold text-slate-900">Receipt Collection</h2>
+        <h2 className="text-sm font-semibold text-slate-900">{t('Receipt Collection')}</h2>
         <p className="mt-2 text-xs text-slate-600">
-          Customer type is <span className="font-semibold">Red</span>. Please collect cash receipt immediately for an amount of{' '}
+          {t('Customer type is')} <span className="font-semibold">Red</span>. Please collect cash receipt immediately for an amount of{' '}
           <span className="font-semibold text-emerald-700">{formatCurrency(amount)}</span>.
         </p>
         <div className="mt-4 flex justify-end gap-2 text-xs">
@@ -113,14 +115,14 @@ const ReceiptPopup: React.FC<{
             onClick={onCancel}
             className="rounded-full border border-slate-200 px-3 py-1.5 text-slate-700 hover:bg-slate-50"
           >
-            Close
+            {t('Close')}
           </button>
           <button
             type="button"
             onClick={onConfirm}
             className="rounded-full bg-[#2E7D32] px-4 py-1.5 font-semibold text-white shadow-sm hover:bg-[#256427]"
           >
-            Receipt Collected
+            {t('Receipt Collected')}
           </button>
         </div>
       </div>
@@ -147,6 +149,7 @@ const DirectSalesModal: React.FC<{
   gunnyBags: GunnyBagResponse[]
   generateDirectSaleNo: () => string
 }> = ({ open, onClose, onSave, onApprove, onPrint, existing, viewOnly = false, customers, branches, items, salesOrders, gunnyBags, generateDirectSaleNo }) => {
+  const { t } = useTranslation()
   const {
     register,
     control,
@@ -435,26 +438,26 @@ const DirectSalesModal: React.FC<{
           </div>
 
           <button type="button" onClick={onClose} className="rounded-full px-3 py-1 text-xs text-slate-500 hover:bg-slate-100">
-            Close
+            {t('Close')}
           </button>
         </div>
 
         <form onSubmit={handleSubmit(submit)} className="grid max-h-[80vh] grid-rows-[auto,1fr,auto] gap-3 overflow-y-auto px-5 py-4 text-xs">
           <div className="grid gap-3 md:grid-cols-5">
             {!selectedSalesOrderNo && <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-700">Direct Sale No</label>
+              <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Direct Sale No')}</label>
               <input readOnly className="w-full rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs" {...register('directSaleNo', { required: !selectedSalesOrderNo })} />
             </div>}
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-700">Invoice Date</label>
+              <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Invoice Date')}</label>
               <div className="relative">
-                <input placeholder="DD/MM/YYYY" readOnly={isReadOnly} className="w-full rounded-full border border-slate-200 px-3 py-1.5 pr-10 text-xs disabled:bg-slate-100" {...register('invoiceDate', { required: true })} />
+                <input placeholder={t('DD/MM/YYYY')} readOnly={isReadOnly} className="w-full rounded-full border border-slate-200 px-3 py-1.5 pr-10 text-xs disabled:bg-slate-100" {...register('invoiceDate', { required: true })} />
                 <input ref={invoiceDatePickerRef} type="date" className="absolute right-2 top-1/2 h-6 w-6 -translate-y-1/2 cursor-pointer opacity-0" onChange={(event) => setValue('invoiceDate', event.target.value.split('-').reverse().join('/'))} />
-                <button type="button" onClick={() => invoiceDatePickerRef.current?.showPicker?.()} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-600" aria-label="Open invoice date picker">&#128197;</button>
+                <button type="button" onClick={() => invoiceDatePickerRef.current?.showPicker?.()} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-600" aria-label={t('Open invoice date picker')}>&#128197;</button>
               </div>
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-700">Customer</label>
+              <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Customer')}</label>
               <select
                 disabled={isReadOnly}
                 className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs disabled:bg-slate-100"
@@ -467,12 +470,12 @@ const DirectSalesModal: React.FC<{
                   },
                 })}
               >
-                <option value="">Select customer</option>
+                <option value="">{t('Select customer')}</option>
                 {customers.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.type})</option>)}
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-700">Sales Order No</label>
+              <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Sales Order No')}</label>
               <select
                 className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs disabled:bg-slate-100 disabled:text-slate-400"
                 disabled={!customerId || isReadOnly}
@@ -496,47 +499,47 @@ const DirectSalesModal: React.FC<{
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-700">Branch</label>
+              <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Branch')}</label>
               <select disabled={isReadOnly} className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs disabled:bg-slate-100" {...register('branchId', { required: true })}>
-                <option value="">Select branch</option>
+                <option value="">{t('Select branch')}</option>
                 {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.branch_name}</option>)}
               </select>
             </div>
           </div>
 
           {!selectedSalesOrderNo && <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px]">
-            <span className="font-semibold text-slate-700">Quantity Mode</span>
+            <span className="font-semibold text-slate-700">{t('Quantity Mode')}</span>
             <div className="flex items-center gap-3 rounded-2xl border border-slate-100 bg-slate-50/70 px-3 py-2">
-              <label className="inline-flex items-center gap-2"><input type="radio" name="ds-mode" disabled={isReadOnly} checked={mode === 'tonage'} onChange={() => { if (isReadOnly) return; setMode('tonage'); linesField.fields.forEach((_, idx) => recalcLine(idx, 'tonage')) }} /><span>Tonnage</span></label>
-              <label className="inline-flex items-center gap-2"><input type="radio" name="ds-mode" disabled={isReadOnly} checked={mode === 'lessing'} onChange={() => { if (isReadOnly) return; setMode('lessing'); setPiecesMode(false); linesField.fields.forEach((_, idx) => recalcLine(idx, 'lessing', false)) }} /><span>Lessing</span></label>
+              <label className="inline-flex items-center gap-2"><input type="radio" name="ds-mode" disabled={isReadOnly} checked={mode === 'tonage'} onChange={() => { if (isReadOnly) return; setMode('tonage'); linesField.fields.forEach((_, idx) => recalcLine(idx, 'tonage')) }} /><span>{t('Tonnage')}</span></label>
+              <label className="inline-flex items-center gap-2"><input type="radio" name="ds-mode" disabled={isReadOnly} checked={mode === 'lessing'} onChange={() => { if (isReadOnly) return; setMode('lessing'); setPiecesMode(false); linesField.fields.forEach((_, idx) => recalcLine(idx, 'lessing', false)) }} /><span>{t('Lessing')}</span></label>
             </div>
-            {mode !== 'lessing' && <label className="inline-flex items-center gap-2"><input type="checkbox" name="ds-pieces-mode" disabled={isReadOnly} checked={piecesMode} onChange={(event) => { if (isReadOnly) return; const nextPiecesMode = event.target.checked; setPiecesMode(nextPiecesMode); linesField.fields.forEach((_, idx) => recalcLine(idx, mode, nextPiecesMode)) }} /><span>Pieces %</span></label>}
+            {mode !== 'lessing' && <label className="inline-flex items-center gap-2"><input type="checkbox" name="ds-pieces-mode" disabled={isReadOnly} checked={piecesMode} onChange={(event) => { if (isReadOnly) return; const nextPiecesMode = event.target.checked; setPiecesMode(nextPiecesMode); linesField.fields.forEach((_, idx) => recalcLine(idx, mode, nextPiecesMode)) }} /><span>{t('Pieces %')}</span></label>}
           </div>}
 
           <div className="mt-2 space-y-2">
             <div className="flex items-center justify-between">
-              <p className="text-[11px] font-medium text-slate-700">Sales Details</p>
+              <p className="text-[11px] font-medium text-slate-700">{t('Sales Details')}</p>
               {!selectedSalesOrderNo && !isReadOnly && <button
                 type="button"
                 onClick={() => linesField.append({ itemId: '', quantity: 0, discount: 0, piecesPercentage: 0, pieces: 0, actualQuantity: 0, salesPrice: 0, salesAmount: 0 })}
                 className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
               >
-                Add Line
+                {t('Add Line')}
               </button>}
             </div>
             <div className="max-h-[28vh] overflow-y-auto overflow-x-auto rounded-2xl border border-slate-100">
               <table className="min-w-full text-left text-[11px]">
                 <thead className="bg-slate-50 text-slate-500">
                   <tr>
-                    <th className="px-3 py-2">Item</th>
+                    <th className="px-3 py-2">{t('Item')}</th>
                     <th className="px-3 py-2">{mode === 'tonage' ? 'Quantity (Tons)' : 'Quantity (Pieces)'}</th>
-                    {mode !== 'lessing' && piecesMode && <th className="px-3 py-2">Pieces %</th>}
+                    {mode !== 'lessing' && piecesMode && <th className="px-3 py-2">{t('Pieces %')}</th>}
                     <th className="px-3 py-2">{mode === 'tonage' ? 'Discount (Kgs)' : 'Discount (Pieces)'}</th>
-                    <th className="px-3 py-2">Actual Quantity</th>
-                    <th className="px-3 py-2">Sales Price</th>
-                    <th className="px-3 py-2">Sales Amount</th>
-                    <th className="px-3 py-2">Pieces</th>
-                    {!selectedSalesOrderNo && <th className="px-3 py-2 text-right">Actions</th>}
+                    <th className="px-3 py-2">{t('Actual Quantity')}</th>
+                    <th className="px-3 py-2">{t('Sales Price')}</th>
+                    <th className="px-3 py-2">{t('Sales Amount')}</th>
+                    <th className="px-3 py-2">{t('Pieces')}</th>
+                    {!selectedSalesOrderNo && <th className="px-3 py-2 text-right">{t('Actions')}</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -549,7 +552,7 @@ const DirectSalesModal: React.FC<{
                           </div>
                         ) : (
                           <select className="w-full rounded-full border border-slate-200 px-2 py-1" {...register(`lines.${index}.itemId` as const, { required: true })}>
-                            <option value="">Select item</option>
+                            <option value="">{t('Select item')}</option>
                             {items.map((it) => (
                               <option key={it.id} value={it.id}>
                                 {it.name}
@@ -622,7 +625,7 @@ const DirectSalesModal: React.FC<{
                       </td>
                       {!selectedSalesOrderNo && !isReadOnly && <td className="px-3 py-1.5 text-right">
                         <button type="button" onClick={() => linesField.remove(index)} className="rounded-full border border-rose-100 bg-rose-50 px-2 py-1 text-[10px] text-rose-600 hover:bg-rose-100">
-                          Remove
+                          {t('Remove')}
                         </button>
                       </td>}
                     </tr>
@@ -630,7 +633,7 @@ const DirectSalesModal: React.FC<{
                 </tbody>
                 <tfoot>
                   <tr className="border-t bg-slate-50">
-                    <td colSpan={piecesMode ? 6 : 5} className="px-3 py-2 font-semibold text-slate-700">Total Sales Line Amount</td>
+                    <td colSpan={piecesMode ? 6 : 5} className="px-3 py-2 font-semibold text-slate-700">{t('Total Sales Line Amount')}</td>
                     <td className="px-3 py-2 font-semibold text-slate-700">{formatAmount(lineTotal)}</td>
                     <td colSpan={selectedSalesOrderNo ? 1 : 2} />
                   </tr>
@@ -644,13 +647,13 @@ const DirectSalesModal: React.FC<{
             <div className="space-y-3">
               <div>
                 <div className="mb-1 flex items-center justify-between">
-                  <label className="block text-[11px] font-medium text-slate-700">Gunny Bags</label>
+                  <label className="block text-[11px] font-medium text-slate-700">{t('Gunny Bags')}</label>
                   {!isReadOnly && <button
                     type="button"
                     onClick={() => gunnyField.append({ bagTypeId: '', bagBharthi: '', quantity: 0, rate: 0, amount: 0 })}
                     className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
                   >
-                    Add Bag
+                    {t('Add Bag')}
                   </button>}
                 </div>
 
@@ -658,12 +661,12 @@ const DirectSalesModal: React.FC<{
                   <table className="min-w-full text-left text-[11px]">
                     <thead className="bg-slate-50 text-slate-500">
                       <tr>
-                        <th className="px-3 py-2">Bag Type</th>
-                        <th className="px-3 py-2">Bag Bharthi</th>
-                        <th className="px-3 py-2">Quantity</th>
-                        <th className="px-3 py-2">Rate</th>
-                        <th className="px-3 py-2">Amount</th>
-                        <th className="px-3 py-2 text-right">Actions</th>
+                        <th className="px-3 py-2">{t('Bag Type')}</th>
+                        <th className="px-3 py-2">{t('Bag Bharthi')}</th>
+                        <th className="px-3 py-2">{t('Quantity')}</th>
+                        <th className="px-3 py-2">{t('Rate')}</th>
+                        <th className="px-3 py-2">{t('Amount')}</th>
+                        <th className="px-3 py-2 text-right">{t('Actions')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -677,7 +680,7 @@ const DirectSalesModal: React.FC<{
                                 onChange: () => recalcGunny(index, true),
                               })}
                             >
-                              <option value="">Select bag</option>
+                              <option value="">{t('Select bag')}</option>
                               {gunnyBags.map((b) => (
                                 <option key={b.id} value={b.id}>
                                   {b.name} ({b.size})
@@ -690,7 +693,7 @@ const DirectSalesModal: React.FC<{
                               type="text"
                               disabled={isApproved}
                               className="w-28 rounded-full border border-slate-200 px-2 py-1 disabled:bg-slate-100"
-                              placeholder="Bag Bharthi"
+                              placeholder={t('Bag Bharthi')}
                               {...register(`gunnyBags.${index}.bagBharthi` as const)}
                             />
                           </td>
@@ -725,7 +728,7 @@ const DirectSalesModal: React.FC<{
                           </td>
                           {!isReadOnly && <td className="px-3 py-1.5 text-right">
                             <button type="button" onClick={() => gunnyField.remove(index)} className="rounded-full border border-rose-100 bg-rose-50 px-2 py-1 text-[10px] text-rose-600 hover:bg-rose-100">
-                              Remove
+                              {t('Remove')}
                             </button>
                           </td>}
                         </tr>
@@ -746,8 +749,8 @@ const DirectSalesModal: React.FC<{
               </div>
 
               <div className="max-w-xs">
-                <p className="mb-1 text-[11px] font-medium text-slate-700">Additional Charges</p>
-                <label className="mb-1 block text-[11px] font-medium text-slate-700">Loading Charges</label>
+                <p className="mb-1 text-[11px] font-medium text-slate-700">{t('Additional Charges')}</p>
+                <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Loading Charges')}</label>
                 <input
                   type="number"
                   step="any"
@@ -769,17 +772,17 @@ const DirectSalesModal: React.FC<{
             {viewOnly ? (
               <div className="flex items-center gap-2">
                 <button type="button" onClick={() => onPrint?.(existing!)} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-                  Print
+                  {t('Print')}
                 </button>
                 <button type="button" onClick={onClose} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-                  Close
+                  {t('Close')}
                 </button>
               </div>
             ) : existing ? (
               <div className="flex items-center gap-2">
                 {!existing.approved && (
                   <button type="button" onClick={() => onApprove?.(existing)} className="rounded-full bg-[#0EA5A4] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#0b8b89]">
-                    Approve
+                    {t('Approve')}
                   </button>
                 )}
                 <button type="submit" disabled={existing.approved} className="rounded-full bg-[#2E7D32] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#256427] disabled:cursor-not-allowed disabled:bg-slate-300">
@@ -788,7 +791,7 @@ const DirectSalesModal: React.FC<{
               </div>
             ) : (
               <button type="submit" className="rounded-full bg-[#2E7D32] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#256427]">
-                Save
+                {t('Save')}
               </button>
             )}
           </div>
@@ -803,6 +806,7 @@ const DirectSalesModal: React.FC<{
  * @description Page displaying direct sales list and entry modal with Red-customer receipt rule.
  */
 const DirectSalesPage: React.FC = () => {
+  const { t } = useTranslation()
   const { selectedOrganizationId } = useAuthStore()
   const { can } = usePermissions()
   const canCreate = can('sales', 'create')
@@ -892,31 +896,31 @@ const DirectSalesPage: React.FC = () => {
   const columns: ColumnDef<DirectSales>[] = [
     {
       key: 'invoiceDate',
-      label: 'Invoice Date',
+      label: t('Invoice Date'),
       render: (row) => formatDate(row.invoiceDate),
     },
     {
       key: 'customerId',
-      label: 'Customer',
+      label: t('Customer'),
       render: (row) => masterCustomers.find((c) => c.id === row.customerId)?.name ?? mockCustomers.find((c) => c.id === row.customerId)?.name ?? '',
     },
     {
       key: 'customerType',
-      label: 'Type',
+      label: t('Type'),
     },
     {
       key: 'branchId',
-      label: 'Branch',
+      label: t('Branch'),
       render: (row) => masterBranches.find((b) => b.id === row.branchId)?.branch_name ?? '',
     },
     {
       key: 'invoiceTotal',
-      label: 'Invoice Total',
+      label: t('Invoice Total'),
       render: (row) => formatCurrency(row.invoiceTotal),
     },
     {
       key: 'actions',
-      label: 'Actions',
+      label: t('Actions'),
       width: 'w-[200px]',
       render: (row) => (
         <div className="flex justify-end">
@@ -963,18 +967,18 @@ const DirectSalesPage: React.FC = () => {
     link.download = 'direct-sales.xls'
     link.click()
     URL.revokeObjectURL(url)
-    toast.success('Direct sales exported to Excel.')
+    toast.success(t('Direct sales exported to Excel.'))
   }
 
   const printDirectSalesList = (asPdf = false) => {
     const rows = getSalesListRows()
     if (!rows.length) {
-      toast.info('No direct sales to print.')
+      toast.info(t('No direct sales to print.'))
       return
     }
     const win = window.open('', '_blank', 'width=1100,height=750')
     if (!win) {
-      toast.error('Popup blocked. Please allow popups and try again.')
+      toast.error(t('Popup blocked. Please allow popups and try again.'))
       return
     }
     const tableRows = rows.map((row) => `<tr><td>${escapeHtml(row.date)}</td><td>${escapeHtml(row.customer)}</td><td>${escapeHtml(row.type)}</td><td>${escapeHtml(row.branch)}</td><td class="right">${escapeHtml(row.total)}</td></tr>`).join('')
@@ -982,7 +986,7 @@ const DirectSalesPage: React.FC = () => {
     win.document.close()
     win.focus()
     setTimeout(() => win.print(), 300)
-    toast.success(asPdf ? 'Direct sales PDF is ready to save.' : 'Direct sales sent to print.')
+    toast.success(asPdf ? t('Direct sales PDF is ready to save.') : t('Direct sales sent to print.'))
   }
 
   const openAdd = () => {
@@ -999,7 +1003,7 @@ const DirectSalesPage: React.FC = () => {
         invoice = { ...editing, ...invoice, id: editing.id }
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to save direct sale')
+      toast.error(error instanceof Error ? error.message: t('Failed to save direct sale'))
       return
     }
     setRecords((prev) => {
@@ -1009,7 +1013,7 @@ const DirectSalesPage: React.FC = () => {
       }
       return [invoice, ...prev]
     })
-    toast.success(editing ? 'Direct sales updated.' : 'Direct sales saved.')
+    toast.success(editing ? t('Direct sales updated.') : t('Direct sales saved.'))
 
     if (requiresReceipt) {
       setReceiptAmount(invoice.invoiceTotal)
@@ -1023,9 +1027,9 @@ const DirectSalesPage: React.FC = () => {
     try {
       await approveDirectSale(row.id)
       setRecords((prev) => prev.map((item) => item.id === row.id ? { ...item, approved: true } : item))
-      toast.success('Direct sales approved.')
+      toast.success(t('Direct sales approved.'))
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to approve direct sale')
+      toast.error(error instanceof Error ? error.message: t('Failed to approve direct sale'))
     }
   }
 
@@ -1034,9 +1038,9 @@ const DirectSalesPage: React.FC = () => {
     try {
       await deleteDirectSale(confirmDelete.id)
       setRecords((prev) => prev.filter((x) => x.id !== confirmDelete.id))
-      toast.success('Direct sales deleted.')
+      toast.success(t('Direct sales deleted.'))
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to delete direct sale')
+      toast.error(error instanceof Error ? error.message: t('Failed to delete direct sale'))
       return
     } finally {
       setConfirmDelete(null)
@@ -1046,7 +1050,7 @@ const DirectSalesPage: React.FC = () => {
   const printDirectSale = (row: DirectSales) => {
     const win = window.open('', '_blank', 'width=900,height=700')
     if (!win) {
-      toast.error('Popup blocked. Please allow popups and try again.')
+      toast.error(t('Popup blocked. Please allow popups and try again.'))
       return
     }
 
@@ -1158,25 +1162,25 @@ const DirectSalesPage: React.FC = () => {
 
   const handleReceiptCancel = () => {
     setReceiptOpen(false)
-    toast.warning('Receipt not collected for Red customer. Please ensure cash collection.')
+    toast.warning(t('Receipt not collected for Red customer. Please ensure cash collection.'))
   }
 
   const handleReceiptConfirm = () => {
     setReceiptOpen(false)
-    toast.success('Receipt collection confirmed.')
+    toast.success(t('Receipt collection confirmed.'))
   }
 
   return (
     <div>
-      <PageHeader title="Direct Sales" breadcrumb={['Transactions', 'Direct Sales']} />
+      <PageHeader title={t('Direct Sales')} breadcrumb={[t('Transactions'), t('Direct Sales')]} />
       <Toolbar
         onAddNew={canCreate ? openAdd : undefined}
         onExportExcel={canPrint ? exportDirectSalesToExcel : undefined}
         onExportPdf={canPrint ? () => printDirectSalesList(true) : undefined}
         onPrint={canPrint ? () => printDirectSalesList(false) : undefined}
-        onRefresh={() => { void loadRecords(); toast.success('Direct sales list refreshed.') }}
+        onRefresh={() => { void loadRecords(); toast.success(t('Direct sales list refreshed.')) }}
       />
-      <SearchFilterPanel onSearchChange={setSearch} searchPlaceholder="Search by customer, branch, direct sale no..." />
+      <SearchFilterPanel onSearchChange={setSearch} searchPlaceholder={t('Search by customer, branch, direct sale no...')} />
       <DataGrid<DirectSales>
         data={paginatedRecords}
         columns={columns}
@@ -1214,10 +1218,10 @@ const DirectSalesPage: React.FC = () => {
 
       <ConfirmDialog
         open={!!confirmDelete}
-        title="Delete direct sales?"
+        title={t('Delete direct sales?')}
         description={confirmDelete ? `Are you sure you want to delete invoice dated ${formatDate(confirmDelete.invoiceDate)}? This cannot be undone.` : ''}
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        confirmLabel={t('Delete')}
+        cancelLabel={t('Cancel')}
         onConfirm={handleDelete}
         onCancel={() => setConfirmDelete(null)}
       />

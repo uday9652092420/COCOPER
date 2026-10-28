@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 /**
  * @file SupplierStatementPage.tsx
  * @description Organization-scoped supplier statement report.
@@ -61,6 +62,7 @@ function formatStatementCurrency(value: number): string {
 }
 
 const SupplierStatementPage: React.FC = () => {
+  const { t } = useTranslation()
   const { selectedOrganizationId } = useAuthStore()
   const [supplierOptions, setSupplierOptions] = useState<SupplierResponse[]>([])
   const [supplierId, setSupplierId] = useState('')
@@ -100,7 +102,7 @@ const SupplierStatementPage: React.FC = () => {
         setSupplierId('')
         setPurchaseInvoices([])
         setSupplierPayments([])
-        toast.error('Unable to load supplier statement data.')
+        toast.error(t('Unable to load supplier statement data.'))
       }
     }
 
@@ -189,11 +191,11 @@ const SupplierStatementPage: React.FC = () => {
   const supplierLabel = supplier?.name ?? ''
 
   const columns = [
-    { key: 'date', label: 'Date' },
-    { key: 'voucher', label: 'Voucher' },
-    { key: 'purchase', label: 'Purchase' },
-    { key: 'payment', label: 'Payment' },
-    { key: 'balance', label: 'Running Balance' },
+    { key: 'date', label: t('Date') },
+    { key: 'voucher', label: t('Voucher') },
+    { key: 'purchase', label: t('Purchase') },
+    { key: 'payment', label: t('Payment') },
+    { key: 'balance', label: t('Running Balance') },
   ]
 
   const getStatementValue = (row: SupplierStatementRow, key: string): string => {
@@ -207,58 +209,58 @@ const SupplierStatementPage: React.FC = () => {
   const exportStatementToExcel = () => {
     const headers = columns.map((column) => `<th>${escapeHtml(column.label)}</th>`).join('')
     const body = rows.map((row) => `<tr>${columns.map((column) => `<td>${escapeHtml(getStatementValue(row, column.key))}</td>`).join('')}</tr>`).join('')
-    const workbook = `<html><head><meta charset="UTF-8"></head><body><h1>Supplier Statement - ${escapeHtml(supplierLabel)}</h1><table border="1"><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></body></html>`
+    const workbook = `<html><head><meta charset="UTF-8"></head><body><h1>${t('Supplier Statement')} - ${escapeHtml(supplierLabel)}</h1><table border="1"><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></body></html>`
     const url = URL.createObjectURL(new Blob([workbook], { type: 'application/vnd.ms-excel' }))
     const link = document.createElement('a')
     link.href = url
     link.download = 'supplier-statement.xls'
     link.click()
     URL.revokeObjectURL(url)
-    toast.success('Supplier statement exported to Excel.')
+    toast.success(t('Supplier statement exported to Excel.'))
   }
 
   const printStatement = (asPdf = false) => {
     if (!rows.length) {
-      toast.info('No supplier statement transactions to print.')
+      toast.info(t('No supplier statement transactions to print.'))
       return
     }
     const win = window.open('', '_blank', 'width=1100,height=750')
     if (!win) {
-      toast.error('Popup blocked. Please allow popups and try again.')
+      toast.error(t('Popup blocked. Please allow popups and try again.'))
       return
     }
     const headers = columns.map((column) => `<th>${escapeHtml(column.label)}</th>`).join('')
     const body = rows.map((row) => `<tr>${columns.map((column) => `<td>${escapeHtml(getStatementValue(row, column.key))}</td>`).join('')}</tr>`).join('')
-    win.document.write(`<!DOCTYPE html><html><head><title>${asPdf ? 'Supplier Statement PDF' : 'Supplier Statement'}</title><style>body{font-family:Arial,sans-serif;margin:24px;color:#172033}h1{font-size:20px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#e2e8f0}</style></head><body><h1>Supplier Statement</h1><p>Supplier: ${escapeHtml(supplierLabel || '-')}</p><table><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></body></html>`)
+    win.document.write(`<!DOCTYPE html><html><head><title>${asPdf ? `${t('Supplier Statement')} PDF` : t('Supplier Statement')}</title><style>body{font-family:Arial,sans-serif;margin:24px;color:#172033}h1{font-size:20px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#e2e8f0}</style></head><body><h1>${t('Supplier Statement')}</h1><p>${t('Supplier')}: ${escapeHtml(supplierLabel || '-')}</p><table><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></body></html>`)
     win.document.close()
     win.focus()
     setTimeout(() => win.print(), 300)
-    toast.success(asPdf ? 'Supplier statement PDF is ready to save.' : 'Supplier statement sent to print.')
+    toast.success(asPdf ? t('Supplier statement PDF is ready to save.') : t('Supplier statement sent to print.'))
   }
 
   return (
     <div>
-      <PageHeader title="Supplier Statement" breadcrumb={['Reports', 'Supplier Statement']} />
+      <PageHeader title={t('Supplier Statement')} breadcrumb={[t('Reports'), t('Supplier Statement')]} />
       <Toolbar
-        onRefresh={() => { setRefreshToken((value) => value + 1); toast.success('Supplier statement refreshed.') }}
+        onRefresh={() => { setRefreshToken((value) => value + 1); toast.success(t('Supplier statement refreshed.')) }}
         onExportExcel={exportStatementToExcel}
         onExportPdf={() => printStatement(true)}
         onPrint={() => printStatement(false)}
       />
 
       <div className="mb-3 flex flex-wrap items-center gap-3 text-xs">
-        <label className="text-[11px] font-medium text-slate-700">Supplier</label>
+        <label className="text-[11px] font-medium text-slate-700">{t('Supplier')}</label>
         <select
           value={supplierId}
           onChange={(event) => setSupplierId(event.target.value)}
           className="min-w-[200px] rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs"
         >
-          <option value="">Select supplier</option>
+          <option value="">{t('Select supplier')}</option>
           {supplierOptions.map((item) => (
             <option key={item.id} value={item.id}>{item.name}</option>
           ))}
         </select>
-        <label className="text-[11px] font-medium text-slate-700">From Date</label>
+        <label className="text-[11px] font-medium text-slate-700">{t('From Date')}</label>
         <input
           type="date"
           value={fromDate}
@@ -266,7 +268,7 @@ const SupplierStatementPage: React.FC = () => {
           onChange={(event) => setFromDate(event.target.value)}
           className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs"
         />
-        <label className="text-[11px] font-medium text-slate-700">To Date</label>
+        <label className="text-[11px] font-medium text-slate-700">{t('To Date')}</label>
         <input
           type="date"
           value={toDate}
@@ -274,7 +276,7 @@ const SupplierStatementPage: React.FC = () => {
           onChange={(event) => setToDate(event.target.value)}
           className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs"
         />
-        {supplier ? <span className="rounded-full bg-emerald-50 px-3 py-1 text-[11px] text-emerald-800">Code: {supplier.code}</span> : null}
+        {supplier ? <span className="rounded-full bg-emerald-50 px-3 py-1 text-[11px] text-emerald-800">{t('Code')}: {supplier.code}</span> : null}
       </div>
 
       <div className="overflow-x-auto rounded-3xl border border-slate-100 bg-white/80 p-3 shadow-sm">
@@ -293,7 +295,7 @@ const SupplierStatementPage: React.FC = () => {
             <tr>
               {columns.map((column) => (
                 <td key={column.key} className="px-3 py-2">
-                  {column.key === 'date' ? 'Totals' : column.key === 'purchase' ? formatStatementCurrency(totalPurchase) : column.key === 'payment' ? formatStatementCurrency(totalPayment) : column.key === 'balance' ? formatStatementCurrency(closingBalance) : ''}
+                  {column.key === 'date' ? t('Totals') : column.key === 'purchase' ? formatStatementCurrency(totalPurchase) : column.key === 'payment' ? formatStatementCurrency(totalPayment) : column.key === 'balance' ? formatStatementCurrency(closingBalance) : ''}
                 </td>
               ))}
             </tr>
@@ -307,7 +309,7 @@ const SupplierStatementPage: React.FC = () => {
               disabled={safeCurrentPage === 1}
               className="rounded-md px-3 py-1.5 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Previous
+              {t('Previous')}
             </button>
             {Array.from({ length: totalPages }, (_, index) => index + 1).map((page) => (
               <button
@@ -326,7 +328,7 @@ const SupplierStatementPage: React.FC = () => {
               disabled={safeCurrentPage === totalPages}
               className="rounded-md px-3 py-1.5 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Next
+              {t('Next')}
             </button>
           </div>
         ) : null}

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 
 /**
  * @file MasterFormModal.tsx
@@ -116,6 +117,7 @@ export const MasterFormModal = <
   onClose,
   onSave,
 }: MasterFormModalProps<TValues>) => {
+  const { t } = useTranslation()
   /**
    * React Hook Form
    */
@@ -312,7 +314,7 @@ export const MasterFormModal = <
                     )}
                   >
                     <option value="">
-                      Select {field.label}
+                      {t('Select')} {field.label}
                     </option>
 
                     {field.options?.map((opt) => (
@@ -336,7 +338,7 @@ export const MasterFormModal = <
                     />
                     <button
                       type="button"
-                      aria-label={visiblePasswords[field.name] ? "Hide password" : "Show password"}
+                      aria-label={visiblePasswords[field.name] ? t('Hide password') : t('Show password')}
                       onClick={() => setVisiblePasswords((current) => ({
                         ...current,
                         [field.name]: !current[field.name],
@@ -372,7 +374,7 @@ export const MasterFormModal = <
                                 (field.required
                                   ? /^\d{10}$/.test(normalized)
                                   : normalized === "" || /^\d{10}$/.test(normalized)) ||
-                                "Enter exactly 10 digits"
+                                t('Enter exactly 10 digits')
                               );
                             }
                           : undefined,
@@ -397,7 +399,7 @@ export const MasterFormModal = <
                   field.name as keyof TValues
                 ] && (
                   <p className="mt-1 text-[10px] text-rose-500">
-                    {String(errors[field.name as keyof TValues]?.message ?? "Required")}
+                    {String(errors[field.name as keyof TValues]?.message ?? t('Required'))}
                   </p>
                 )}
               </div>
@@ -433,7 +435,7 @@ export const MasterFormModal = <
               onClick={handleReset}
               className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
             >
-              Reset
+              {t('Reset')}
             </button>
 
             <div className="flex gap-2">
@@ -445,7 +447,7 @@ export const MasterFormModal = <
                 )}
                 className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
               >
-                Save &amp; New
+                {t('Save & New')}
               </button>
 
               {/* Save */}
@@ -453,7 +455,7 @@ export const MasterFormModal = <
                 type="submit"
                 className="rounded-full bg-[#2E7D32] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#256427]"
               >
-                {title.toLowerCase().includes("edit") ? "Update" : "Save"}
+                {title.toLowerCase().includes(t("Edit").toLowerCase()) ? t("Update") : t("Save")}
               </button>
 
               {/* Close */}
@@ -462,7 +464,7 @@ export const MasterFormModal = <
                 onClick={onClose}
                 className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
               >
-                Close
+                {t('Close')}
               </button>
             </div>
           </div>

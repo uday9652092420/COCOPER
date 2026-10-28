@@ -4,11 +4,12 @@
  */
 
 import { create } from 'zustand'
+import i18n, { type AppLanguage } from '../i18n'
 
 /**
  * @description Supported language codes.
  */
-export type LanguageCode = 'en' | 'te' | 'ta' | 'kn' | 'hi'
+export type LanguageCode = AppLanguage
 
 /**
  * @description UI store state and actions.
@@ -25,7 +26,22 @@ interface UIState {
  */
 export const useUIStore = create<UIState>((set) => ({
   sidebarCollapsed: false,
-  language: 'en',
+  language: (() => {
+    const storedLanguage =
+      typeof localStorage === 'undefined'
+        ? null
+        : localStorage.getItem('cocoper_language')
+    return storedLanguage === 'te' ||
+      storedLanguage === 'ta' ||
+      storedLanguage === 'kn' ||
+      storedLanguage === 'hi'
+      ? storedLanguage
+      : 'en'
+  })(),
   toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
-  setLanguage: (language: LanguageCode) => set({ language }),
+  setLanguage: (language: LanguageCode) => {
+    localStorage.setItem('cocoper_language', language)
+    void i18n.changeLanguage(language)
+    set({ language })
+  },
 }))

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { PageHeader } from '../../components/common/PageHeader'
@@ -167,6 +168,7 @@ function resolveCustomerInvoiceBalances(
 }
 
 const CustomerReceiptPage: React.FC = () => {
+  const { t } = useTranslation()
   const { can } = usePermissions()
   const canCreate = can('customer-receipt', 'create')
   const canEdit = can('customer-receipt', 'edit')
@@ -262,7 +264,7 @@ const CustomerReceiptPage: React.FC = () => {
       setDirectSales(Array.isArray(directSaleData) ? directSaleData : Array.isArray(directSaleData.data) ? directSaleData.data : [])
     } catch (error) {
       console.error(error)
-      toast.error('Unable to load customer receipts data.')
+      toast.error(t('Unable to load customer receipts data.'))
       setRecords([])
       setCustomers([])
       setDirectSales([])
@@ -296,26 +298,26 @@ const CustomerReceiptPage: React.FC = () => {
   )
 
   const columns: ColumnDef<CustomerReceiptRow>[] = [
-    { key: 'receipt_no', label: 'Receipt No' },
+    { key: 'receipt_no', label: t('Receipt No') },
     {
       key: 'receipt_date',
-      label: 'Date',
+      label: t('Date'),
       render: (row) => formatDisplayDate(row.receipt_date),
     },
     {
       key: 'customer_id',
-      label: 'Customer',
+      label: t('Customer'),
       render: (row) => row.customer_name ?? customers.find((customer) => customer.id === row.customer_id)?.name ?? '',
     },
     {
       key: 'invoice_no',
-      label: 'Invoice No',
+      label: t('Invoice No'),
       render: (row) => row.invoice_no ?? '-',
     },
-    { key: 'payment_mode', label: 'Mode' },
+    { key: 'payment_mode', label: t('Mode') },
     {
       key: 'amount',
-      label: 'Amount',
+      label: t('Amount'),
       render: (row) => formatCurrency(Number(row.amount ?? 0)),
     },
   ]
@@ -340,13 +342,13 @@ const CustomerReceiptPage: React.FC = () => {
     link.download = 'customer-receipts.xls'
     link.click()
     URL.revokeObjectURL(url)
-    toast.success('Customer receipts exported to Excel.')
+    toast.success(t('Customer receipts exported to Excel.'))
   }
 
   const printCustomerReceipts = () => {
     const win = window.open('', '_blank', 'width=1100,height=750')
     if (!win) {
-      toast.error('Popup blocked. Please allow popups and try again.')
+      toast.error(t('Popup blocked. Please allow popups and try again.'))
       return
     }
 
@@ -441,7 +443,7 @@ const CustomerReceiptPage: React.FC = () => {
       })
       setModalOpen(true)
     } catch (error) {
-      toast.error('Unable to generate next receipt number.')
+      toast.error(t('Unable to generate next receipt number.'))
     }
   }
 
@@ -484,7 +486,7 @@ const CustomerReceiptPage: React.FC = () => {
       })
 
       if (invalidFile) {
-        toast.error('Attachment must be a JPG, PNG or PDF file.')
+        toast.error(t('Attachment must be a JPG, PNG or PDF file.'))
         return
       }
     }
@@ -519,17 +521,17 @@ const CustomerReceiptPage: React.FC = () => {
     }
 
     if (!values.customer_id) {
-      toast.error('Please select a customer.')
+      toast.error(t('Please select a customer.'))
       return
     }
 
     if (values.invoice_mode === 'Invoice by Invoice' && !values.invoice_no) {
-      toast.error('Please select an invoice number.')
+      toast.error(t('Please select an invoice number.'))
       return
     }
 
     if (!Number(values.amount) || Number(values.amount) <= 0) {
-      toast.error('Amount must be greater than zero.')
+      toast.error(t('Amount must be greater than zero.'))
       return
     }
 
@@ -542,12 +544,12 @@ const CustomerReceiptPage: React.FC = () => {
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.message ?? 'Unable to save receipt')
 
-      toast.success(editing ? 'Customer receipt updated.' : 'Customer receipt recorded.')
+      toast.success(editing ? t('Customer receipt updated.') : t('Customer receipt recorded.'))
       setModalOpen(false)
       setEditing(null)
       await loadData()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Unable to save receipt.')
+      toast.error(error instanceof Error ? error.message: t('Unable to save receipt.'))
     }
   }
 
@@ -560,11 +562,11 @@ const CustomerReceiptPage: React.FC = () => {
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.message ?? 'Unable to delete receipt')
-      toast.success('Receipt deleted.')
+      toast.success(t('Receipt deleted.'))
       setConfirmDelete(null)
       await loadData()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Unable to delete receipt.')
+      toast.error(error instanceof Error ? error.message: t('Unable to delete receipt.'))
     }
   }
 
@@ -576,17 +578,17 @@ const CustomerReceiptPage: React.FC = () => {
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.message ?? 'Unable to approve receipt')
-      toast.success(`${row.receipt_no} approved.`)
+      toast.success(t('Receipt {{receiptNumber}} approved.', { receiptNumber: row.receipt_no }))
       await loadData()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Unable to approve receipt.')
+      toast.error(error instanceof Error ? error.message: t('Unable to approve receipt.'))
     }
   }
 
   const printCustomerReceipt = (row: CustomerReceiptRow) => {
     const win = window.open('', '_blank', 'width=900,height=700')
     if (!win) {
-      toast.error('Popup blocked. Please allow popups and try again.')
+      toast.error(t('Popup blocked. Please allow popups and try again.'))
       return
     }
 
@@ -658,7 +660,7 @@ const CustomerReceiptPage: React.FC = () => {
 
   return (
     <div>
-      <PageHeader title="Customer Receipt" breadcrumb={['Transactions', 'Customer Receipt']} />
+      <PageHeader title={t('Customer Receipt')} breadcrumb={[t('Transactions'), t('Customer Receipt')]} />
       <Toolbar
         onAddNew={canCreate ? openAdd : undefined}
         onExportExcel={canPrint ? exportCustomerReceiptsToExcel : undefined}
@@ -669,7 +671,7 @@ const CustomerReceiptPage: React.FC = () => {
       />
       {columnChooserOpen ? (
         <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs shadow-sm">
-          <span className="font-medium text-slate-700">Show columns:</span>
+          <span className="font-medium text-slate-700">{t('Show columns:')}</span>
           {columns.map((column) => {
             const key = String(column.key)
             return (
@@ -686,7 +688,7 @@ const CustomerReceiptPage: React.FC = () => {
           })}
         </div>
       ) : null}
-      <SearchFilterPanel onSearchChange={setSearch} searchPlaceholder="Search by receipt no or customer..." />
+      <SearchFilterPanel onSearchChange={setSearch} searchPlaceholder={t('Search by receipt no or customer...')} />
 
       <DataGrid<CustomerReceiptRow>
         data={paginatedRecords}
@@ -714,7 +716,7 @@ const CustomerReceiptPage: React.FC = () => {
                 onClick={() => { setModalOpen(false); setEditing(null); setViewing(false) }}
                 className="rounded-full border border-slate-200 px-2 py-1 text-xs text-slate-700 hover:bg-slate-50"
               >
-                Close
+                {t('Close')}
               </button>
             </div>
             <form onSubmit={handleSubmit(onSubmit)} className="mt-3 max-h-[72vh] overflow-y-auto pr-1 text-xs">
@@ -722,16 +724,16 @@ const CustomerReceiptPage: React.FC = () => {
               <div className="space-y-3">
                 <div className="grid gap-3 md:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-slate-700">Receipt Number</label>
+                  <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Receipt Number')}</label>
                   <input className="w-full rounded-full border border-slate-200 px-3 py-1.5" {...register('receipt_no', { required: true })} />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-slate-700">Date</label>
+                  <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Date')}</label>
                   <div className="relative">
                     <input
                       type="text"
                       inputMode="numeric"
-                      placeholder="dd/mm/yyyy"
+                      placeholder={t('dd/mm/yyyy')}
                       className="w-full rounded-full border border-slate-200 px-3 py-1.5 pr-9"
                       {...register('receipt_date', {
                         required: true,
@@ -755,7 +757,7 @@ const CustomerReceiptPage: React.FC = () => {
                     />
                     <button
                       type="button"
-                      aria-label="Select date"
+                      aria-label={t('Select date')}
                       onClick={() => dateInputRef.current?.showPicker?.() ?? dateInputRef.current?.click()}
                       className="absolute inset-y-0 right-2 flex items-center justify-center text-slate-500 hover:text-slate-700"
                     >
@@ -768,27 +770,27 @@ const CustomerReceiptPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-slate-700">Customer</label>
+                  <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Customer')}</label>
                   <select className="w-full rounded-full border border-slate-200 px-3 py-1.5" {...register('customer_id', { required: true })}>
-                    <option value="">Select customer</option>
+                    <option value="">{t('Select customer')}</option>
                     {customers.map((customer) => {
                       const customerType = customer.type === 'Red' ? 'National' : customer.type
                       return <option key={customer.id} value={customer.id}>{customer.name} ({customerType})</option>
                     })}
                   </select>
-                  {errors.customer_id ? <p className="mt-1 text-[10px] text-rose-500">Required</p> : null}
+                  {errors.customer_id ? <p className="mt-1 text-[10px] text-rose-500">{t('Required')}</p> : null}
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-slate-700">Invoice Mode</label>
+                  <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Invoice Mode')}</label>
                   <select className="w-full rounded-full border border-slate-200 px-3 py-1.5" {...register('invoice_mode', { required: true })}>
-                    <option value="Invoice by Invoice">Invoice by Invoice</option>
-                    <option value="Cumulative">Cumulative</option>
+                    <option value="Invoice by Invoice">{t('Invoice by Invoice')}</option>
+                    <option value="Cumulative">{t('Cumulative')}</option>
                   </select>
 
                   {watchedInvoiceMode === 'Cumulative' && watchedCustomerId ? (
                     <p className="mt-1 text-[11px] text-slate-600">
-                      Total Invoices: <span className="font-medium">{formatAmount(cumulativeCustomerSummary.totalInvoices)}</span>
+                      {t('Total Invoices:')} <span className="font-medium">{formatAmount(cumulativeCustomerSummary.totalInvoices)}</span>
                       {' • '}
                       Paid: <span className="font-medium text-slate-700">{formatAmount(cumulativeCustomerSummary.paid)}</span>
                       {' • '}
@@ -800,9 +802,9 @@ const CustomerReceiptPage: React.FC = () => {
 
                 {watchedInvoiceMode === 'Invoice by Invoice' ? (
                   <div className="md:col-span-2">
-                    <label className="mb-1 block text-[11px] font-medium text-slate-700">Invoice No</label>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Invoice No')}</label>
                     <select className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs" {...register('invoice_no')}>
-                      <option value="">Select invoice</option>
+                      <option value="">{t('Select invoice')}</option>
                       {invoicesForCustomer.map((invoice) => {
                         const invoiceNo = invoice.directSaleNo ?? invoice.invoice_no ?? invoice.id
                         const invoiceValue = invoice.invoice_no ?? invoiceNo
@@ -811,7 +813,7 @@ const CustomerReceiptPage: React.FC = () => {
                     </select>
                     {selectedInvoice ? (
                       <p className="mt-1 text-[11px] text-slate-600">
-                        Invoice Total: <span className="font-medium">{formatAmount(Number(selectedInvoice.invoiceTotal ?? selectedInvoice.total ?? 0))}</span>
+                        {t('Invoice Total:')} <span className="font-medium">{formatAmount(Number(selectedInvoice.invoiceTotal ?? selectedInvoice.total ?? 0))}</span>
                         {' • '}
                         Paid: <span className="font-medium text-slate-700">{formatAmount(paidAmountBefore)}</span>
                         {' • '}
@@ -822,15 +824,15 @@ const CustomerReceiptPage: React.FC = () => {
                 ) : null}
 
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-slate-700">Payment Mode</label>
+                  <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Payment Mode')}</label>
                   <select className="w-full rounded-full border border-slate-200 px-3 py-1.5" {...register('payment_mode', { required: true })}>
-                    <option value="Cash">Cash</option>
-                    <option value="UPI">UPI</option>
+                    <option value="Cash">{t('Cash')}</option>
+                    <option value="UPI">{t('UPI')}</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-slate-700">Amount</label>
+                  <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Amount')}</label>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -844,12 +846,12 @@ const CustomerReceiptPage: React.FC = () => {
                   />
                   {watchedInvoiceMode === 'Invoice by Invoice' && selectedInvoice ? (
                     <p className="mt-1 text-[11px] text-slate-600">
-                      Outstanding after this payment: <span className="font-semibold text-emerald-700">{formatAmount(outstandingAfter)}</span>
+                      {t('Outstanding after this payment:')} <span className="font-semibold text-emerald-700">{formatAmount(outstandingAfter)}</span>
                     </p>
                   ) : null}
                   {watchedInvoiceMode === 'Cumulative' && watchedCustomerId ? (
                     <p className="mt-1 text-[11px] text-slate-600">
-                      Outstanding after this payment: <span className="font-semibold text-emerald-700">{formatAmount(cumulativeOutstandingAfter)}</span>
+                      {t('Outstanding after this payment:')} <span className="font-semibold text-emerald-700">{formatAmount(cumulativeOutstandingAfter)}</span>
                     </p>
                   ) : null}
                 </div>
@@ -857,7 +859,7 @@ const CustomerReceiptPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-slate-700">Payment Screenshot</label>
+                <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Payment Screenshot')}</label>
                 <div
                   onClick={() => attachmentInputRef.current?.click()}
                   onDragOver={(event) => {
@@ -874,7 +876,7 @@ const CustomerReceiptPage: React.FC = () => {
                 >
                   <div className="flex items-center justify-between gap-3">
                     <button type="button" className="rounded-full bg-slate-200 px-3 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-300">
-                      Choose file
+                      {t('Choose file')}
                     </button>
                     <span className="ml-3 truncate text-[11px] text-slate-600">{selectedAttachmentName}</span>
                   </div>
@@ -899,7 +901,7 @@ const CustomerReceiptPage: React.FC = () => {
                                     }}
                                     className="rounded-full border border-slate-200 bg-white px-2 py-1 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
                                   >
-                                    View
+                                    {t('View')}
                                   </button>
                                   <button
                                     type="button"
@@ -909,7 +911,7 @@ const CustomerReceiptPage: React.FC = () => {
                                     }}
                                     className="rounded-full border border-rose-200 bg-rose-50 px-2 py-1 text-[10px] font-medium text-rose-700 hover:bg-rose-100"
                                   >
-                                    Delete
+                                    {t('Delete')}
                                   </button>
                                 </div>
                               </div>
@@ -920,7 +922,7 @@ const CustomerReceiptPage: React.FC = () => {
                                   <embed src={url} type="application/pdf" className="h-28 w-full rounded-md" />
                                 )
                               ) : (
-                                <div className="rounded-md border border-dashed border-slate-200 bg-white p-3 text-[10px] text-slate-500">Preview unavailable for this file type.</div>
+                                <div className="rounded-md border border-dashed border-slate-200 bg-white p-3 text-[10px] text-slate-500">{t('Preview unavailable for this file type.')}</div>
                               )}
                             </div>
                           )
@@ -946,11 +948,11 @@ const CustomerReceiptPage: React.FC = () => {
                     }}
                   />
                 </div>
-                <p className="mt-1 text-[10px] text-slate-500">Accepted formats: JPG, PNG, PDF</p>
+                <p className="mt-1 text-[10px] text-slate-500">{t('Accepted formats: JPG, PNG, PDF')}</p>
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-slate-700">Remarks</label>
+                <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Remarks')}</label>
                 <input className="w-full rounded-full border border-slate-200 px-3 py-1.5" {...register('remarks')} />
               </div>
 
@@ -965,10 +967,10 @@ const CustomerReceiptPage: React.FC = () => {
 
       <ConfirmDialog
         open={!!confirmDelete}
-        title="Delete customer receipt?"
+        title={t('Delete customer receipt?')}
         description={confirmDelete ? `Are you sure you want to delete ${confirmDelete.receipt_no}? This cannot be undone.` : ''}
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        confirmLabel={t('Delete')}
+        cancelLabel={t('Cancel')}
         onConfirm={handleDelete}
         onCancel={() => setConfirmDelete(null)}
       />

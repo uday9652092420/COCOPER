@@ -45,6 +45,16 @@ export async function updateSalesOrder(
   organizationId: string,
   payload: SalesOrderUpdateDTO
 ) {
+  const status = String(payload.status ?? "").trim().toUpperCase();
+  if (payload.status !== undefined && status !== "DRAFT" && status !== "APPROVED") {
+    throw new AppError("Invalid Sales Order status.", 400);
+  }
+  if (status === "APPROVED") {
+    if (Object.keys(payload).some((key) => key !== "status")) {
+      throw new AppError("Approval requests may only change the Sales Order status.", 400);
+    }
+    return updateSalesOrderRepo(id, organizationId, { status: "Approved" });
+  }
   return updateSalesOrderRepo(id, organizationId, payload);
 }
 

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 /**
  * @file UserPermissionPage.tsx
  * @description Assign permissions to individual users (scoped by role).
@@ -70,6 +71,7 @@ const permissionSections: { title: string; codes: string[] }[] = [
 ]
 
 const UserPermissionPage: React.FC = () => {
+  const { t } = useTranslation()
   const [roles, setRoles] = useState<Role[]>([])
   const [users, setUsers] = useState<OrgUser[]>([])
   const [options, setOptions] = useState<PermissionOptions>({
@@ -92,7 +94,7 @@ const UserPermissionPage: React.FC = () => {
         setUsers(usersList)
         setOptions(optionsList)
       })
-      .catch(() => toast.error('Failed to load permission data'))
+      .catch(() => toast.error(t('Failed to load permission data')))
       .finally(() => setLoading(false))
   }, [])
 
@@ -218,17 +220,17 @@ const UserPermissionPage: React.FC = () => {
 
   const handleSave = async () => {
     if (!selectedUserId) {
-      toast.error('Please select a user')
+      toast.error(t('Please select a user'))
       return
     }
 
     try {
       setSaving(true)
       await setUserPermissions(selectedUserId, selectedCodes)
-      toast.success('Permissions saved successfully')
+      toast.success(t('Permissions saved successfully'))
     } catch (error: any) {
       console.error(error)
-      toast.error(error?.message || 'Failed to save permissions')
+      toast.error(error?.message || t('Failed to save permissions'))
     } finally {
       setSaving(false)
     }
@@ -238,10 +240,10 @@ const UserPermissionPage: React.FC = () => {
     return (
       <div>
         <PageHeader
-          title="User Permission"
-          breadcrumb={['Masters', 'User Permission']}
+          title={t('User Permission')}
+          breadcrumb={[t('Masters'), t('User Permission')]}
         />
-        <LoadingSpinner label="Loading permissions..." />
+        <LoadingSpinner label={t('Loading permissions...')} />
       </div>
     )
   }
@@ -249,8 +251,8 @@ const UserPermissionPage: React.FC = () => {
   return (
     <div>
       <PageHeader
-        title="User Permission"
-        breadcrumb={['Masters', 'User Permission']}
+        title={t('User Permission')}
+        breadcrumb={[t('Masters'), t('User Permission')]}
       />
 
       {/* Role + User selectors */}
@@ -266,7 +268,7 @@ const UserPermissionPage: React.FC = () => {
               onChange={(e) => setSelectedRole(e.target.value)}
               className="w-full min-w-[200px] rounded-full border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
             >
-              <option value="">All Roles</option>
+              <option value="">{t('All Roles')}</option>
               {roles.map((role) => (
                 <option key={role.id} value={role.role_name}>
                   {role.role_name}
@@ -285,7 +287,7 @@ const UserPermissionPage: React.FC = () => {
               onChange={(e) => setSelectedUserId(e.target.value)}
               className="w-full min-w-[200px] rounded-full border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
             >
-              <option value="">Select User</option>
+              <option value="">{t('Select User')}</option>
               {filteredUsers.map((user) => (
                 <option key={user.id} value={user.id}>
                   {user.full_name || user.username} ({user.username})
@@ -308,14 +310,14 @@ const UserPermissionPage: React.FC = () => {
 
       {!selectedUserId ? (
         <div className="rounded-2xl border border-slate-100 bg-white/90 p-8 text-center text-xs text-slate-500 shadow-sm">
-          Select a role and a user to manage their permissions.
+          {t('Select a role and a user to manage their permissions.')}
         </div>
       ) : (
         <>
         {options.capabilities.length > 0 && (
           <div className="mb-4 rounded-2xl border border-slate-100 bg-white/90 p-4 shadow-sm">
             <div className="mb-3 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-              App Access
+              {t('App Access')}
             </div>
             {options.capabilities.map((capability) => (
               <label
@@ -332,10 +334,7 @@ const UserPermissionPage: React.FC = () => {
               </label>
             ))}
             <p className="mt-3 text-[11px] text-slate-500">
-              Mobile App Login grants access to the main Cocoper mobile
-              application. Mobile App Labour Attendance independently grants
-              access to the Labour Attendance module. Either permission can be
-              enabled separately.
+              {t('Mobile App Login grants access to the main Cocoper mobile application. Mobile App Labour Attendance independently grants access to the Labour Attendance module. Either permission can be enabled separately.')}
             </p>
           </div>
         )}
@@ -345,7 +344,7 @@ const UserPermissionPage: React.FC = () => {
             <thead>
               <tr className="border-b border-slate-100 bg-slate-50/70">
                 <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  Module/Feature
+                  {t('Module/Feature')}
                 </th>
 
                 {options.actions.map((action) => {
@@ -424,7 +423,7 @@ const UserPermissionPage: React.FC = () => {
                         colSpan={options.actions.length + 1}
                         className="px-4 py-2 text-left text-[10px] font-semibold uppercase tracking-wide text-slate-400"
                       >
-                        Other
+                        {t('Other')}
                       </td>
                     </tr>
 

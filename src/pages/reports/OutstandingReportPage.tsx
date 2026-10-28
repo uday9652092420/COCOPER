@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 /**
  * @file OutstandingReportPage.tsx
  * @description Outstanding report summarising supplier and customer balances.
@@ -26,6 +27,7 @@ interface OutstandingRow {
  * @description Outstanding report page component.
  */
 const OutstandingReportPage: React.FC = () => {
+  const { t } = useTranslation()
   const rows = useMemo<OutstandingRow[]>(() => {
     const supplierRows: OutstandingRow[] = suppliers.map((s) => {
       const totalPurchases = purchaseInvoices.filter((p) => p.supplierId === s.id).reduce((sum, p) => sum + p.grandTotal, 0)
@@ -56,12 +58,12 @@ const OutstandingReportPage: React.FC = () => {
 
   return (
     <div>
-      <PageHeader title="Outstanding Report" breadcrumb={['Reports', 'Outstanding Report']} />
+      <PageHeader title={t('Outstanding Report')} breadcrumb={[t('Reports'), t('Outstanding Report')]} />
       <Toolbar
-        onExportExcel={() => toast.info('Exported outstanding report to Excel (mock).')}
-        onExportPdf={() => toast.info('Exported outstanding report to PDF (mock).')}
-        onPrint={() => toast.info('Sending outstanding report to printer (mock).')}
-        onRefresh={() => toast.success('Outstanding report refreshed.')}
+        onExportExcel={() => toast.info(t('Exported outstanding report to Excel (mock).'))}
+        onExportPdf={() => toast.info(t('Exported outstanding report to PDF (mock).'))}
+        onPrint={() => toast.info(t('Sending outstanding report to printer (mock).'))}
+        onRefresh={() => toast.success(t('Outstanding report refreshed.'))}
         onColumnChooser={undefined}
       />
 
@@ -69,16 +71,16 @@ const OutstandingReportPage: React.FC = () => {
         <table className="min-w-full text-left text-[11px]">
           <thead className="bg-slate-50 text-slate-500">
             <tr>
-              <th className="px-3 py-2">Type</th>
-              <th className="px-3 py-2">Code</th>
-              <th className="px-3 py-2">Name</th>
-              <th className="px-3 py-2">Outstanding</th>
+              <th className="px-3 py-2">{t('Type')}</th>
+              <th className="px-3 py-2">{t('Code')}</th>
+              <th className="px-3 py-2">{t('Name')}</th>
+              <th className="px-3 py-2">{t('Outstanding')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {rows.map((row) => (
               <tr key={`${row.type}-${row.code}`}>
-                <td className="px-3 py-1.5">{row.type}</td>
+                <td className="px-3 py-1.5">{t(row.type)}</td>
                 <td className="px-3 py-1.5">{row.code}</td>
                 <td className="px-3 py-1.5">{row.name}</td>
                 <td className="px-3 py-1.5">{formatCurrency(row.outstanding)}</td>
@@ -88,7 +90,7 @@ const OutstandingReportPage: React.FC = () => {
           <tfoot className="border-t border-slate-100 bg-slate-50 text-slate-700">
             <tr>
               <td className="px-3 py-2" colSpan={3}>
-                Total Outstanding
+                {t('Total Outstanding')}
               </td>
               <td className="px-3 py-2">{formatCurrency(totalOutstanding)}</td>
             </tr>

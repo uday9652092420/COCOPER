@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 /**
  * @file GunnyBagMasterPage.tsx
  * @description Gunny Bag Master CRUD Page with Bharthi Details.
@@ -280,6 +281,7 @@ const getErrorMessage = (
  */
 const GunnyBagMasterPage: React.FC =
   () => {
+  const { t } = useTranslation()
     const { can } =
       usePermissions();
 
@@ -485,7 +487,7 @@ const GunnyBagMasterPage: React.FC =
           const availableBranches = await getBranches();
           setBranches(Array.isArray(availableBranches) ? availableBranches : []);
         } catch (error: any) {
-          toast.error(getErrorMessage(error, "Failed to load branches"));
+          toast.error(getErrorMessage(error, t('Failed to load branches')));
           setBranches([]);
         }
       };
@@ -505,47 +507,47 @@ const GunnyBagMasterPage: React.FC =
         () => [
           {
             name: "code",
-            label: "Code",
+            label: t('Code'),
             type: "text",
             required: true,
             readOnly: true,
           },
           {
             name: "name",
-            label: "Name",
+            label: t('Name'),
             type: "text",
             required: true,
           },
           {
             name: "size",
-            label: "Size",
+            label: t('Size'),
             type: "text",
             required: true,
           },
           {
             name: "opening_stock",
-            label: "Opening Stock",
+            label: t('Opening Stock'),
             type: "number",
             readOnly: true,
           },
           {
             name: "rate_per_bag",
-            label: "Rate / Bag",
+            label: t('Rate / Bag'),
             type: "number",
             required: true,
           },
           {
             name: "status",
-            label: "Status",
+            label: t('Status'),
             type: "select",
             required: true,
             options: [
               {
-                label: "Active",
+                label: t('Active'),
                 value: "Active",
               },
               {
-                label: "Inactive",
+                label: t('Inactive'),
                 value: "Inactive",
               },
             ],
@@ -855,7 +857,7 @@ const GunnyBagMasterPage: React.FC =
             );
 
             toast.success(
-              "Gunny Bag updated successfully",
+              t('Gunny Bag updated successfully'),
               {
                 duration: 3000,
               }
@@ -878,7 +880,7 @@ const GunnyBagMasterPage: React.FC =
             );
 
             toast.success(
-              "Gunny Bag created successfully",
+              t('Gunny Bag created successfully'),
               {
                 duration: 3000,
               }
@@ -973,7 +975,7 @@ const GunnyBagMasterPage: React.FC =
           );
 
           toast.success(
-            "Gunny Bag deleted successfully",
+            t('Gunny Bag deleted successfully'),
             {
               duration: 3000,
             }
@@ -1019,25 +1021,25 @@ const GunnyBagMasterPage: React.FC =
         () => [
           {
             key: "code",
-            label: "Code",
+            label: t('Code'),
             width: "12%",
           },
 
           {
             key: "name",
-            label: "Name",
+            label: t('Name'),
             width: "22%",
           },
 
           {
             key: "size",
-            label: "Size",
+            label: t('Size'),
             width: "18%",
           },
 
           {
             key: "opening_stock",
-            label: "Total Stock",
+            label: t('Total Stock'),
             width: "12%",
             render: (
               row
@@ -1049,7 +1051,7 @@ const GunnyBagMasterPage: React.FC =
 
           {
             key: "rate_per_bag",
-            label: "Rate / Bag",
+            label: t('Rate / Bag'),
             width: "12%",
             render: (
               row
@@ -1059,7 +1061,7 @@ const GunnyBagMasterPage: React.FC =
 
           {
             key: "status",
-            label: "Status",
+            label: t('Status'),
             width: "10%",
             render: (
               row
@@ -1080,7 +1082,7 @@ const GunnyBagMasterPage: React.FC =
           },
 {
   key: "actions",
-  label: "Actions",
+  label: t('Actions'),
   width: "14%",
   render: (row) => (
     <div className="flex w-full items-center justify-start gap-2">
@@ -1147,10 +1149,10 @@ const GunnyBagMasterPage: React.FC =
                     <thead className="sticky top-0 border-b border-slate-200 bg-slate-50">
                       <tr>
                         <th className="px-3 py-2 text-left font-semibold text-slate-600">
-                          Branch
+                          {t('Branch')}
                         </th>
                         <th className="px-3 py-2 text-left font-semibold text-slate-600">
-                          Stock
+                          {t('Stock')}
                         </th>
                       </tr>
                     </thead>
@@ -1178,7 +1180,7 @@ const GunnyBagMasterPage: React.FC =
                                   [branch.id]: value ? Number(value) : 0,
                                 });
                               }}
-                              placeholder="0"
+                              placeholder={'0'}
                               className="w-full rounded border border-slate-200 px-2 py-1 text-xs text-slate-800 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
                             />
                           </td>
@@ -1189,7 +1191,7 @@ const GunnyBagMasterPage: React.FC =
                 </div>
               ) : (
                 <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] text-amber-600">
-                  No branches are available for the current organization.
+                  {t('No branches are available for the current organization.')}
                 </p>
               )}
               {/* Total Branches Stock */}
@@ -1197,7 +1199,7 @@ const GunnyBagMasterPage: React.FC =
                 <div className="mt-3 rounded-lg bg-[#F0F9FF] px-3 py-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-semibold text-slate-700">
-                      Total Branches Stock
+                      {t('Total Branches Stock')}
                     </span>
                     <span className="text-sm font-bold text-[#2E7D32]">
                       {totalBranchStock}
@@ -1298,8 +1300,8 @@ const GunnyBagMasterPage: React.FC =
     return (
       <>
         <PageHeader
-          title="Gunny Bag Master"
-          breadcrumb={["Masters", "Gunny Bag Master"]}
+          title={t('Gunny Bag Master')}
+          breadcrumb={[t('Masters'), t('Gunny Bag Master')]}
         />
 
         {/* ==================================================
@@ -1315,7 +1317,7 @@ const GunnyBagMasterPage: React.FC =
                 }
                 className="rounded-full bg-[#2E7D32] px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-[#256427] focus:outline-none focus:ring-2 focus:ring-[#2E7D32] focus:ring-offset-2"
               >
-                Add New Gunny Bag
+                {t('Add New Gunny Bag')}
               </button>
             </div>
           ) : null}
@@ -1400,14 +1402,14 @@ const GunnyBagMasterPage: React.FC =
           open={
             confirmOpen
           }
-          title="Delete Gunny Bag"
+          title={t('Delete Gunny Bag')}
           description={
             selectedToDelete
-              ? `Are you sure you want to delete "${selectedToDelete.name}"?`
+              ? t('Are you sure you want to delete {{name}}?', { name: selectedToDelete.name })
               : ""
           }
-          confirmLabel="Delete"
-          cancelLabel="Cancel"
+          confirmLabel={t('Delete')}
+          cancelLabel={t('Cancel')}
           onConfirm={
             confirmDelete
           }

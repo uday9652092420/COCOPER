@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 /**
  * @file RolesMasterPage.tsx
  * @description Roles Master maintenance screen.
@@ -29,6 +30,7 @@ interface RoleFormValues {
 }
 
 const RolesMasterPage: React.FC = () => {
+  const { t } = useTranslation()
   const { can } = usePermissions()
   const [records, setRecords] = useState<Role[]>([])
   const [loading, setLoading] = useState(true)
@@ -44,7 +46,7 @@ const RolesMasterPage: React.FC = () => {
       setRecords(await getRoles())
     } catch (error) {
       console.error(error)
-      toast.error('Failed to load roles')
+      toast.error(t('Failed to load roles'))
     } finally {
       setLoading(false)
     }
@@ -65,16 +67,16 @@ const RolesMasterPage: React.FC = () => {
   )
 
   const fields: FormFieldConfig[] = [
-    { name: 'roleName', label: 'Role Name', type: 'text', required: true },
-    { name: 'description', label: 'Description', type: 'textarea' },
+    { name: 'roleName', label: t('Role Name'), type: 'text', required: true },
+    { name: 'description', label: t('Description'), type: 'textarea' },
     {
       name: 'status',
-      label: 'Status',
+      label: t('Status'),
       type: 'select',
       required: true,
       options: [
-        { label: 'Active', value: 'ACTIVE' },
-        { label: 'Inactive', value: 'INACTIVE' },
+        { label: t('Active'), value: 'ACTIVE' },
+        { label: t('Inactive'), value: 'INACTIVE' },
       ],
     },
   ]
@@ -87,14 +89,14 @@ const RolesMasterPage: React.FC = () => {
           description: values.description,
           status: values.status,
         })
-        toast.success('Role updated successfully')
+        toast.success(t('Role updated successfully'))
       } else {
         await createRole({
           role_name: values.roleName,
           description: values.description,
           status: values.status,
         })
-        toast.success('Role created successfully')
+        toast.success(t('Role created successfully'))
       }
 
       await loadRoles()
@@ -110,7 +112,7 @@ const RolesMasterPage: React.FC = () => {
       setModalOpen(true)
     } catch (error: any) {
       console.error(error)
-      toast.error(error?.message || 'Failed to save role')
+      toast.error(error?.message || t('Failed to save role'))
     }
   }
 
@@ -118,48 +120,48 @@ const RolesMasterPage: React.FC = () => {
     if (!confirmDelete) return
     try {
       await deleteRole(confirmDelete.id)
-      toast.success('Role deleted successfully')
+      toast.success(t('Role deleted successfully'))
       setConfirmDelete(null)
       await loadRoles()
     } catch (error: any) {
       console.error(error)
-      toast.error(error?.message || 'Failed to delete role')
+      toast.error(error?.message || t('Failed to delete role'))
       setConfirmDelete(null)
     }
   }
 
   const columns = [
-    { key: 'role_name', label: 'Role Name' },
-    { key: 'description', label: 'Description' },
+    { key: 'role_name', label: t('Role Name') },
+    { key: 'description', label: t('Description') },
     {
       key: 'status',
-      label: 'Status',
+      label: t('Status'),
       render: (row: Role) => (
         <span className={`rounded-full px-2 py-0.5 text-[10px] ${row.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
-          {row.status}
+          {t(row.status === 'ACTIVE' || row.status === 'Active' ? 'Active' : 'Inactive')}
         </span>
       ),
     },
     {
       key: 'created_at',
-      label: 'Created Date',
+      label: t('Created Date'),
       render: (row: Role) => formatDate(row.created_at),
     },
     {
       key: 'actions',
-      label: 'Actions',
+      label: t('Actions'),
       width: '180px',
       render: (row: Role) => (
-        <div className="flex items-center gap-2">
+        <div className='flex items-center gap-2'>
           {can('roles', 'edit') ? (
             <button
-              type="button"
+              type='button'
               onClick={() => {
                 setEditing(row)
                 setModalKey((key) => key + 1)
                 setModalOpen(true)
               }}
-              className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-3 py-1 text-xs font-medium text-white hover:bg-emerald-700"
+              className='inline-flex items-center gap-2 rounded-full bg-emerald-600 px-3 py-1 text-xs font-medium text-white hover:bg-emerald-700'
             >
               <Edit2 className="h-3 w-3" />
               Edit
@@ -167,9 +169,9 @@ const RolesMasterPage: React.FC = () => {
           ) : null}
           {can('roles', 'delete') && !row.is_system_role ? (
             <button
-              type="button"
+              type='button'
               onClick={() => setConfirmDelete(row)}
-              className="inline-flex items-center gap-2 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100"
+              className='inline-flex items-center gap-2 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100'
             >
               <Trash2 className="h-3 w-3" />
               Delete
@@ -182,18 +184,18 @@ const RolesMasterPage: React.FC = () => {
 
   return (
     <div>
-      <PageHeader title="Roles Master" breadcrumb={['Masters', 'Roles Master']} />
-      <Toolbar title="Roles Master" onAdd={can('roles', 'create') ? () => { setEditing(null); setModalKey((key) => key + 1); setModalOpen(true) } : undefined} />
+      <PageHeader title={t('Roles Master')} breadcrumb={[t('Masters'), t('Roles Master')]} />
+      <Toolbar title={t('Roles Master')} onAdd={can('roles', 'create') ? () => { setEditing(null); setModalKey((key) => key + 1); setModalOpen(true) } : undefined} />
       <SearchFilterPanel onSearch={setSearch} onClear={() => setSearch('')} />
       <DataGrid columns={columns} data={filtered} rowKey={(r: Role) => r.id} loading={loading} />
       <MasterFormModal<RoleFormValues>
         key={`role-modal-${modalKey}`}
         open={modalOpen}
-        title={editing ? 'Edit Role' : 'Add Role'}
+        title={editing ? t('Edit Role') : t('Add Role')}
         fields={fields}
         defaultValues={
           editing
-            ? { roleName: editing.role_name, description: editing.description ?? '', status: (editing.status as 'ACTIVE' | 'INACTIVE') || 'ACTIVE' }
+            ? { roleName: editing.role_name, description: editing.description ?? '', status: (editing.status as 'ACTIVE' | 'INACTIVE') || t('ACTIVE') }
             : { roleName: '', description: '', status: 'ACTIVE' }
         }
         onClose={() => { setModalOpen(false); setEditing(null); setModalKey((key) => key + 1) }}
@@ -201,9 +203,9 @@ const RolesMasterPage: React.FC = () => {
       />
       <ConfirmDialog
         open={!!confirmDelete}
-        title="Delete role?"
-        description={confirmDelete ? `Are you sure you want to delete "${confirmDelete.role_name}"?` : ''}
-        confirmLabel="Delete"
+        title={t('Delete role?')}
+        description={confirmDelete ? t('Are you sure you want to delete {{name}}?', { name: confirmDelete.role_name }) : ''}
+        confirmLabel={t('Delete')}
         onConfirm={handleDelete}
         onCancel={() => setConfirmDelete(null)}
       />

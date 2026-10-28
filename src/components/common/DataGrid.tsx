@@ -8,6 +8,7 @@
 
 import React from 'react'
 import { Check, Eye, Edit2, Trash2, Printer } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
 /**
  * @interface ColumnDef
@@ -73,6 +74,7 @@ export function DataGrid<T>({
   isRowApproved,
   getRowClassName,
 }: DataGridProps<T>) {
+  const { t } = useTranslation()
   /**
    * @function resolveRowId
    * @description Provide a stable row id resolver supporting both getRowId and legacy rowKey props.
@@ -124,11 +126,11 @@ export function DataGrid<T>({
                 key={String(col.key)}
                 className={`px-3 py-2 text-left font-medium text-slate-600 ${col.width ?? ''}`}
               >
-                {col.label}
+                {t(col.label)}
               </th>
             ))}
             {(onView || onEdit || onApprove || onPrint || onDelete) ? (
-              <th className="w-40 px-3 py-2 text-right font-medium text-slate-600">Actions</th>
+              <th className="w-40 px-3 py-2 text-right font-medium text-slate-600">{t('Actions')}</th>
             ) : null}
           </tr>
         </thead>
@@ -137,13 +139,13 @@ export function DataGrid<T>({
           {loading ? (
             <tr>
               <td colSpan={columns.length + (onView || onEdit || onApprove || onPrint || onDelete ? 1 : 0)} className="px-4 py-8 text-center text-slate-500">
-                Loading...
+                {t('Loading...')}
               </td>
             </tr>
           ) : data.length === 0 ? (
             <tr>
               <td colSpan={columns.length + (onView || onEdit || onApprove || onPrint || onDelete ? 1 : 0)} className="px-4 py-8 text-center text-slate-500">
-                No records found.
+                {t('No records found.')}
               </td>
             </tr>
           ) : (
@@ -160,7 +162,7 @@ export function DataGrid<T>({
                   <div className="inline-flex items-center gap-2">
                     {onView ? (
                       <button
-                        title="View"
+                        title={t('View')}
                         onClick={() => onView(row)}
                         className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200"
                       >
@@ -170,7 +172,7 @@ export function DataGrid<T>({
 
                     {onEdit && !isRowApproved?.(row) ? (
                       <button
-                        title="Edit"
+                        title={t('Edit')}
                         onClick={() => onEdit(row)}
                         className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-50 text-sky-700 hover:bg-sky-100"
                       >
@@ -180,7 +182,7 @@ export function DataGrid<T>({
 
                     {onApprove && !isRowApproved?.(row) ? (
                       <button
-                        title="Approve"
+                        title={t('Approve')}
                         onClick={() => onApprove(row)}
                         className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
                       >
@@ -190,7 +192,7 @@ export function DataGrid<T>({
 
                     {onPrint ? (
                       <button
-                        title="Print"
+                        title={t('Print')}
                         onClick={() => onPrint(row)}
                         className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
                       >
@@ -200,7 +202,7 @@ export function DataGrid<T>({
 
                     {onDelete && !isRowApproved?.(row) ? (
                       <button
-                        title="Delete"
+                        title={t('Delete')}
                         onClick={() => onDelete(row)}
                         className="flex h-8 w-8 items-center justify-center rounded-full bg-rose-50 text-rose-700 hover:bg-rose-100"
                       >

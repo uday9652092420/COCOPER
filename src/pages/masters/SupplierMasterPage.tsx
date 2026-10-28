@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 /**
  * @file SupplierMasterPage.tsx
  * @description Supplier master maintenance screen.
@@ -149,6 +150,7 @@ status:
 
 
 const SupplierMasterPage:React.FC =()=>{
+  const { t } = useTranslation()
 
 const { can } = usePermissions();
 
@@ -254,7 +256,7 @@ catch(error){
 
 
 toast.error(
-"Failed to load suppliers"
+t('Failed to load suppliers')
 );
 
 
@@ -342,37 +344,37 @@ const columns=[
 
 {
 key:"code",
-label:"Code"
+label:t('Code')
 },
 
 
 {
 key:"name",
-label:"Name"
+label:t('Name')
 },
 
 
 {
 key:"type",
-label:"Type"
+label:t('Type')
 },
 
 
 {
 key:"contactPerson",
-label:"Contact Person"
+label:t('Contact Person')
 },
 
 
 {
 key:"mobile",
-label:"Mobile"
+label:t('Mobile')
 },
 
 
 {
   key: "openingBalance",
-  label: "Opening Balance",
+  label: t('Opening Balance'),
   render: (row: Supplier) =>
     Number(row.openingBalance).toLocaleString("en-IN", {
       minimumFractionDigits: 2,
@@ -385,7 +387,7 @@ label:"Mobile"
 {
 key:"status",
 
-label:"Status",
+label:t('Status'),
 
 render:(row:Supplier)=>(
 
@@ -411,7 +413,7 @@ row.status==="Active"
 `}
 >
 
-{row.status}
+{t(row.status === 'ACTIVE' || row.status === 'Active' ? 'Active' : 'Inactive')}
 
 </span>
 
@@ -424,7 +426,7 @@ row.status==="Active"
 {
 key:"createdAt",
 
-label:"Created Date",
+label:t('Created Date'),
 
 render:(row:Supplier)=>
 
@@ -437,7 +439,7 @@ formatDate(row.createdAt)
 {
 key:"actions",
 
-label:"Actions",
+label:t('Actions'),
 
 render:(row:Supplier)=>(
 
@@ -504,7 +506,7 @@ const fields:FormFieldConfig[]=[
 
 {
   name: "code",
-  label: "Supplier Code",
+  label: t('Supplier Code'),
   type: "text",
   required: true,
   readOnly: true,
@@ -513,7 +515,7 @@ const fields:FormFieldConfig[]=[
 
 {
 name:"name",
-label:"Supplier Name",
+label:t('Supplier Name'),
 type:"text",
 required:true
 },
@@ -522,24 +524,24 @@ required:true
 
 {
 name:"type",
-label:"Supplier Type",
+label:t('Supplier Type'),
 type:"select",
 required:true,
 
 options:[
 
 {
-label:"Local",
+label:t('Local'),
 value:"Local"
 },
 
 {
-label:"National",
+label:t('National'),
 value:"National"
 },
 
 {
-label:"International",
+label:t('International'),
 value:"International"
 }
 
@@ -551,7 +553,7 @@ value:"International"
 
 {
 name:"state",
-label:"State",
+label:t('State'),
 type:"select",
 required:false,
 options: INDIAN_STATES.map((state) => ({ label: state, value: state }))
@@ -561,7 +563,7 @@ options: INDIAN_STATES.map((state) => ({ label: state, value: state }))
 
 {
 name:"contactPerson",
-label:"Contact Person 1",
+label:t('Contact Person 1'),
 type:"text",
 required:false
 },
@@ -569,15 +571,17 @@ required:false
 
 {
 name:"contactNo1",
-label:"Contact No",
+label:t('Contact No'),
 type:"text",
-required:false
+required:false,
+  numericOnly:true,
+  maxLength:10
 },
 
 
 {
 name:"contactPerson1",
-label:"Contact Person 2",
+label:t('Contact Person 2'),
 type:"text",
 required:false
 },
@@ -586,29 +590,33 @@ required:false
 
 {
 name:"contactNo2",
-label:"Contact No",
+label:t('Contact No'),
 type:"text",
-required:false
+required:false,
+  numericOnly:true,
+  maxLength:10
 },
 
 {
 name:"contactPerson2",
-label:"Contact Person 3",
+label:t('Contact Person 3'),
 type:"text",
 required:false
 },
 
 {
 name:"contactNo3",
-label:"Contact No",
+label:t('Contact No'),
 type:"text",
-required:false
+required:false,
+  numericOnly:true,
+  maxLength:10
 },
 
 
 {
 name:"address",
-label:"Address",
+label:t('Address'),
 type:"textarea",
 required:false
 },
@@ -617,25 +625,29 @@ required:false
 
 {
 name:"mobile",
-label:"Mobile",
+label:t('Mobile'),
 type:"text",
-required:false
+required:false,
+  numericOnly:true,
+  maxLength:10
 },
 
 
 
 {
 name:"whatsapp",
-label:"WhatsApp",
+label:t('WhatsApp'),
 type:"text",
-required:false
+required:false,
+  numericOnly:true,
+  maxLength:10
 },
 
 
 
 {
 name:"opening_balance",
-label:"Opening Balance",
+label:t('Opening Balance'),
 type:"number",
 required:false
 },
@@ -644,19 +656,19 @@ required:false
 
 {
 name:"status",
-label:"Status",
+label:t('Status'),
 type:"select",
 required:true,
 
 options:[
 
 {
-label:"Active",
+label:t('Active'),
 value:"Active"
 },
 
 {
-label:"Inactive",
+label:t('Inactive'),
 value:"Inactive"
 }
 
@@ -703,7 +715,7 @@ const openAdd = async () => {
 
     setModalOpen(true);
   } catch (error: any) {
-    toast.error(error.message || "Failed to generate supplier code");
+    toast.error(error.message || t('Failed to generate supplier code'));
   }
 };
 
@@ -809,11 +821,11 @@ console.log("Editing:", editing);
 if (editing?.id) {
   await updateSupplier(editing.id, payload);
 
-  toast.success("Supplier updated successfully");
+  toast.success(t('Supplier updated successfully'));
 } else {
   await createSupplier(payload);
 
-  toast.success("Supplier created successfully");
+  toast.success(t('Supplier created successfully'));
 }
 
 
@@ -870,7 +882,7 @@ toast.error(
 
 error?.message ??
 
-"Supplier save failed"
+t('Supplier save failed')
 
 );
 
@@ -910,7 +922,7 @@ confirmDelete.id
 
 
 toast.success(
-"Supplier deleted"
+t('Supplier deleted')
 );
 
 
@@ -932,7 +944,7 @@ toast.error(
 
 error?.message ??
 
-"Delete failed"
+t('Delete failed')
 
 );
 
@@ -954,11 +966,11 @@ return(
 
 <PageHeader
 
-title="Supplier Master"
+title={t('Supplier Master')}
 
 breadcrumb={[
-"Masters",
-"Supplier Master"
+t('Masters'),
+t('Supplier Master')
 ]}
 
 />
@@ -967,7 +979,7 @@ breadcrumb={[
 
 <Toolbar
 
-title="Supplier Master"
+title={t('Supplier Master')}
 
 onAdd={can("supplier","create") ? openAdd : undefined}
 
@@ -1000,7 +1012,7 @@ text-slate-500
 "
 >
 
-Loading suppliers...
+{t('Loading suppliers...')}
 
 </div>
 
@@ -1200,7 +1212,7 @@ open={!!confirmDelete}
 
 
 
-title="Delete supplier?"
+title={t('Delete supplier?')}
 
 
 
@@ -1210,7 +1222,7 @@ confirmDelete
 
 ?
 
-`Are you sure you want to delete ${confirmDelete.name}?`
+t('Are you sure you want to delete {{name}}?', { name: confirmDelete.name })
 
 :
 
@@ -1220,10 +1232,10 @@ confirmDelete
 
 
 
-confirmLabel="Delete"
+confirmLabel={t('Delete')}
 
 
-cancelLabel="Cancel"
+cancelLabel={t('Cancel')}
 
 
 

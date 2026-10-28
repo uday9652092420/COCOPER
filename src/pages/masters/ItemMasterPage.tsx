@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 /**
  * @file ItemMasterPage.tsx
  * @description Item master maintenance screen.
@@ -53,6 +54,7 @@ interface BranchStockRow {
  * @description Item master maintenance screen.
  */
 const ItemMasterPage: React.FC = () => {
+  const { t } = useTranslation()
   const { can } = usePermissions()
   const [records, setRecords] = useState<ItemResponse[]>([])
   const [loading, setLoading] = useState(true)
@@ -88,7 +90,7 @@ const ItemMasterPage: React.FC = () => {
 
     setRecords(sortItemsByNewest(data));
   } catch (error: any) {
-    toast.error(error.message || "Failed to load items");
+    toast.error(error.message || t('Failed to load items'));
   } finally {
     setLoading(false);
   }
@@ -145,27 +147,27 @@ useEffect(() => {
   )
 
   const columns = [
-    { key: 'code', label: 'Code' },
-    { key: 'name', label: 'Name' },
-    { key: 'category', label: 'Category' },
-    { key: 'uom', label: 'UOM' },
+    { key: 'code', label: t('Code') },
+    { key: 'name', label: t('Name') },
+    { key: 'category', label: t('Category') },
+    { key: 'uom', label: t('UOM') },
     {
       key: 'status',
-      label: 'Status',
+      label: t('Status'),
       render: (row: ItemResponse) => (
         <span className={`rounded-full px-2 py-0.5 text-[10px] ${row.status === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
-          {row.status}
+          {t(row.status === 'ACTIVE' || row.status === 'Active' ? 'Active' : 'Inactive')}
         </span>
       ),
     },
     {
       key: 'createdAt',
-      label: 'Created Date',
+      label: t('Created Date'),
       render: (row: ItemResponse) => formatDate(row.created_at)
     },
     {
       key: 'actions',
-      label: 'Actions',
+      label: t('Actions'),
       width: '180px',
       render: (row: ItemResponse) => (
         <div className="flex items-center gap-2">
@@ -194,19 +196,19 @@ useEffect(() => {
   ]
 
   const fields: FormFieldConfig[] = [
-    { name: 'code', label: 'Item Code', type: 'text', required: true },
-    { name: 'name', label: 'Item Name', type: 'text', required: true },
-    { name: 'category', label: 'Category', type: 'text', required: true },
-    { name: 'uom', label: 'UOM', type: 'text', required: true },
-    { name: 'branchWiseStock', label: 'Opening Stock', type: 'number', required: true, readOnly: true },
+    { name: 'code', label: t('Item Code'), type: 'text', required: true },
+    { name: 'name', label: t('Item Name'), type: 'text', required: true },
+    { name: 'category', label: t('Category'), type: 'text', required: true },
+    { name: 'uom', label: t('UOM'), type: 'text', required: true },
+    { name: 'branchWiseStock', label: t('Opening Stock'), type: 'number', required: true, readOnly: true },
     {
       name: 'status',
-      label: 'Status',
+      label: t('Status'),
       type: 'select',
       required: true,
       options: [
-        { label: 'Active', value: 'Active' },
-        { label: 'Inactive', value: 'Inactive' },
+        { label: t('Active'), value: 'Active' },
+        { label: t('Inactive'), value: 'Inactive' },
       ],
     },
   ]
@@ -262,7 +264,7 @@ const openEdit = (row: ItemResponse) => {
     const stockTotal = branchStockRows.reduce((sum, row) => sum + (Number(row.stock) || 0), 0);
     const declaredStock = Number(values.branchWiseStock) || 0;
     if (Math.abs(stockTotal - declaredStock) > 0.000001) {
-      toast.error("Opening stock must equal the total branch stock.");
+      toast.error(t('Opening stock must equal the total branch stock.'));
       return;
     }
 
@@ -296,7 +298,7 @@ const openEdit = (row: ItemResponse) => {
         .map((row) => ({ branch_id: row.branchId, stock: Number(row.stock) || 0 }))
     );
 
-    toast.success(editing?.id ? "Item updated successfully" : "Item created successfully");
+    toast.success(editing?.id ? t('Item updated successfully') : t('Item created successfully'));
 
     await loadItems();
 
@@ -319,7 +321,7 @@ const openEdit = (row: ItemResponse) => {
       setBranchWiseStockTotal(0);
     }
   } catch (error: any) {
-    toast.error(error.message || "Operation failed");
+    toast.error(error.message || t('Operation failed'));
   }
 };
 
@@ -329,26 +331,26 @@ const openEdit = (row: ItemResponse) => {
   try {
     await deleteItem(confirmDelete.id);
 
-    toast.success("Item deleted successfully");
+    toast.success(t('Item deleted successfully'));
 
     await loadItems();
 
     setConfirmDelete(null);
   } catch (error: any) {
-    toast.error(error.message || "Delete failed");
+    toast.error(error.message || t('Delete failed'));
   }
 };
   return (
     <div>
-      <PageHeader title="Item Master" breadcrumb={['Masters', 'Item Master']} />
-      <Toolbar title="Item Master" onAdd={can('item', 'create') ? openAdd : undefined} />
+      <PageHeader title={t('Item Master')} breadcrumb={[t('Masters'), t('Item Master')]} />
+      <Toolbar title={t('Item Master')} onAdd={can('item', 'create') ? openAdd : undefined} />
       <SearchFilterPanel onSearch={setSearch} onClear={() => setSearch('')} />
       <DataGrid columns={columns} data={filtered} rowKey={(r: ItemResponse)=>r.id}
       
     />
       <MasterFormModal<ItemFormValues>
         open={modalOpen}
-        title={editing?.id ? 'Edit Item' : 'New Item'}
+        title={editing?.id ? t('Edit Item') : t('New Item')}
         widthClassName="max-w-3xl"
         fields={fields}
         defaultValues={
@@ -367,17 +369,17 @@ const openEdit = (row: ItemResponse) => {
                   <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
                     <div className="mb-2">
                       <label className="block text-[11px] font-semibold text-slate-700">Stock <span className="text-rose-500">*</span></label>
-                      <p className="mt-1 text-[10px] text-slate-500">Enter stock for each branch. The row total must match this value.</p>
+                      <p className="mt-1 text-[10px] text-slate-500">{t('Enter stock for each branch. The row total must match this value.')}</p>
                     </div>
                     <div className={`rounded-lg border border-slate-200 bg-white ${branchStockRows.length > 2 ? 'max-h-28 overflow-y-auto' : ''}`}>
                       <table className="min-w-full text-left text-[11px]">
                         <thead className="sticky top-0 bg-slate-100 text-slate-600">
                           <tr>
-                            <th className="px-3 py-2">Branch</th>
-                            <th className="px-3 py-2">Stock</th>
-                            <th className="px-3 py-2">Pieces</th>
-                            <th className="px-3 py-2">Base Cost</th>
-                            <th className="px-3 py-2 text-right">Action</th>
+                            <th className="px-3 py-2">{t('Branch')}</th>
+                            <th className="px-3 py-2">{t('Stock')}</th>
+                            <th className="px-3 py-2">{t('Pieces')}</th>
+                            <th className="px-3 py-2">{t('Base Cost')}</th>
+                            <th className="px-3 py-2 text-right">{t('Action')}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -387,7 +389,7 @@ const openEdit = (row: ItemResponse) => {
                             return (
                               <tr key={`${row.branchId}-${index}`} className="border-t border-slate-100">
                                 <td className="px-3 py-2 font-medium text-slate-700">
-                                  {branch?.branch_name || row.branchId || 'Branch'}
+                                  {branch?.branch_name || row.branchId || t('Branch')}
                                 </td>
                                 <td className="px-3 py-2">
                                   <input
@@ -396,7 +398,7 @@ const openEdit = (row: ItemResponse) => {
                                     value={row.stock}
                                     onChange={(event) => setBranchStockRows((rows) => rows.map((current, rowIndex) => rowIndex === index ? { ...current, stock: event.target.value } : current))}
                                     className="w-full rounded-full border border-slate-200 px-2 py-1 text-[11px]"
-                                    placeholder="0"
+                                    placeholder={'0'}
                                   />
                                 </td>
                                 <td className="px-3 py-2 text-slate-700">{Number(row.pieces || 0)}</td>
@@ -409,7 +411,7 @@ const openEdit = (row: ItemResponse) => {
                                       type="button"
                                       onClick={() => {
                                         if (Number(row.pieces) > 0) {
-                                          toast.warning("This branch still has pieces in stock and cannot be removed.");
+                                          toast.warning(t('This branch still has pieces in stock and cannot be removed.'));
                                           return;
                                         }
                                         setBranchStockRows((rows) => rows.filter((_, rowIndex) => rowIndex !== index));
@@ -423,11 +425,11 @@ const openEdit = (row: ItemResponse) => {
                               </tr>
                             );
                           })}
-                          {!branchStockRows.length && <tr><td colSpan={5} className="px-3 py-3 text-center text-slate-400">No branch stock rows</td></tr>}
+                          {!branchStockRows.length && <tr><td colSpan={5} className="px-3 py-3 text-center text-slate-400">{t('No branch stock rows')}</td></tr>}
                         </tbody>
                         <tfoot className="border-t border-slate-200 bg-slate-50">
                           <tr>
-                            <td className="px-3 py-2 font-semibold text-slate-700">Totals</td>
+                            <td className="px-3 py-2 font-semibold text-slate-700">{t('Totals')}</td>
                             <td className="px-3 py-2 font-semibold text-slate-700">{branchStockRows.reduce((sum, row) => sum + (Number(row.stock) || 0), 0)}</td>
                             <td className="px-3 py-2 font-semibold text-slate-700">{branchStockRows.reduce((sum, row) => sum + (Number(row.pieces) || 0), 0)}</td>
                             <td />
@@ -448,10 +450,10 @@ const openEdit = (row: ItemResponse) => {
       />
       <ConfirmDialog
         open={!!confirmDelete}
-        title="Delete item?"
-        description={confirmDelete ? `Are you sure you want to delete ${confirmDelete.name}? This cannot be undone.` : ''}
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        title={t('Delete item?')}
+        description={confirmDelete ? t('Are you sure you want to delete {{name}}? This cannot be undone.', { name: confirmDelete.name }) : ''}
+        confirmLabel={t('Delete')}
+        cancelLabel={t('Cancel')}
         onConfirm={handleDelete}
         onCancel={() => setConfirmDelete(null)}
       />

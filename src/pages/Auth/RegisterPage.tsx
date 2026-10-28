@@ -7,6 +7,7 @@ import type React from "react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useForm } from "react-hook-form";
+import { useTranslation } from "react-i18next";
 
 import {
   Building2,
@@ -84,6 +85,7 @@ interface RegisterFormValues {
  */
 const RegisterPage: React.FC = () => {
   const navigate = useNavigate();
+  const { t } = useTranslation();
 
   const [error, setError] =
     useState<string | null>(null);
@@ -265,8 +267,8 @@ const RegisterPage: React.FC = () => {
 
         setSuccess(
           organizationCode
-            ? `Organization registered successfully. Organization Code: ${organizationCode}`
-            : "Organization registration completed successfully."
+            ? t("Organization registered successfully. Organization Code: {{code}}", { code: organizationCode })
+            : t("Organization registration completed successfully.")
         );
 
         /**
@@ -285,7 +287,7 @@ const RegisterPage: React.FC = () => {
        */
       setError(
         result.message ||
-          "Unable to register organization."
+          t("Unable to register organization.")
       );
     } catch (error: unknown) {
       console.error(
@@ -329,7 +331,7 @@ const RegisterPage: React.FC = () => {
 
           setError(
             firstError ||
-              "Please check the registration details."
+              t("Please check the registration details.")
           );
 
           return;
@@ -348,7 +350,7 @@ const RegisterPage: React.FC = () => {
       }
 
       setError(
-        "Failed to register organization."
+        t("Failed to register organization.")
       );
     }
   };
@@ -368,13 +370,13 @@ const RegisterPage: React.FC = () => {
           >
             <ArrowLeft className="h-3.5 w-3.5" />
 
-            Back to Login
+            {t("Back to Login")}
           </button>
 
           <div className="flex items-center gap-3 text-white">
             <img
   src="logo.jpg"
-  alt="COCOPER Logo"
+  alt={t("COCOPER Logo")}
   className="h-10 w-10nded-2xl object-cover"
 />
 
@@ -384,7 +386,7 @@ const RegisterPage: React.FC = () => {
               </span>
 
               <span className="text-[10px] text-emerald-100">
-                Coconut Wholesale Management System
+                {t("Coconut Wholesale Management System")}
               </span>
             </div>
           </div>
@@ -402,11 +404,11 @@ const RegisterPage: React.FC = () => {
 
               <div>
                 <h1 className="text-xl font-semibold text-slate-900">
-                  Register Your Organization
+                  {t("Register Your Organization")}
                 </h1>
 
                 <p className="mt-1 text-xs text-slate-500">
-                  Create your organization account to get started with COCOPER ERP.
+                  {t("Create your organization account to get started with COCOPER ERP.")}
                 </p>
               </div>
             </div>
@@ -428,7 +430,7 @@ const RegisterPage: React.FC = () => {
                 <Building2 className="h-4 w-4 text-[#2E7D32]" />
 
                 <h2 className="text-sm font-semibold text-slate-800">
-                  Organization Information
+                  {t("Organization Information")}
                 </h2>
               </div>
 
@@ -437,7 +439,7 @@ const RegisterPage: React.FC = () => {
                 {/* Organization Code */}
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Organization Code*
+                    {t("Organization Code*")}
                   </label>
 
                   <div className="relative">
@@ -449,12 +451,12 @@ const RegisterPage: React.FC = () => {
                       )}
                       readOnly
                       className="w-full rounded-full border border-slate-200 bg-slate-50 py-2 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
-                      placeholder="Generated automatically"
+                      placeholder={t("Generated automatically")}
                     />
                   </div>
 
                   <p className="mt-1 text-[10px] text-slate-400">
-                    Generated automatically after registration
+                    {t("Generated automatically after registration")}
                   </p>
 
                   {errors.organizationCode && (
@@ -471,7 +473,7 @@ const RegisterPage: React.FC = () => {
                 {/* Organization Name */}
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Organization Name*
+                    {t("Organization Name*")}
                   </label>
 
                   <div className="relative">
@@ -482,11 +484,11 @@ const RegisterPage: React.FC = () => {
                         "organizationName",
                         {
                           required:
-                            "Organization Name is required",
+                            t("Organization Name is required"),
                         }
                       )}
                       className="w-full rounded-full border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
-                      placeholder="Enter organization name"
+                      placeholder={t("Enter organization name")}
                     />
                   </div>
 
@@ -504,7 +506,7 @@ const RegisterPage: React.FC = () => {
                 {/* Registration Number */}
                 <div className="md:col-span-2">
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Organization Registration No
+                    {t("Organization Registration No")}
                   </label>
 
                   <input
@@ -512,7 +514,7 @@ const RegisterPage: React.FC = () => {
                       "organizationRegistrationNo"
                     )}
                     className="w-full rounded-full border border-slate-200 bg-white py-2 px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
-                    placeholder="Enter registration number"
+                    placeholder={t("Enter registration number")}
                   />
                 </div>
               </div>
@@ -527,7 +529,7 @@ const RegisterPage: React.FC = () => {
                 <User2 className="h-4 w-4 text-[#2E7D32]" />
 
                 <h2 className="text-sm font-semibold text-slate-800">
-                  Contact & Login Information
+                  {t("Contact & Login Information")}
                 </h2>
               </div>
 
@@ -536,7 +538,7 @@ const RegisterPage: React.FC = () => {
                 {/* Contact Person Name */}
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Contact Person Name*
+                    {t("Contact Person Name*")}
                   </label>
 
                   <div className="relative">
@@ -547,11 +549,11 @@ const RegisterPage: React.FC = () => {
                         "contactPersonName",
                         {
                           required:
-                            "Contact Person Name is required",
+                            t("Contact Person Name is required"),
                         }
                       )}
                       className="w-full rounded-full border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
-                      placeholder="Enter contact person name"
+                      placeholder={t("Enter contact person name")}
                     />
                   </div>
 
@@ -569,7 +571,7 @@ const RegisterPage: React.FC = () => {
                 {/* User ID */}
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    User ID (Email)*
+                    {t("User ID (Email)*")}
                   </label>
 
                   <div className="relative">
@@ -580,16 +582,16 @@ const RegisterPage: React.FC = () => {
                         "userId",
                         {
                           required:
-                            "User ID is required",
+                            t("User ID is required"),
                           pattern: {
                             value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
                             message:
-                              "User ID must be a valid email address (example: name@example.com)",
+                              t("User ID must be a valid email address (example: name@example.com)"),
                           },
                         }
                       )}
                       className="w-full rounded-full border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
-                      placeholder="name@example.com"
+                      placeholder={t("name@example.com")}
                     />
                   </div>
 
@@ -606,7 +608,7 @@ const RegisterPage: React.FC = () => {
                 {/* Contact Number */}
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Contact No*
+                    {t("Contact No*")}
                   </label>
 
                   <div className="relative">
@@ -617,21 +619,21 @@ const RegisterPage: React.FC = () => {
                         "contactNo",
                         {
                           required:
-                            "Contact No is required",
+                            t("Contact No is required"),
 
                           pattern: {
                             value:
                               /^[0-9]{10}$/,
 
                             message:
-                              "Enter a valid 10 digit mobile number",
+                              t("Enter a valid 10 digit mobile number"),
                           },
                         }
                       )}
                       type="tel"
                       maxLength={10}
                       className="w-full rounded-full border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
-                      placeholder="Enter 10 digit contact number"
+                      placeholder={t("Enter 10 digit contact number")}
                     />
                   </div>
 
@@ -649,7 +651,7 @@ const RegisterPage: React.FC = () => {
                 {/* Email */}
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Organization Email*
+                    {t("Organization Email*")}
                   </label>
 
                   <div className="relative">
@@ -660,20 +662,20 @@ const RegisterPage: React.FC = () => {
                         "email",
                         {
                           required:
-                            "Organization Email is required",
+                            t("Organization Email is required"),
 
                           pattern: {
                             value:
                               /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
 
                             message:
-                              "Enter a valid email address",
+                              t("Enter a valid email address"),
                           },
                         }
                       )}
                       type="email"
                       className="w-full rounded-full border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
-                      placeholder="Enter organization email"
+                      placeholder={t("Enter organization email")}
                     />
                   </div>
 
@@ -690,7 +692,7 @@ const RegisterPage: React.FC = () => {
                 {/* Password */}
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Password*
+                    {t("Password*")}
                   </label>
 
                   <div className="relative">
@@ -701,21 +703,21 @@ const RegisterPage: React.FC = () => {
                         "password",
                         {
                           required:
-                            "Password is required",
+                            t("Password is required"),
 
                           minLength: {
                             value: 6,
 
                             message:
-                              "Password must be at least 6 characters",
+                              t("Password must be at least 6 characters"),
                           },
                         }
                       )}
                       type={showPassword ? "text" : "password"}
                       className="w-full rounded-full border border-slate-200 bg-white py-2 pl-8 pr-9 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
-                      placeholder="Create password"
+                      placeholder={t("Create password")}
                     />
-                    <button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((visible) => !visible)} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700">
+                    <button type="button" aria-label={showPassword ? t("Hide password") : t("Show password")} onClick={() => setShowPassword((visible) => !visible)} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700">
                       {showPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                     </button>
                   </div>
@@ -734,7 +736,7 @@ const RegisterPage: React.FC = () => {
                 {/* Confirm Password */}
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Confirm Password*
+                    {t("Confirm Password*")}
                   </label>
 
                   <div className="relative">
@@ -745,21 +747,21 @@ const RegisterPage: React.FC = () => {
                         "confirmPassword",
                         {
                           required:
-                            "Please confirm your password",
+                            t("Please confirm your password"),
 
                           validate: (
                             value
                           ) =>
                             value ===
                               watch("password") ||
-                            "Passwords do not match",
+                            t("Passwords do not match"),
                         }
                       )}
                       type={showConfirmPassword ? "text" : "password"}
                       className="w-full rounded-full border border-slate-200 bg-white py-2 pl-8 pr-9 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
-                      placeholder="Confirm password"
+                      placeholder={t("Confirm password")}
                     />
-                    <button type="button" aria-label={showConfirmPassword ? "Hide password" : "Show password"} onClick={() => setShowConfirmPassword((visible) => !visible)} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700">
+                    <button type="button" aria-label={showConfirmPassword ? t("Hide password") : t("Show password")} onClick={() => setShowConfirmPassword((visible) => !visible)} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700">
                       {showConfirmPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                     </button>
                   </div>
@@ -786,7 +788,7 @@ const RegisterPage: React.FC = () => {
                 <MapPin className="h-4 w-4 text-[#2E7D32]" />
 
                 <h2 className="text-sm font-semibold text-slate-800">
-                  Organization Address
+                  {t("Organization Address")}
                 </h2>
               </div>
 
@@ -795,7 +797,7 @@ const RegisterPage: React.FC = () => {
                 {/* Address Line 1 */}
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Address Line 1*
+                    {t("Address Line 1*")}
                   </label>
 
                   <input
@@ -803,11 +805,11 @@ const RegisterPage: React.FC = () => {
                       "addressLine1",
                       {
                         required:
-                          "Address Line 1 is required",
+                          t("Address Line 1 is required"),
                       }
                     )}
                     className="w-full rounded-full border border-slate-200 bg-white py-2 px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
-                    placeholder="Enter address line 1"
+                    placeholder={t("Enter address line 1")}
                   />
 
                   {errors.addressLine1 && (
@@ -824,7 +826,7 @@ const RegisterPage: React.FC = () => {
                 {/* Address Line 2 */}
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Address Line 2
+                    {t("Address Line 2")}
                   </label>
 
                   <input
@@ -832,26 +834,26 @@ const RegisterPage: React.FC = () => {
                       "addressLine2"
                     )}
                     className="w-full rounded-full border border-slate-200 bg-white py-2 px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
-                    placeholder="Apartment, building, landmark etc."
+                    placeholder={t("Apartment, building, landmark etc.")}
                   />
                 </div>
 
                 {/* Street */}
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Street*
+                    {t("Street*")}
                   </label>
 
                   <input
                     {...register("street", {
-                      required: "Street is required",
+                      required: t("Street is required"),
                     })}
                     className="w-full rounded-full border border-slate-200 bg-white py-2 px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
-                    placeholder="Enter street"
+                    placeholder={t("Enter street")}
                   />
 
                   <p className="mt-1 text-[10px] text-slate-400">
-                    Saved as a separate organization address field.
+                    {t("Saved as a separate organization address field.")}
                   </p>
 
                   {errors.street && (
@@ -867,7 +869,7 @@ const RegisterPage: React.FC = () => {
                 {/* City */}
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    City*
+                    {t("City*")}
                   </label>
 
                   <input
@@ -875,11 +877,11 @@ const RegisterPage: React.FC = () => {
                       "city",
                       {
                         required:
-                          "City is required",
+                          t("City is required"),
                       }
                     )}
                     className="w-full rounded-full border border-slate-200 bg-white py-2 px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
-                    placeholder="Enter city"
+                    placeholder={t("Enter city")}
                   />
 
                   {errors.city && (
@@ -895,7 +897,7 @@ const RegisterPage: React.FC = () => {
                 {/* Pincode */}
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Pincode*
+                    {t("Pincode*")}
                   </label>
 
                   <input
@@ -903,14 +905,14 @@ const RegisterPage: React.FC = () => {
                       "pincode",
                       {
                         required:
-                          "Pincode is required",
+                          t("Pincode is required"),
 
                         pattern: {
                           value:
                             /^[0-9]{6}$/,
 
                           message:
-                            "Enter a valid 6 digit pincode",
+                            t("Enter a valid 6 digit pincode"),
                         },
                       }
                     )}
@@ -918,7 +920,7 @@ const RegisterPage: React.FC = () => {
                     inputMode="numeric"
                     maxLength={6}
                     className="w-full rounded-full border border-slate-200 bg-white py-2 px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
-                    placeholder="Enter 6 digit pincode"
+                    placeholder={t("Enter 6 digit pincode")}
                   />
 
                   {errors.pincode && (
@@ -935,7 +937,7 @@ const RegisterPage: React.FC = () => {
                 {/* State */}
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    State*
+                    {t("State*")}
                   </label>
 
                   <select
@@ -943,13 +945,13 @@ const RegisterPage: React.FC = () => {
                       "state",
                       {
                         required:
-                          "State is required",
+                          t("State is required"),
                       }
                     )}
                     className="w-full rounded-full border border-slate-200 bg-white py-2 px-3 text-xs text-slate-900 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
                   >
                     <option value="">
-                      Select State
+                      {t("Select State")}
                     </option>
 
                     {INDIAN_STATES.map((state) => (
@@ -975,7 +977,7 @@ const RegisterPage: React.FC = () => {
                 {/* Country */}
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    Country*
+                    {t("Country*")}
                   </label>
 
                   <input
@@ -983,11 +985,11 @@ const RegisterPage: React.FC = () => {
                       "country",
                       {
                         required:
-                          "Country is required",
+                          t("Country is required"),
                       }
                     )}
                     className="w-full rounded-full border border-slate-200 bg-white py-2 px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
-                    placeholder="Enter country"
+                    placeholder={t("Enter country")}
                   />
 
                   {errors.country && (
@@ -1025,8 +1027,8 @@ const RegisterPage: React.FC = () => {
                 className="inline-flex flex-1 items-center justify-center rounded-full bg-[#2E7D32] px-4 py-2.5 text-xs font-semibold text-white shadow-md transition hover:bg-[#256427] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isSubmitting
-                  ? "Registering..."
-                  : "Register Organization"}
+                  ? t("Registering...")
+                  : t("Register Organization")}
               </button>
 
               <button
@@ -1036,7 +1038,7 @@ const RegisterPage: React.FC = () => {
                 }
                 className="inline-flex items-center justify-center rounded-full border border-slate-200 bg-white px-5 py-2.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
               >
-                Cancel
+                {t("Cancel")}
               </button>
             </div>
 
@@ -1050,7 +1052,7 @@ const RegisterPage: React.FC = () => {
                 }
                 className="font-medium text-[#2E7D32] hover:underline"
               >
-                Sign in
+                {t("Sign in")}
               </button>
             </p>
           </form>

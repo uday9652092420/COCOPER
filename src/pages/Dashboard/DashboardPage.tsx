@@ -22,6 +22,7 @@ import { API } from '../../config/api'
 import { getOrgHeader } from '../../utils/apiHeaders'
 import { onScopeChange } from '../../utils/scopeEvents'
 import { useAuthStore } from '../../store/authStore'
+import { useTranslation } from 'react-i18next'
 
 interface CustomerReceipt {
   customer_id: string
@@ -66,6 +67,7 @@ const monthLabels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
  * @description Dashboard page component with KPIs and charts.
  */
 const DashboardPage: React.FC = () => {
+  const { t } = useTranslation()
   const { selectedOrganizationId } = useAuthStore()
   const [loading, setLoading] = useState(true)
   const [dashboardStats, setDashboardStats] = useState<DashboardStats>({
@@ -93,7 +95,7 @@ const DashboardPage: React.FC = () => {
           getLoadingDispatches(),
           fetch(`${API}/customer-receipts`, { headers: getOrgHeader() }),
         ])
-        if (!receiptsResponse.ok) throw new Error('Unable to load customer receipts.')
+        if (!receiptsResponse.ok) throw new Error(t('Unable to load customer receipts.'))
         const receiptPayload = await receiptsResponse.json()
         const receipts: CustomerReceipt[] = Array.isArray(receiptPayload.data) ? receiptPayload.data : []
         const scopedSuppliers = selectedOrganizationId
@@ -168,52 +170,52 @@ const DashboardPage: React.FC = () => {
 
     void loadDashboardStats()
     return onScopeChange(() => { void loadDashboardStats() })
-  }, [selectedOrganizationId])
+  }, [selectedOrganizationId, t])
 
   const monthlyPurchase = useMemo(
     () => monthLabels.map((month, idx) => ({
-        month,
+        month: t(month),
         value: purchaseInvoices
           .filter((invoice) => new Date(normalizeDate(invoice.invoiceDate)).getMonth() === idx)
           .reduce((sum, invoice) => sum + Number(invoice.grandTotal || 0), 0) / 1000,
       })),
-    [purchaseInvoices, selectedOrganizationId]
+    [purchaseInvoices, selectedOrganizationId, t]
   )
 
   const monthlySales = useMemo(
     () => monthLabels.map((month, idx) => ({
-        month,
+        month: t(month),
         value: directSales
           .filter((sale) => new Date(normalizeDate(sale.invoiceDate)).getMonth() === idx)
           .reduce((sum, sale) => sum + Number(sale.invoiceTotal || 0), 0) / 1000,
       })),
-    [directSales, selectedOrganizationId]
+    [directSales, selectedOrganizationId, t]
   )
 
   if (loading) {
     return (
       <div>
-        <PageHeader title="Dashboard" breadcrumb={['Home', 'Dashboard']} />
-        <LoadingSpinner label="Loading dashboard metrics..." />
+        <PageHeader title={t('Dashboard')} breadcrumb={[t('Home'), t('Dashboard')]} />
+        <LoadingSpinner label={t('Loading dashboard metrics...')} />
       </div>
     )
   }
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Dashboard" breadcrumb={['Home', 'Dashboard']} />
+      <PageHeader title={t('Dashboard')} breadcrumb={[t('Home'), t('Dashboard')]} />
 
       <div className="grid gap-3 md:grid-cols-3 lg:grid-cols-6">
-        <StatCard label="Total Suppliers" value={dashboardStats.suppliers.toString()} icon={<Factory className="h-4 w-4" />} accentClassName="bg-emerald-100 text-emerald-700" />
-        <StatCard label="Total Customers" value={dashboardStats.customers.toString()} icon={<UserCircle2 className="h-4 w-4" />} accentClassName="bg-lime-100 text-lime-700" />
-        <StatCard label="Today's Purchase" value={formatCurrency(dashboardStats.todaysPurchase)} icon={<ShoppingBag className="h-4 w-4" />} accentClassName="bg-blue-100 text-blue-700" />
-        <StatCard label="Today's Sales" value={formatCurrency(dashboardStats.todaysSales)} icon={<ReceiptIndianRupee className="h-4 w-4" />} accentClassName="bg-amber-100 text-amber-700" />
-        <StatCard label="Pending Dispatch" value={dashboardStats.pendingDispatch.toString()} icon={<Truck className="h-4 w-4" />} accentClassName="bg-violet-100 text-violet-700" />
-        <StatCard label="Customer Outstanding Amount" value={formatCurrency(dashboardStats.customerOutstanding)} icon={<CircleDollarSign className="h-4 w-4" />} accentClassName="bg-rose-100 text-rose-700" />
+        <StatCard label={t('Total Suppliers')} value={dashboardStats.suppliers.toString()} icon={<Factory className="h-4 w-4" />} accentClassName="bg-emerald-100 text-emerald-700" />
+        <StatCard label={t('Total Customers')} value={dashboardStats.customers.toString()} icon={<UserCircle2 className="h-4 w-4" />} accentClassName="bg-lime-100 text-lime-700" />
+        <StatCard label={t("Today's Purchase")} value={formatCurrency(dashboardStats.todaysPurchase)} icon={<ShoppingBag className="h-4 w-4" />} accentClassName="bg-blue-100 text-blue-700" />
+        <StatCard label={t("Today's Sales")} value={formatCurrency(dashboardStats.todaysSales)} icon={<ReceiptIndianRupee className="h-4 w-4" />} accentClassName="bg-amber-100 text-amber-700" />
+        <StatCard label={t('Pending Dispatch')} value={dashboardStats.pendingDispatch.toString()} icon={<Truck className="h-4 w-4" />} accentClassName="bg-violet-100 text-violet-700" />
+        <StatCard label={t('Customer Outstanding Amount')} value={formatCurrency(dashboardStats.customerOutstanding)} icon={<CircleDollarSign className="h-4 w-4" />} accentClassName="bg-rose-100 text-rose-700" />
       </div>
 
       <div className="grid gap-3 lg:grid-cols-2">
-        <ChartCard title="Monthly Purchase (₹ in thousands)">
+        <ChartCard title={t('Monthly Purchase (₹ in thousands)')}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={monthlyPurchase}>
               <XAxis dataKey="month" fontSize={10} tickLine={false} axisLine={false} />
@@ -224,7 +226,7 @@ const DashboardPage: React.FC = () => {
           </ResponsiveContainer>
         </ChartCard>
 
-        <ChartCard title="Monthly Sales (₹ in thousands)">
+        <ChartCard title={t('Monthly Sales (₹ in thousands)')}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={monthlySales}>
               <XAxis dataKey="month" fontSize={10} tickLine={false} axisLine={false} />
@@ -237,7 +239,7 @@ const DashboardPage: React.FC = () => {
       </div>
 
       <div className="grid gap-3 lg:grid-cols-2">
-        <ChartCard title="Top Customers (₹ in thousands)">
+        <ChartCard title={t('Top Customers (₹ in thousands)')}>
           <div className="space-y-2 text-xs">
             {topCustomers.map((row) => (
               <div key={row.name} className="flex items-center justify-between rounded-2xl bg-white/80 p-2 shadow-sm">
@@ -248,7 +250,7 @@ const DashboardPage: React.FC = () => {
           </div>
         </ChartCard>
 
-        <ChartCard title="Top Suppliers (₹ in thousands)">
+        <ChartCard title={t('Top Suppliers (₹ in thousands)')}>
           <div className="space-y-2 text-xs">
             {topSuppliers.map((row) => (
               <div key={row.name} className="flex items-center justify-between rounded-2xl bg-white/80 p-2 shadow-sm">

@@ -5,6 +5,7 @@
 
 import bcrypt from 'bcryptjs';
 import { AppError } from '../../utils/AppError.js';
+import { normalizeUserMobileNo } from './users.validation.js';
 import type { OrgUser, UserCreateDTO, UserUpdateDTO } from './users.types.js';
 import {
   createUserRepo,
@@ -57,6 +58,7 @@ export async function createUser(payload: UserCreateDTO): Promise<OrgUser> {
   const username = String(payload.username).trim();
   const email = String(payload.email ?? '').trim().toLowerCase();
   const password = String(payload.password ?? '');
+  const mobileNo = normalizeUserMobileNo(payload.mobile_no);
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   if (!username) throw new AppError('Username is required', 400);
@@ -82,7 +84,7 @@ export async function createUser(payload: UserCreateDTO): Promise<OrgUser> {
       password,
       full_name: payload.full_name ? String(payload.full_name).trim() : null,
       email,
-      mobile_no: payload.mobile_no ? String(payload.mobile_no).trim() : null,
+      mobile_no: mobileNo,
       role: payload.role ? String(payload.role).trim() : 'STAFF',
       branch_id: payload.branch_id ?? null,
       labour_id: payload.labour_id ?? null,
@@ -100,6 +102,7 @@ export async function createUser(payload: UserCreateDTO): Promise<OrgUser> {
 export async function updateUser(id: string, organizationId: string, payload: UserUpdateDTO): Promise<OrgUser | null> {
   let passwordHash: string | undefined;
   const email = String(payload.email ?? '').trim().toLowerCase();
+  const mobileNo = normalizeUserMobileNo(payload.mobile_no);
 
   if (!email) throw new AppError('Email is required', 400);
   if (!/^\S+@\S+\.\S+$/.test(email)) throw new AppError('Enter a valid email address', 400);
@@ -121,7 +124,7 @@ export async function updateUser(id: string, organizationId: string, payload: Us
     {
       full_name: payload.full_name ? String(payload.full_name).trim() : null,
       email,
-      mobile_no: payload.mobile_no ? String(payload.mobile_no).trim() : null,
+      mobile_no: mobileNo,
       role: payload.role ? String(payload.role).trim() : 'STAFF',
       branch_id: payload.branch_id ?? null,
       ...(payload.labour_id !== undefined ? { labour_id: payload.labour_id } : {}),

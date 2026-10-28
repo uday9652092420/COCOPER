@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 /**
  * @file CustomerMasterPage.tsx
  * @description Customer master maintenance screen with business rules for customer type.
@@ -142,6 +143,7 @@ const escapeHtml = (value: string | number): string =>
  * @description Customer master page component.
  */
 const CustomerMasterPage: React.FC = () => {
+  const { t } = useTranslation()
   const { can } = usePermissions()
   const { selectedOrganizationId } = useAuthStore()
   const [records, setRecords] = useState<Customer[]>([])
@@ -169,7 +171,7 @@ const CustomerMasterPage: React.FC = () => {
   } catch {
 
     toast.error(
-      "Failed to load customers"
+      t('Failed to load customers')
     );
 
   } finally {
@@ -216,7 +218,7 @@ useEffect(() => {
         <td>${escapeHtml(customer.mobile)}</td>
         <td>${escapeHtml(customer.whatsapp)}</td>
         <td>${escapeHtml(customer.creditLimit.toString())}</td>
-        <td>${escapeHtml(customer.status)}</td>
+        <td>${escapeHtml(t(customer.status === 'ACTIVE' || customer.status === 'Active' ? 'Active' : 'Inactive'))}</td>
         <td>${escapeHtml(formatDate(customer.createdAt))}</td>
       </tr>`).join('')
     const sheet = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Customers</title></head><body>
@@ -231,7 +233,7 @@ useEffect(() => {
     link.download = 'customers.xls'
     link.click()
     URL.revokeObjectURL(url)
-    toast.success('Customer sheet downloaded')
+    toast.success(t('Customer sheet downloaded'))
   }
 
   const exportCustomersToPdf = () => {
@@ -249,13 +251,13 @@ useEffect(() => {
         <td>${escapeHtml(customer.state)}</td>
         <td>${escapeHtml(customer.mobile)}</td>
         <td>${escapeHtml(customer.creditLimit.toLocaleString('en-IN'))}</td>
-        <td>${escapeHtml(customer.status)}</td>
+        <td>${escapeHtml(t(customer.status === 'ACTIVE' || customer.status === 'Active' ? 'Active' : 'Inactive'))}</td>
         <td>${escapeHtml(formatDate(customer.createdAt))}</td>
       </tr>`).join('')
     const printWindow = window.open('', '_blank')
 
     if (!printWindow) {
-      toast.error('Allow pop-ups to export the PDF')
+      toast.error(t('Allow pop-ups to export the PDF'))
       return
     }
 
@@ -278,54 +280,54 @@ useEffect(() => {
   }
 
   const columns: ColumnDef<Customer>[] = [
-    { key: 'code', label: 'Code' },
-    { key: 'name', label: 'Name' },
-    { key: 'contactPerson1', label: 'Contact Person 1' },
-    { key: 'type', label: 'Type' },
-    { key: 'state', label: 'State' },
-    { key: 'mobile', label: 'Mobile' },
+    { key: 'code', label: t('Code') },
+    { key: 'name', label: t('Name') },
+    { key: 'contactPerson1', label: t('Contact Person 1') },
+    { key: 'type', label: t('Type') },
+    { key: 'state', label: t('State') },
+    { key: 'mobile', label: t('Mobile') },
     {
       key: 'creditLimit',
-      label: 'Credit Limit',
+      label: t('Credit Limit'),
       render: (row) => row.creditLimit.toLocaleString('en-IN'),
     },
     {
       key: 'status',
-      label: 'Status',
+      label: t('Status'),
       render: (row) => (
         <span
           className={`rounded-full px-2 py-0.5 text-[10px] ${
             row.status === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
           }`}
         >
-          {row.status}
+          {t(row.status === 'ACTIVE' || row.status === 'Active' ? 'Active' : 'Inactive')}
         </span>
       ),
     },
     {
       key: 'createdAt',
-      label: 'Created Date',
+      label: t('Created Date'),
       render: (row) => formatDate(row.createdAt),
     },
     {
       key: 'actions',
-      label: 'Actions',
+      label: t('Actions'),
       render: (row: Customer) => (
-        <div className="flex gap-2">
+        <div className='flex gap-2'>
           {can('customer', 'edit') ? (
             <button
-              type="button"
+              type='button'
               onClick={() => openEdit(row)}
-              className="rounded-full border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 hover:bg-slate-50"
+              className='rounded-full border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 hover:bg-slate-50'
             >
               Edit
             </button>
           ) : null}
           {can('customer', 'delete') ? (
             <button
-              type="button"
+              type='button'
               onClick={() => setConfirmDelete(row)}
-              className="rounded-full bg-rose-600 px-2 py-1 text-xs font-medium text-white hover:bg-rose-700"
+              className='rounded-full bg-rose-600 px-2 py-1 text-xs font-medium text-white hover:bg-rose-700'
             >
               Delete
             </button>
@@ -336,44 +338,44 @@ useEffect(() => {
   ]
 
   const fields: FormFieldConfig[] = [
-    { name: 'code', label: 'Customer Code', type: 'text', required: true, readOnly:true},
-    { name: 'name', label: 'Customer Name', type: 'text', required: true },
-    { name: 'contactPerson1', label: 'Contact Person 1', type: 'text', required: false },
-    { name: 'contactNo1', label: 'Contact No', type: 'text', required: false, numericOnly: true, maxLength: 10 },
-    { name: 'contactPerson2', label: 'Contact Person 2', type: 'text', required: false },
-    { name: 'contactNo2', label: 'Contact No', type: 'text', required: false, numericOnly: true, maxLength: 10 },
-    { name: 'contactPerson3', label: 'Contact Person 3', type: 'text', required: false },
-    { name: 'contactNo3', label: 'Contact No', type: 'text', required: false, numericOnly: true, maxLength: 10 },
+    { name: 'code', label: t('Customer Code'), type: 'text', required: true, readOnly:true},
+    { name: 'name', label: t('Customer Name'), type: 'text', required: true },
+    { name: 'contactPerson1', label: t('Contact Person 1'), type: 'text', required: false },
+    { name: 'contactNo1', label: t('Contact No'), type: 'text', required: false, numericOnly: true, maxLength: 10 },
+    { name: 'contactPerson2', label: t('Contact Person 2'), type: 'text', required: false },
+    { name: 'contactNo2', label: t('Contact No'), type: 'text', required: false, numericOnly: true, maxLength: 10 },
+    { name: 'contactPerson3', label: t('Contact Person 3'), type: 'text', required: false },
+    { name: 'contactNo3', label: t('Contact No'), type: 'text', required: false, numericOnly: true, maxLength: 10 },
     {
       name: 'type',
-      label: 'Customer Type',
+      label: t('Customer Type'),
       type: 'select',
       required: true,
       options: [
-        { label: 'Premium', value: 'Premium' },
-        { label: 'Local', value: 'Local' },
-        { label: 'Red', value: 'Red' },
+        { label: t('Premium'), value: 'Premium' },
+        { label: t('Local'), value: 'Local' },
+        { label: t('Red'), value: 'Red' },
       ],
     },
     {
       name: 'state',
-      label: 'State',
+      label: t('State'),
       type: 'select',
       required: true,
       options: INDIAN_STATES.map((state) => ({ label: state, value: state })),
     },
-    { name: 'address', label: 'Address', type: 'textarea', required: true },
-    { name: 'mobile', label: 'Mobile', type: 'text', required: true, numericOnly: true, maxLength: 10 },
-    { name: 'whatsapp', label: 'WhatsApp', type: 'text', required: true, numericOnly: true, maxLength: 10 },
-    { name: 'creditLimit', label: 'Credit Limit', type: 'number', required: false },
+    { name: 'address', label: t('Address'), type: 'textarea', required: true },
+    { name: 'mobile', label: t('Mobile'), type: 'text', required: true, numericOnly: true, maxLength: 10 },
+    { name: 'whatsapp', label: t('WhatsApp'), type: 'text', required: true, numericOnly: true, maxLength: 10 },
+    { name: 'creditLimit', label: t('Credit Limit'), type: 'number', required: false },
     {
       name: 'status',
-      label: 'Status',
+      label: t('Status'),
       type: 'select',
       required: true,
       options: [
-        { label: 'Active', value: 'Active' },
-        { label: 'Inactive', value: 'Inactive' },
+        { label: t('Active'), value: 'Active' },
+        { label: t('Inactive'), value: 'Inactive' },
       ],
     },
   ]
@@ -517,7 +519,7 @@ useEffect(() => {
       );
 
       toast.success(
-        "Customer updated successfully"
+        t('Customer updated successfully')
       );
 
     } else {
@@ -527,7 +529,7 @@ useEffect(() => {
       );
 
       toast.success(
-        "Customer created successfully"
+        t('Customer created successfully')
       );
 
     }
@@ -591,7 +593,7 @@ useEffect(() => {
 
     toast.error(
       e.message ??
-      "Customer save failed"
+      t('Customer save failed')
     );
 
   }
@@ -614,7 +616,7 @@ useEffect(() => {
     );
 
     toast.success(
-      "Customer deleted"
+      t('Customer deleted')
     );
 
     setConfirmDelete(null);
@@ -627,7 +629,7 @@ useEffect(() => {
 
     toast.error(
       e.message ??
-      "Delete failed"
+      t('Delete failed')
     );
 
   }
@@ -635,7 +637,7 @@ useEffect(() => {
 };
   return (
     <div>
-      <PageHeader title="Customer Master" breadcrumb={['Masters', 'Customer Master']} />
+      <PageHeader title={t('Customer Master')} breadcrumb={[t('Masters'), t('Customer Master')]} />
       <Toolbar
         onAddNew={can('customer', 'create') ? openAdd : undefined}
         onExportExcel={exportCustomersToExcel}
@@ -661,7 +663,7 @@ useEffect(() => {
 
       <MasterFormModal<CustomerFormValues>
         open={modalOpen}
-        title={editing?.id ? 'Edit Customer' : 'Add Customer'}
+        title={editing?.id ? t('Edit Customer') : t('Add Customer')}
         fields={fields}
         defaultValues={
           editing
@@ -709,15 +711,15 @@ useEffect(() => {
       />
 
       <div className="mt-2 rounded-2xl border border-amber-100 bg-amber-50/60 px-3 py-2 text-[11px] text-amber-800">
-        <span className="font-semibold">Business Rule:</span> {customerTypeHint(currentType)}
+        <span className="font-semibold">{t('Business Rule:')}</span> {customerTypeHint(currentType)}
       </div>
 
       <ConfirmDialog
         open={!!confirmDelete}
-        title="Delete customer?"
-        description={confirmDelete ? `Are you sure you want to delete ${confirmDelete.name}? This cannot be undone.` : ''}
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        title={t('Delete customer?')}
+        description={confirmDelete ? t('Are you sure you want to delete {{name}}? This cannot be undone.', { name: confirmDelete.name }) : ''}
+        confirmLabel={t('Delete')}
+        cancelLabel={t('Cancel')}
         onConfirm={handleDelete}
         onCancel={() => setConfirmDelete(null)}
       />

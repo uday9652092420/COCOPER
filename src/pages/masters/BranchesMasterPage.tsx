@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 /**
  * @file BranchesMasterPage.tsx
  * @description User Branches — assign available branches to a user and
@@ -18,6 +19,7 @@ import {
 } from '../../services/branchesservices/branches.service'
 
 const BranchesMasterPage: React.FC = () => {
+  const { t } = useTranslation()
   const [users, setUsers] = useState<OrgUser[]>([])
   const [branches, setBranches] = useState<Branch[]>([])
   const [selectedUserId, setSelectedUserId] = useState('')
@@ -34,7 +36,7 @@ const BranchesMasterPage: React.FC = () => {
           branchesList.filter((b) => b.status.toUpperCase() === 'ACTIVE')
         )
       })
-      .catch(() => toast.error('Failed to load user branches data'))
+      .catch(() => toast.error(t('Failed to load user branches data')))
       .finally(() => setLoading(false))
   }, [])
 
@@ -76,7 +78,7 @@ const BranchesMasterPage: React.FC = () => {
 
   const handleSave = async () => {
     if (!selectedUserId) {
-      toast.error('Please select a user')
+      toast.error(t('Please select a user'))
       return
     }
 
@@ -86,10 +88,10 @@ const BranchesMasterPage: React.FC = () => {
         branchIds: assignedBranchIds,
         defaultBranchId,
       })
-      toast.success('Branch assignment saved successfully')
+      toast.success(t('Branch assignment saved successfully'))
     } catch (error: any) {
       console.error(error)
-      toast.error(error?.message || 'Failed to save branch assignment')
+      toast.error(error?.message || t('Failed to save branch assignment'))
     } finally {
       setSaving(false)
     }
@@ -99,10 +101,10 @@ const BranchesMasterPage: React.FC = () => {
     return (
       <div>
         <PageHeader
-          title="User Branches"
-          breadcrumb={['Masters', 'User Branches']}
+          title={t('User Branches')}
+          breadcrumb={[t('Masters'), t('User Branches')]}
         />
-        <LoadingSpinner label="Loading user branches..." />
+        <LoadingSpinner label={t('Loading user branches...')} />
       </div>
     )
   }
@@ -110,8 +112,8 @@ const BranchesMasterPage: React.FC = () => {
   return (
     <div>
       <PageHeader
-        title="User Branches"
-        breadcrumb={['Masters', 'User Branches']}
+        title={t('User Branches')}
+        breadcrumb={[t('Masters'), t('User Branches')]}
       />
 
       {/* User selector */}
@@ -127,7 +129,7 @@ const BranchesMasterPage: React.FC = () => {
             onChange={(e) => setSelectedUserId(e.target.value)}
             className="w-full min-w-[260px] rounded-full border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
           >
-            <option value="">Select User</option>
+            <option value="">{t('Select User')}</option>
             {users.map((user) => (
               <option key={user.id} value={user.id}>
                 {user.full_name || user.username} ({user.username})
@@ -149,7 +151,7 @@ const BranchesMasterPage: React.FC = () => {
 
       {!selectedUserId ? (
         <div className="rounded-2xl border border-slate-100 bg-white/90 p-8 text-center text-xs text-slate-500 shadow-sm">
-          Select a user to assign branches and set a default branch.
+          {t('Select a user to assign branches and set a default branch.')}
         </div>
       ) : (
         <div className="rounded-2xl border border-slate-100 bg-white/90 p-4 shadow-sm md:p-5">
@@ -157,7 +159,7 @@ const BranchesMasterPage: React.FC = () => {
             <GitBranch className="h-4 w-4 text-[#2E7D32]" />
 
             <h2 className="text-sm font-semibold text-slate-800">
-              Branches &amp; Default Branch
+              {t('Branches & Default Branch')}
             </h2>
 
             <span className="ml-auto text-[11px] text-slate-400">
@@ -167,7 +169,7 @@ const BranchesMasterPage: React.FC = () => {
 
           {branches.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-8 text-center text-xs text-slate-400">
-              No branches available.
+              {t('No branches available.')}
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -175,13 +177,13 @@ const BranchesMasterPage: React.FC = () => {
                 <thead>
                   <tr className="border-b border-slate-200 text-[10px] uppercase tracking-wide">
                     <th className="px-3 py-2 text-left font-semibold text-slate-400">
-                      Branch
+                      {t('Branch')}
                     </th>
                     <th className="w-28 px-3 py-2 text-center font-semibold text-emerald-600">
-                      Branches
+                      {t('Branches')}
                     </th>
                     <th className="w-32 px-3 py-2 text-center font-semibold text-amber-600">
-                      Default Branch
+                      {t('Default Branch')}
                     </th>
                   </tr>
                 </thead>
@@ -235,9 +237,7 @@ const BranchesMasterPage: React.FC = () => {
           )}
 
           <p className="mt-3 text-[11px] text-slate-400">
-            Tick branches in the green column to grant access, then choose one
-            default branch using the amber radio button. The default branch is
-            used when the user logs in.
+            {t('Tick branches in the green column to grant access, then choose one default branch using the amber radio button. The default branch is used when the user logs in.')}
           </p>
         </div>
       )}

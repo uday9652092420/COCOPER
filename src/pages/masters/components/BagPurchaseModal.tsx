@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 
 /**
  * @file BagPurchaseModal.tsx
@@ -237,6 +238,7 @@ const BagPurchaseModal: React.FC<
   onSave,
   purchase,
 }) => {
+  const { t } = useTranslation()
   /**
    * ==========================================================
    * Bharthi options grouped by Gunny Bag ID.
@@ -369,7 +371,7 @@ const BagPurchaseModal: React.FC<
       );
 
       toast.error(
-        "Failed to load suppliers."
+        t('Failed to load suppliers.')
       );
     } finally {
       setSupplierLoading(false);
@@ -381,7 +383,7 @@ const BagPurchaseModal: React.FC<
       const data = await getBranches();
       setBranches(Array.isArray(data) ? data : []);
     } catch {
-      toast.error("Failed to load branches.");
+      toast.error(t('Failed to load branches.'));
       setBranches([]);
     }
   };
@@ -445,7 +447,7 @@ const BagPurchaseModal: React.FC<
       );
 
       toast.error(
-        "Failed to load Gunny Bags."
+        t('Failed to load Gunny Bags.')
       );
     } finally {
       setBagLoading(false);
@@ -553,7 +555,7 @@ const BagPurchaseModal: React.FC<
       );
 
       toast.error(
-        "Failed to load Bharthi Types."
+        t('Failed to load Bharthi Types.')
       );
 
       return [];
@@ -806,8 +808,7 @@ const BagPurchaseModal: React.FC<
    * Example:
    *
    * <option value="GB1">
-   *   HD Gunny Bag
-   * </option>
+   {t('* HD Gunny Bag *')} </option>
    *
    * Internally:
    *
@@ -1108,19 +1109,19 @@ const submit = async (
      */
     if (!values.supplierId) {
       toast.error(
-        "Please choose a supplier."
+        t('Please choose a supplier.')
       );
 
       return;
     }
 
     if (!values.branchId) {
-      toast.error("Please choose a branch.");
+      toast.error(t('Please choose a branch.'));
       return;
     }
 
     if (!/^\d{2}\/\d{2}\/\d{4}$/.test(values.date)) {
-      toast.error("Purchase date must be in DD/MM/YYYY format.");
+      toast.error(t('Purchase date must be in DD/MM/YYYY format.'));
       return;
     }
 
@@ -1134,7 +1135,7 @@ const submit = async (
       values.lines.length === 0
     ) {
       toast.error(
-        "Add at least one purchase line."
+        t('Add at least one purchase line.')
       );
 
       return;
@@ -1416,14 +1417,14 @@ const submit = async (
             <div className="relative">
               <input
                 type="text"
-                placeholder="DD/MM/YYYY"
+                placeholder={t('DD/MM/YYYY')}
                 maxLength={10}
                 className="w-full rounded-full border border-slate-200 px-3 py-1.5 pr-10"
                 {...register("date", { required: true })}
               />
               <button
                 type="button"
-                aria-label="Select purchase date"
+                aria-label={t('Select purchase date')}
                 onClick={() => datePickerRef.current?.showPicker()}
                 className="absolute right-3 top-1.5 text-slate-500"
               >
@@ -1445,7 +1446,7 @@ const submit = async (
 
           <div>
             <label className="mb-1 block text-[11px] font-medium text-slate-700">
-              Supplier
+              {t('Supplier')}
             </label>
 
             <select
@@ -1463,7 +1464,7 @@ const submit = async (
               <option value="">
                 {supplierLoading
                   ? "Loading suppliers..."
-                  : "Select supplier"}
+                  : t('Select supplier')}
               </option>
 
               {supplierOptions.map(
@@ -1502,7 +1503,7 @@ const submit = async (
                 setBharthiOptions({});
               }}
             >
-              <option value="">Select branch</option>
+              <option value="">{t('Select branch')}</option>
               {branches.map((branch) => (
                 <option key={branch.id} value={branch.id}>
                   {branch.branch_name}{branch.branch_code ? ` (${branch.branch_code})` : ""}
@@ -1516,7 +1517,7 @@ const submit = async (
 
         <div>
           <label className="mb-1 block text-[11px] font-medium text-slate-700">
-            Remarks
+            {t('Remarks')}
           </label>
 
           <input
@@ -1535,23 +1536,23 @@ const submit = async (
             <thead className="bg-slate-50 text-slate-600">
               <tr>
                 <th className="min-w-[180px] px-3 py-2 text-left">
-                  Bag
+                  {t('Bag')}
                 </th>
 
                 <th className="w-28 px-3 py-2 text-left">
-                  Qty
+                  {t('Qty')}
                 </th>
 
                 <th className="w-28 px-3 py-2 text-left">
-                  Rate
+                  {t('Rate')}
                 </th>
 
                 <th className="w-36 px-3 py-2 text-left">
-                  Amount
+                  {t('Amount')}
                 </th>
 
                 <th className="w-28 px-3 py-2 text-right">
-                  Actions
+                  {t('Actions')}
                 </th>
               </tr>
             </thead>
@@ -1655,7 +1656,7 @@ const submit = async (
                               required: true,
                             }
                           )}
-                          placeholder="Enter rate"
+                          placeholder={t('Enter rate')}
                           onBlur={() =>
                             computeLineAmount(
                               index
@@ -1732,7 +1733,7 @@ const submit = async (
               onClick={addLine}
               className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[12px] font-semibold text-emerald-700 hover:bg-emerald-100"
             >
-              Add Line
+              {t('Add Line')}
             </button>
 
             {/* SAVE & NEW */}
@@ -1743,7 +1744,7 @@ const submit = async (
                 onClick={handleSaveAndNew}
                 className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[12px] font-semibold text-emerald-700 hover:bg-emerald-100"
               >
-                Save & New
+                {t('Save & New')}
               </button>
             )}
 
@@ -1767,7 +1768,7 @@ const submit = async (
               }
               className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
             >
-              Close
+              {t('Close')}
             </button>
           </div>
         </div>

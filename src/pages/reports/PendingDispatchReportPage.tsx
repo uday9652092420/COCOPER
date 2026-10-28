@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 /**
  * @file PendingDispatchReportPage.tsx
  * @description Pending dispatch report using dispatch data.
@@ -48,6 +49,7 @@ const PENDING_DISPATCH_PAGE_SIZE = 15
  * @description Pending dispatch report page component.
  */
 const PendingDispatchReportPage: React.FC = () => {
+  const { t } = useTranslation()
   const { selectedOrganizationId } = useAuthStore()
   const [dispatches, setDispatches] = useState<Dispatch[]>([])
   const [customers, setCustomers] = useState<CustomerResponse[]>([])
@@ -67,7 +69,7 @@ const PendingDispatchReportPage: React.FC = () => {
       setDispatches(dispatchRows)
       setCustomers(customerRows)
     } catch (error: any) {
-      toast.error(error?.message || 'Failed to load pending dispatches.')
+      toast.error(error?.message || t('Failed to load pending dispatches.'))
     } finally {
       setLoading(false)
     }
@@ -115,18 +117,18 @@ const PendingDispatchReportPage: React.FC = () => {
   }, [customerFilter, fromDate, statusFilter, toDate])
 
   const columns: Column<Dispatch>[] = [
-    { key: 'dispatchNumber', label: 'Dispatch No' },
+    { key: 'dispatchNumber', label: t('Dispatch No') },
     {
       key: 'customerId',
-      label: 'Customer',
+      label: t('Customer'),
       render: (row) => customers.find((c) => c.id === row.customerId)?.name ?? '',
     },
-    { key: 'lorryNumber', label: 'Lorry No' },
-    { key: 'driverName', label: 'Driver Name' },
-    { key: 'driverMobile', label: 'Driver Mobile' },
+    { key: 'lorryNumber', label: t('Lorry No') },
+    { key: 'driverName', label: t('Driver Name') },
+    { key: 'driverMobile', label: t('Driver Mobile') },
     {
       key: 'dispatchStatus',
-      label: 'Status',
+      label: t('Status'),
       render: (row) => displayStatus(row),
     },
   ]
@@ -141,19 +143,19 @@ const PendingDispatchReportPage: React.FC = () => {
     .replace(/'/g, '&#039;')
 
   const printDispatches = (rows: Dispatch[]) => {
-    if (!rows.length) { toast.info('No pending dispatches to print.'); return }
+    if (!rows.length) { toast.info(t('No pending dispatches to print.')); return }
     const body = rows.map((dispatch) => `<tr><td>${escapeHtml(dispatch.dispatchNumber)}</td><td>${escapeHtml(customers.find((customer) => customer.id === dispatch.customerId)?.name)}</td><td>${escapeHtml(dispatch.lorryNumber)}</td><td>${escapeHtml(dispatch.driverName)}</td><td>${escapeHtml(dispatch.driverMobile)}</td><td>${escapeHtml(displayStatus(dispatch))}</td></tr>`).join('')
-    const html = `<html><head><title>Pending Dispatch</title><style>body{font-family:Arial;margin:24px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#e2e8f0}</style></head><body><h1>Pending Dispatch</h1><table><thead><tr><th>Dispatch No</th><th>Customer</th><th>Lorry No</th><th>Driver Name</th><th>Driver Mobile</th><th>Status</th></tr></thead><tbody>${body}</tbody></table><p><strong>Pending Dispatch Count: ${rows.length}</strong></p></body></html>`
+    const html = `<html><head><title>${t('Pending Dispatch')}</title><style>body{font-family:Arial;margin:24px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#e2e8f0}</style></head><body><h1>${t('Pending Dispatch')}</h1><table><thead><tr><th>${t('Dispatch No')}</th><th>${t('Customer')}</th><th>${t('Lorry No')}</th><th>${t('Driver Name')}</th><th>${t('Driver Mobile')}</th><th>${t('Status')}</th></tr></thead><tbody>${body}</tbody></table><p><strong>${t('Pending Dispatch Count:')} ${rows.length}</strong></p></body></html>`
     const win = window.open('', '_blank', 'width=1200,height=800')
-    if (!win) { toast.error('Popup blocked. Please allow popups to print.'); return }
+    if (!win) { toast.error(t('Popup blocked. Please allow popups to print.')); return }
     win.document.write(html); win.document.close(); win.focus(); setTimeout(() => win.print(), 300)
   }
 
   const exportToExcel = () => {
-    if (!pending.length) { toast.info('No dispatches to export.'); return }
+    if (!pending.length) { toast.info(t('No dispatches to export.')); return }
     const body = pending.map((dispatch) => `<tr><td>${escapeHtml(dispatch.dispatchNumber)}</td><td>${escapeHtml(customers.find((customer) => customer.id === dispatch.customerId)?.name)}</td><td>${escapeHtml(dispatch.lorryNumber)}</td><td>${escapeHtml(dispatch.driverName)}</td><td>${escapeHtml(dispatch.driverMobile)}</td><td>${escapeHtml(displayStatus(dispatch))}</td></tr>`).join('')
-    const html = `<html><body><table border="1"><thead><tr><th>Dispatch No</th><th>Customer</th><th>Lorry No</th><th>Driver Name</th><th>Driver Mobile</th><th>Status</th></tr></thead><tbody>${body}</tbody></table></body></html>`
-    const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([html], { type: 'application/vnd.ms-excel' })); link.download = 'pending-dispatch.xls'; link.click(); URL.revokeObjectURL(link.href); toast.success('Pending dispatches exported to Excel.')
+    const html = `<html><body><table border="1"><thead><tr><th>${t('Dispatch No')}</th><th>${t('Customer')}</th><th>${t('Lorry No')}</th><th>${t('Driver Name')}</th><th>${t('Driver Mobile')}</th><th>${t('Status')}</th></tr></thead><tbody>${body}</tbody></table></body></html>`
+    const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([html], { type: 'application/vnd.ms-excel' })); link.download = 'pending-dispatch.xls'; link.click(); URL.revokeObjectURL(link.href); toast.success(t('Pending dispatches exported to Excel.'))
   }
 
   const printDispatchDetail = (dispatch: Dispatch) => {
@@ -173,7 +175,7 @@ const PendingDispatchReportPage: React.FC = () => {
     const html = `<!DOCTYPE html>
       <html>
       <head>
-        <title>Dispatch ${escapeHtml(dispatch.dispatchNumber)}</title>
+        <title>${t('Dispatch')} ${escapeHtml(dispatch.dispatchNumber)}</title>
         <style>
           body { font-family: Arial, sans-serif; margin: 28px; color: #0f172a; }
           h1 { font-size: 26px; margin-bottom: 12px; }
@@ -186,39 +188,39 @@ const PendingDispatchReportPage: React.FC = () => {
         </style>
       </head>
       <body>
-        <h1>Dispatch Details</h1>
+        <h1>${t('Dispatch Details')}</h1>
         <div class="meta">
-          <div>Dispatch No</div><div>${escapeHtml(dispatch.dispatchNumber)}</div>
-          <div>Customer</div><div>${escapeHtml(customerName)}</div>
-          <div>Lorry No</div><div>${escapeHtml(dispatch.lorryNumber)}</div>
-          <div>Driver Name</div><div>${escapeHtml(dispatch.driverName)}</div>
-          <div>Driver Mobile</div><div>${escapeHtml(dispatch.driverMobile)}</div>
-          <div>Status</div><div>${escapeHtml(displayStatus(dispatch))}</div>
-          <div>Date</div><div>${escapeHtml(dateValue)}</div>
+          <div>${t('Dispatch No')}</div><div>${escapeHtml(dispatch.dispatchNumber)}</div>
+          <div>${t('Customer')}</div><div>${escapeHtml(customerName)}</div>
+          <div>${t('Lorry No')}</div><div>${escapeHtml(dispatch.lorryNumber)}</div>
+          <div>${t('Driver Name')}</div><div>${escapeHtml(dispatch.driverName)}</div>
+          <div>${t('Driver Mobile')}</div><div>${escapeHtml(dispatch.driverMobile)}</div>
+          <div>${t('Status')}</div><div>${escapeHtml(displayStatus(dispatch))}</div>
+          <div>${t('Date')}</div><div>${escapeHtml(dateValue)}</div>
         </div>
 
         <table>
           <thead>
             <tr>
-              <th>Date</th>
-              <th>Item</th>
-              <th>Bharthi</th>
-              <th>Quantity</th>
-              <th>Loaded</th>
-              <th>Pending</th>
+              <th>${t('Date')}</th>
+              <th>${t('Item')}</th>
+              <th>${t('Bharthi')}</th>
+              <th>${t('Quantity')}</th>
+              <th>${t('Loaded')}</th>
+              <th>${t('Pending')}</th>
             </tr>
           </thead>
-          <tbody>${rows || '<tr><td colspan="6">No line items available</td></tr>'}</tbody>
+          <tbody>${rows || `<tr><td colspan="6">${t('No line items available')}</td></tr>`}</tbody>
         </table>
 
         <div class="footer">
-          <div>Pending Dispatch Count: ${rows ? dispatch.lines.length : 0}</div>
+          <div>${t('Pending Dispatch Count:')} ${rows ? dispatch.lines.length : 0}</div>
         </div>
       </body>
       </html>`
 
     const win = window.open('', '_blank', 'width=900,height=700')
-    if (!win) { toast.error('Popup blocked. Please allow popups and try again.'); return }
+    if (!win) { toast.error(t('Popup blocked. Please allow popups and try again.')); return }
     win.document.write(html)
     win.document.close()
     win.focus()
@@ -227,35 +229,35 @@ const PendingDispatchReportPage: React.FC = () => {
 
   return (
     <div>
-      <PageHeader title="Pending Dispatch" breadcrumb={['Reports', 'Pending Dispatch']} />
+      <PageHeader title={t('Pending Dispatch')} breadcrumb={[t('Reports'), t('Pending Dispatch')]} />
       <Toolbar
         onExportExcel={exportToExcel}
         onExportPdf={() => printDispatches(pending)}
         onPrint={() => printDispatches(pending)}
-        onRefresh={() => { void loadData(); toast.success('Pending dispatches refreshed.') }}
+        onRefresh={() => { void loadData(); toast.success(t('Pending dispatches refreshed.')) }}
         onColumnChooser={undefined}
       />
 
       <div className="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-slate-100 bg-white p-3 shadow-sm">
         <label className="flex min-w-[180px] flex-1 flex-col gap-1 text-[11px] font-medium text-slate-700">
-          Customer
+          {t('Customer')}
           <select value={customerFilter} onChange={(event) => setCustomerFilter(event.target.value)} className="rounded-full border border-slate-200 px-3 py-2 text-sm font-normal">
-            <option value="">All Customers</option>
+            <option value="">{t('All Customers')}</option>
             {customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
           </select>
         </label>
         <label className="flex min-w-[140px] flex-1 flex-col gap-1 text-[11px] font-medium text-slate-700">
-          Status
+          {t('Status')}
           <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="rounded-full border border-slate-200 px-3 py-2 text-sm font-normal">
-            <option value="">All Statuses</option>
-            <option value="Pending">Pending</option>
-            <option value="Dispatched">Dispatched</option>
+            <option value="">{t('All Statuses')}</option>
+            <option value="Pending">{t('Pending')}</option>
+            <option value="Dispatched">{t('Dispatched')}</option>
           </select>
         </label>
         <label className="flex min-w-[145px] flex-1 flex-col gap-1 text-[11px] font-medium text-slate-700">
-          From Date
+          {t('From Date')}
           <div className="relative">
-            <input type="text" inputMode="numeric" value={fromDate} placeholder="dd/mm/yyyy" maxLength={10} onChange={(event) => setFromDate(formatDateInputText(event.target.value))} className="w-full rounded-full border border-slate-200 px-3 py-2 pr-10 text-sm font-normal" />
+            <input type="text" inputMode="numeric" value={fromDate} placeholder={t('dd/mm/yyyy')} maxLength={10} onChange={(event) => setFromDate(formatDateInputText(event.target.value))} className="w-full rounded-full border border-slate-200 px-3 py-2 pr-10 text-sm font-normal" />
             <input
               ref={fromDatePickerRef}
               type="date"
@@ -264,15 +266,15 @@ const PendingDispatchReportPage: React.FC = () => {
               className="pointer-events-none absolute right-2 top-1/2 h-5 w-5 -translate-y-1/2 opacity-0"
               tabIndex={-1}
             />
-            <button type="button" aria-label="Select from date" onClick={() => fromDatePickerRef.current?.showPicker?.()} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-emerald-600">
+            <button type="button" aria-label={t('Select from date')} onClick={() => fromDatePickerRef.current?.showPicker?.()} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-emerald-600">
               <CalendarDays className="h-4 w-4" />
             </button>
           </div>
         </label>
         <label className="flex min-w-[145px] flex-1 flex-col gap-1 text-[11px] font-medium text-slate-700">
-          To Date
+          {t('To Date')}
           <div className="relative">
-            <input type="text" inputMode="numeric" value={toDate} placeholder="dd/mm/yyyy" maxLength={10} onChange={(event) => setToDate(formatDateInputText(event.target.value))} className="w-full rounded-full border border-slate-200 px-3 py-2 pr-10 text-sm font-normal" />
+            <input type="text" inputMode="numeric" value={toDate} placeholder={t('dd/mm/yyyy')} maxLength={10} onChange={(event) => setToDate(formatDateInputText(event.target.value))} className="w-full rounded-full border border-slate-200 px-3 py-2 pr-10 text-sm font-normal" />
             <input
               ref={toDatePickerRef}
               type="date"
@@ -281,13 +283,13 @@ const PendingDispatchReportPage: React.FC = () => {
               className="pointer-events-none absolute right-2 top-1/2 h-5 w-5 -translate-y-1/2 opacity-0"
               tabIndex={-1}
             />
-            <button type="button" aria-label="Select to date" onClick={() => toDatePickerRef.current?.showPicker?.()} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-emerald-600">
+            <button type="button" aria-label={t('Select to date')} onClick={() => toDatePickerRef.current?.showPicker?.()} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-emerald-600">
               <CalendarDays className="h-4 w-4" />
             </button>
           </div>
         </label>
         <button type="button" onClick={() => { setCustomerFilter(''); setStatusFilter('Pending'); setFromDate(''); setToDate('') }} className="rounded-full border border-slate-200 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50">
-          Clear Filters
+          {t('Clear Filters')}
         </button>
       </div>
 
@@ -305,7 +307,7 @@ const PendingDispatchReportPage: React.FC = () => {
       <PaginationControls currentPage={safeCurrentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
 
       <div className="mt-3 rounded-3xl border border-emerald-100 bg-emerald-50/70 px-3 py-2 text-[11px] text-emerald-800">
-        <span className="font-semibold">Pending Dispatch Count:</span> {totalPending}
+        <span className="font-semibold">{t('Pending Dispatch Count:')}</span> {totalPending}
       </div>
     </div>
   )

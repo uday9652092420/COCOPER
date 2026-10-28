@@ -14,6 +14,7 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useForm, useFieldArray, type FieldValues } from 'react-hook-form'
 import { toast } from 'sonner'
 import {
@@ -129,6 +130,7 @@ const PurchaseInvoiceModal: React.FC<{
   canSave?: boolean
   canApprove?: boolean
 }> = ({ open, onClose, onSave, existing, suppliers, items, branches, purchaseOrders, generatePINumber, onApprove, canSave = true, canApprove = true }) => {
+  const { t } = useTranslation()
   const { selectedOrganizationId } = useAuthStore()
   const isMobile = useIsMobile()
   const isApproved = existing?.status === 'Approved'
@@ -322,11 +324,11 @@ const PurchaseInvoiceModal: React.FC<{
    */
   const submit = (values: PurchaseInvoiceFormValues) => {
     if (!selectedOrganizationId) {
-      toast.error('Select an organization before saving the purchase invoice.')
+      toast.error(t('Select an organization before saving the purchase invoice.'))
       return
     }
     if (!values.branchId) {
-      toast.error('Select a branch before saving the purchase invoice.')
+      toast.error(t('Select a branch before saving the purchase invoice.'))
       return
     }
 
@@ -384,29 +386,29 @@ const PurchaseInvoiceModal: React.FC<{
           </div>
 
           <button type="button" onClick={onClose} className="rounded-full px-3 py-1 text-xs text-slate-500 hover:bg-slate-100">
-            Close
+            {t('Close')}
           </button>
         </div>
 
         <form onSubmit={handleSubmit(submit)} className="flex-1 overflow-y-auto px-4 py-4 text-xs">
           <div className="grid gap-3 md:grid-cols-4">
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-700">Invoice No</label>
+              <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Invoice No')}</label>
               <input disabled={isApproved} className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs disabled:bg-slate-100" {...register('invoiceNo', { required: true })} />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-700">Branch</label>
+              <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Branch')}</label>
               <select disabled={isApproved} className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs disabled:bg-slate-100" {...register('branchId', { required: true })}>
-                <option value="">Select branch</option>
+                <option value="">{t('Select branch')}</option>
                 {branches.map((b) => (
                   <option key={b.id} value={b.id}>{b.branch_name}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-700">Date (DD/MM/YYYY)</label>
+              <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Date (DD/MM/YYYY)')}</label>
               <div className="relative">
-                <input disabled={isApproved} placeholder="DD/MM/YYYY" className="w-full rounded-full border border-slate-200 px-3 py-1.5 pr-10 text-xs disabled:bg-slate-100" {...register('invoiceDate', { required: true, pattern: { value: /^\d{2}\/\d{2}\/\d{4}$/, message: 'Use DD/MM/YYYY' } })} />
+                <input disabled={isApproved} placeholder={t('DD/MM/YYYY')} className="w-full rounded-full border border-slate-200 px-3 py-1.5 pr-10 text-xs disabled:bg-slate-100" {...register('invoiceDate', { required: true, pattern: { value: /^\d{2}\/\d{2}\/\d{4}$/, message: t('Use DD/MM/YYYY') } })} />
                 <input
                   ref={invoiceDatePickerRef}
                   type="date"
@@ -421,17 +423,17 @@ const PurchaseInvoiceModal: React.FC<{
                   })()}
                   onChange={(event) => setValue('invoiceDate', toDDMMYYYY(event.target.value), { shouldDirty: true })}
                   className="absolute right-2 top-1/2 h-6 w-6 -translate-y-1/2 cursor-pointer opacity-0"
-                  aria-label="Select invoice date"
+                  aria-label={t('Select invoice date')}
                 />
-                <button type="button" disabled={isApproved} onClick={() => invoiceDatePickerRef.current?.showPicker?.()} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-600 disabled:cursor-not-allowed" aria-label="Open invoice date picker">
+                <button type="button" disabled={isApproved} onClick={() => invoiceDatePickerRef.current?.showPicker?.()} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-600 disabled:cursor-not-allowed" aria-label={t('Open invoice date picker')}>
                   &#128197;
                 </button>
               </div>
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-700">Supplier</label>
+              <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Supplier')}</label>
               <select disabled={isApproved} className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs disabled:bg-slate-100" {...register('supplierId', { required: true })}>
-                <option value="">Select supplier</option>
+                <option value="">{t('Select supplier')}</option>
                 {suppliers.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
@@ -440,14 +442,14 @@ const PurchaseInvoiceModal: React.FC<{
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-700">Purchase Order No</label>
+              <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Purchase Order No')}</label>
               <select disabled={isApproved} value={selectedPurchaseOrderId} onChange={(event) => applyPurchaseOrder(event.target.value)} className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs disabled:bg-slate-100">
-                <option value="">Select purchase order</option>
+                <option value="">{t('Select purchase order')}</option>
                 {availablePurchaseOrders.map((order) => <option key={order.id} value={order.id}>{order.poNumber}</option>)}
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-700">Quantity Mode</label>
+              <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Quantity Mode')}</label>
               <div className="flex h-[34px] items-center gap-3 text-[11px]">
                 <div className="flex h-full items-center gap-3 rounded-full border border-slate-200 px-3">
                   <label className="inline-flex items-center gap-2">
@@ -461,7 +463,7 @@ const PurchaseInvoiceModal: React.FC<{
                         ;(linesField.fields || []).forEach((_, idx) => recalcLine(idx, 'tonage'))
                       }}
                     />
-                    <span>Tonnage</span>
+                    <span>{t('Tonnage')}</span>
                   </label>
                   <label className="inline-flex items-center gap-2">
                     <input
@@ -475,7 +477,7 @@ const PurchaseInvoiceModal: React.FC<{
                         ;(linesField.fields || []).forEach((_, idx) => recalcLine(idx, 'lessing', false))
                       }}
                     />
-                    <span>Lessing</span>
+                    <span>{t('Lessing')}</span>
                   </label>
                 </div>
                 {mode !== 'lessing' ? (
@@ -491,7 +493,7 @@ const PurchaseInvoiceModal: React.FC<{
                         ;(linesField.fields || []).forEach((_, idx) => recalcLine(idx, mode, nextPiecesMode))
                       }}
                     />
-                    <span>Pieces %</span>
+                    <span>{t('Pieces %')}</span>
                   </label>
                 ) : null}
               </div>
@@ -500,7 +502,7 @@ const PurchaseInvoiceModal: React.FC<{
 
           <div className="mt-3 space-y-2">
             <div className="flex items-center justify-between text-[11px] font-medium text-slate-700">
-              <span>Line Items</span>
+              <span>{t('Line Items')}</span>
               {!isApproved && <button
                 type="button"
                 onClick={() =>
@@ -517,7 +519,7 @@ const PurchaseInvoiceModal: React.FC<{
                 }
                 className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
               >
-                Add Line
+                {t('Add Line')}
               </button>}
             </div>
 
@@ -525,15 +527,15 @@ const PurchaseInvoiceModal: React.FC<{
               <table className="min-w-full text-left text-[11px]">
                 <thead className="bg-slate-50 text-slate-500">
                   <tr>
-                    <th className="px-3 py-2">Item</th>
+                    <th className="px-3 py-2">{t('Item')}</th>
                     <th className="px-3 py-2">{mode === 'tonage' ? 'Quantity (Tons)' : 'Quantity (Pieces)'}</th>
-                    {mode !== 'lessing' && piecesMode ? <th className="px-3 py-2">Pieces %</th> : null}
+                    {mode !== 'lessing' && piecesMode ? <th className="px-3 py-2">{t('Pieces %')}</th> : null}
                     <th className="px-3 py-2">{mode === 'tonage' ? 'Discount (Kgs)' : 'Discount (Pieces)'}</th>
-                    <th className="px-3 py-2">Actual Quantity</th>
-                    <th className="px-3 py-2">Purchase Cost</th>
-                    <th className="px-3 py-2">Purchase Amount</th>
-                    <th className="px-3 py-2">Pieces</th>
-                    <th className="px-3 py-2 text-right">Actions</th>
+                    <th className="px-3 py-2">{t('Actual Quantity')}</th>
+                    <th className="px-3 py-2">{t('Purchase Cost')}</th>
+                    <th className="px-3 py-2">{t('Purchase Amount')}</th>
+                    <th className="px-3 py-2">{t('Pieces')}</th>
+                    <th className="px-3 py-2 text-right">{t('Actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -541,7 +543,7 @@ const PurchaseInvoiceModal: React.FC<{
                     <tr key={field.id} className="border-t border-slate-100">
                       <td className="px-3 py-1.5">
                         <select disabled={isApproved || Boolean(field.locked)} className="w-full rounded-full border border-slate-200 px-2 py-1 text-[11px] disabled:bg-slate-100" {...register(`lines.${index}.itemId` as const, { required: true })}>
-                          <option value="">Select item</option>
+                          <option value="">{t('Select item')}</option>
                           {items.map((it) => (
                             <option key={it.id} value={it.id}>
                               {it.name}
@@ -622,7 +624,7 @@ const PurchaseInvoiceModal: React.FC<{
                       </td>
                       <td className="px-3 py-1.5 text-right">
                         <button type="button" disabled={isApproved || Boolean(field.locked)} onClick={() => linesField.remove(index)} className="rounded-full border border-rose-100 bg-rose-50 px-2 py-1 text-[10px] text-rose-600 hover:bg-rose-100 disabled:hidden">
-                          Remove
+                          {t('Remove')}
                         </button>
                       </td>
                     </tr>
@@ -630,14 +632,14 @@ const PurchaseInvoiceModal: React.FC<{
                   {linesField.fields.length === 0 && (
                     <tr className="border-t border-slate-100">
                       <td colSpan={mode !== 'lessing' && piecesMode ? 10 : 9} className="px-3 py-4 text-center text-slate-400">
-                        No line items
+                        {t('No line items')}
                       </td>
                     </tr>
                   )}
                 </tbody>
                 <tfoot>
                   <tr className="border-t bg-slate-50">
-                    <td className="px-3 py-2 font-semibold text-slate-700">Total Lines Amount</td>
+                    <td className="px-3 py-2 font-semibold text-slate-700">{t('Total Lines Amount')}</td>
                     <td className="px-3 py-2 font-semibold text-slate-700">{totalQuantity}</td>
                     <td className="px-3 py-2" colSpan={mode !== 'lessing' && piecesMode ? 4 : 3} />
                     <td className="px-3 py-2 font-semibold text-slate-700">{formatAmount(totalAmount)}</td>
@@ -651,19 +653,19 @@ const PurchaseInvoiceModal: React.FC<{
           {/* Additional Charges */}
           <div className="mt-3 grid gap-3 md:grid-cols-4">
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-700">Loading Cost</label>
+              <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Loading Cost')}</label>
               <input type="number" step="any" disabled={isApproved} className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs disabled:bg-slate-100" {...register('loadingCost', { valueAsNumber: true })} />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-700">Market Cess</label>
+              <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Market Cess')}</label>
               <input type="number" step="any" disabled={isApproved} className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs disabled:bg-slate-100" {...register('marketCess', { valueAsNumber: true })} />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-700">Bags & Sticks</label>
+              <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Bags & Sticks')}</label>
               <input type="number" step="any" disabled={isApproved} className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs disabled:bg-slate-100" {...register('bagsAndSticks', { valueAsNumber: true })} />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-700">Freight</label>
+              <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Freight')}</label>
               <input type="number" step="any" disabled={isApproved} className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs disabled:bg-slate-100" {...register('freight', { valueAsNumber: true })} />
             </div>
           </div>
@@ -678,11 +680,11 @@ const PurchaseInvoiceModal: React.FC<{
               <div className="flex gap-2">
                 {existing && canApprove && (
                   <button type="button" onClick={() => onApprove(existing)} className="rounded-full bg-[#0EA5A4] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#0b8b89]">
-                    Approve
+                    {t('Approve')}
                   </button>
                 )}
                 {canSave && <button type="submit" className="rounded-full bg-[#2E7D32] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#256427]">
-                  Save
+                  {t('Save')}
                 </button>}
               </div>
             )}
@@ -706,6 +708,7 @@ const ViewPurchaseInvoiceModal: React.FC<{
   items: ItemResponse[]
   branches: Branch[]
 }> = ({ open, onClose, onPrint, invoice, suppliers, items, branches }) => {
+  const { t } = useTranslation()
   if (!open || !invoice) return null
 
   const supplier = suppliers.find((s) => s.id === invoice.supplierId)
@@ -721,32 +724,32 @@ const ViewPurchaseInvoiceModal: React.FC<{
     <div className="fixed inset-0 z-40 flex items-end md:items-center justify-center bg-black/40 px-3 py-4">
       <div className="w-full max-w-3xl md:rounded-2xl rounded-t-2xl bg-white shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
         <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-          <h2 className="text-sm font-semibold text-slate-900">Purchase Invoice Details</h2>
+          <h2 className="text-sm font-semibold text-slate-900">{t('Purchase Invoice Details')}</h2>
           <button type="button" onClick={onClose} className="rounded-full px-3 py-1 text-xs text-slate-500 hover:bg-slate-100">
-            Close
+            {t('Close')}
           </button>
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-4 text-xs">
           <div className="grid gap-3 md:grid-cols-3">
             <div>
-              <div className="text-[11px] font-medium text-slate-500">Invoice No</div>
+              <div className="text-[11px] font-medium text-slate-500">{t('Invoice No')}</div>
               <div className="font-semibold text-slate-900">{invoice.invoiceNo}</div>
             </div>
             <div>
-              <div className="text-[11px] font-medium text-slate-500">Date</div>
+              <div className="text-[11px] font-medium text-slate-500">{t('Date')}</div>
               <div className="font-semibold text-slate-900">{toDDMMYYYY(invoice.invoiceDate)}</div>
             </div>
             <div>
-              <div className="text-[11px] font-medium text-slate-500">Supplier</div>
+              <div className="text-[11px] font-medium text-slate-500">{t('Supplier')}</div>
               <div className="font-semibold text-slate-900">{supplier?.name ?? invoice.supplierId}</div>
             </div>
             <div>
-              <div className="text-[11px] font-medium text-slate-500">Branch</div>
+              <div className="text-[11px] font-medium text-slate-500">{t('Branch')}</div>
               <div className="font-semibold text-slate-900">{branch?.branch_name ?? '-'}</div>
             </div>
             <div>
-              <div className="text-[11px] font-medium text-slate-500">Quantity Mode</div>
+              <div className="text-[11px] font-medium text-slate-500">{t('Quantity Mode')}</div>
               <div className="font-semibold text-slate-900">{invoice.mode === 'lessing' ? 'Lessing' : 'Tonnage'}</div>
             </div>
           </div>
@@ -755,13 +758,13 @@ const ViewPurchaseInvoiceModal: React.FC<{
             <table className="min-w-full text-left text-[11px]">
               <thead className="bg-slate-50 text-slate-500">
                 <tr>
-                  <th className="px-3 py-2">Item</th>
-                  <th className="px-3 py-2">Qty</th>
-                  <th className="px-3 py-2">Discount</th>
-                  <th className="px-3 py-2">Actual Qty</th>
-                  <th className="px-3 py-2">Purchase Cost</th>
-                  <th className="px-3 py-2 text-right">Purchase Amount</th>
-                  <th className="px-3 py-2 text-right">Pieces</th>
+                  <th className="px-3 py-2">{t('Item')}</th>
+                  <th className="px-3 py-2">{t('Qty')}</th>
+                  <th className="px-3 py-2">{t('Discount')}</th>
+                  <th className="px-3 py-2">{t('Actual Qty')}</th>
+                  <th className="px-3 py-2">{t('Purchase Cost')}</th>
+                  <th className="px-3 py-2 text-right">{t('Purchase Amount')}</th>
+                  <th className="px-3 py-2 text-right">{t('Pieces')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -783,7 +786,7 @@ const ViewPurchaseInvoiceModal: React.FC<{
               <tfoot>
                 <tr className="border-t bg-slate-50">
                   <td className="px-3 py-2 font-semibold text-slate-700" colSpan={5}>
-                    Lines Total
+                    {t('Lines Total')}
                   </td>
                   <td className="px-3 py-2 text-right font-semibold text-slate-700">{formatAmount(linesTotal)}</td>
                   <td className="px-3 py-2" />
@@ -791,7 +794,7 @@ const ViewPurchaseInvoiceModal: React.FC<{
                 {charges > 0 && (
                   <tr className="border-t bg-slate-50">
                     <td className="px-3 py-2 font-semibold text-slate-700" colSpan={5}>
-                      Additional Charges
+                      {t('Additional Charges')}
                     </td>
                     <td className="px-3 py-2 text-right font-semibold text-slate-700">{charges.toFixed(2)}</td>
                     <td className="px-3 py-2" />
@@ -799,7 +802,7 @@ const ViewPurchaseInvoiceModal: React.FC<{
                 )}
                 <tr className="border-t bg-slate-100">
                   <td className="px-3 py-2 font-bold text-slate-800" colSpan={5}>
-                    Grand Total
+                    {t('Grand Total')}
                   </td>
                   <td className="px-3 py-2 text-right font-bold text-slate-800">{Number(invoice.grandTotal ?? 0).toFixed(2)}</td>
                   <td className="px-3 py-2" />
@@ -811,14 +814,14 @@ const ViewPurchaseInvoiceModal: React.FC<{
 
         <div className="flex items-center justify-end gap-2 border-t border-slate-100 px-4 py-3">
           <button type="button" onClick={onClose} className="rounded-full bg-[#E0E7D9] px-4 py-1.5 text-xs font-semibold text-slate-700 shadow-sm">
-            Close
+            {t('Close')}
           </button>
           <button
             type="button"
             onClick={onPrint}
             className="rounded-full bg-[#1E40AF] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#12337a]"
           >
-            Print
+            {t('Print')}
           </button>
         </div>
       </div>
@@ -831,6 +834,7 @@ const ViewPurchaseInvoiceModal: React.FC<{
  * @description Purchase invoice list and entry page with View / Edit / Print / Delete and org-wise persistence.
  */
 const PurchaseInvoicePage: React.FC = () => {
+  const { t } = useTranslation()
   const { selectedOrganizationId } = useAuthStore()
   const { can } = usePermissions()
   const canCreate = can('purchase-invoice', 'create')
@@ -1041,9 +1045,9 @@ const PurchaseInvoicePage: React.FC = () => {
       }
       await loadRecords()
       await loadPurchaseOrders()
-      toast.success('Purchase invoice saved.')
+      toast.success(t('Purchase invoice saved.'))
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Failed to save purchase invoice.')
+      toast.error(error instanceof Error ? error.message: t('Failed to save purchase invoice.'))
     }
   }
 
@@ -1052,9 +1056,9 @@ const PurchaseInvoicePage: React.FC = () => {
       await updatePurchaseInvoice(invoice.id, { status: 'Approved' })
       setEditing((current) => (current?.id === invoice.id ? { ...current, status: 'Approved' } : current))
       await loadRecords()
-      toast.success('Purchase invoice approved.')
+      toast.success(t('Purchase invoice approved.'))
     } catch {
-      toast.error('Failed to approve purchase invoice.')
+      toast.error(t('Failed to approve purchase invoice.'))
     }
   }
 
@@ -1064,9 +1068,9 @@ const PurchaseInvoicePage: React.FC = () => {
       await deletePurchaseInvoice(confirmDelete.id)
       setConfirmDelete(null)
       await loadRecords()
-      toast.success('Purchase invoice deleted.')
+      toast.success(t('Purchase invoice deleted.'))
     } catch {
-      toast.error('Failed to delete purchase invoice.')
+      toast.error(t('Failed to delete purchase invoice.'))
     }
   }
 
@@ -1076,7 +1080,7 @@ const PurchaseInvoicePage: React.FC = () => {
   const printPurchaseInvoice = (row: PurchaseInvoice) => {
     const win = window.open('', '_blank', 'width=900,height=700')
     if (!win) {
-      toast.error('Popup blocked. Please allow popups and try again.')
+      toast.error(t('Popup blocked. Please allow popups and try again.'))
       return
     }
     const lineRows = row.lines
@@ -1155,7 +1159,7 @@ const PurchaseInvoicePage: React.FC = () => {
       ${
         charges > 0
           ? `<tr>
-        <td colspan="6" class="right">Additional Charges</td>
+        <td colspan="6" class="right">{t('Additional Charges')}</td>
         <td class="right">${charges.toFixed(2)}</td>
         <td></td>
       </tr>`
@@ -1180,40 +1184,40 @@ const PurchaseInvoicePage: React.FC = () => {
   }
 
   const columns: ColumnDef<PurchaseInvoice>[] = [
-    { key: 'invoiceNo', label: 'Invoice No', width: 'w-[180px]' },
+    { key: 'invoiceNo', label: t('Invoice No'), width: 'w-[180px]' },
     {
       key: 'invoiceDate',
-      label: 'Invoice Date',
+      label: t('Invoice Date'),
       render: (row) => toDDMMYYYY(row.invoiceDate),
       width: 'w-[120px]',
     },
     {
       key: 'supplierId',
-      label: 'Supplier',
+      label: t('Supplier'),
       render: (row) => resolveSupplierName(row.supplierId),
       width: 'w-[220px]',
     },
     {
       key: 'branchId',
-      label: 'Branch',
+      label: t('Branch'),
       render: (row) => resolveBranchName(row.branchId),
       width: 'w-[160px]',
     },
     {
       key: 'grandTotal',
-      label: 'Grand Total',
+      label: t('Grand Total'),
       render: (row) => formatCurrency(row.grandTotal),
       width: 'w-[140px]',
     },
     {
       key: 'supplierPaymentReceiptStatus',
-      label: 'Payment Receipt',
+      label: t('Payment Receipt'),
       render: (row) => row.supplierPaymentReceiptStatus ? 'Received' : 'Pending',
       width: 'w-[140px]',
     },
     {
       key: 'actions',
-      label: 'Actions',
+      label: t('Actions'),
       width: 'w-[200px]',
       render: (row) => (
         <div className="flex justify-end">
@@ -1251,18 +1255,18 @@ const PurchaseInvoicePage: React.FC = () => {
     link.download = 'purchase-invoices.xls'
     link.click()
     URL.revokeObjectURL(url)
-    toast.success('Purchase invoices exported to Excel.')
+    toast.success(t('Purchase invoices exported to Excel.'))
   }
 
   const printPurchaseInvoiceList = (asPdf = false) => {
     const rows = getInvoiceListRows()
     if (!rows.length) {
-      toast.info('No purchase invoices to print.')
+      toast.info(t('No purchase invoices to print.'))
       return
     }
     const win = window.open('', '_blank', 'width=1100,height=750')
     if (!win) {
-      toast.error('Popup blocked. Please allow popups and try again.')
+      toast.error(t('Popup blocked. Please allow popups and try again.'))
       return
     }
     const tableRows = rows.map((row) => `<tr><td>${escapeHtml(row.invoiceNo)}</td><td>${escapeHtml(row.invoiceDate)}</td><td>${escapeHtml(row.supplier)}</td><td>${escapeHtml(row.branch)}</td><td class="right">${escapeHtml(row.grandTotal)}</td><td>${escapeHtml(row.paymentReceipt)}</td></tr>`).join('')
@@ -1270,30 +1274,30 @@ const PurchaseInvoicePage: React.FC = () => {
     win.document.close()
     win.focus()
     setTimeout(() => win.print(), 300)
-    toast.success(asPdf ? 'Purchase invoice PDF is ready to save.' : 'Purchase invoices sent to print.')
+    toast.success(asPdf ? t('Purchase invoice PDF is ready to save.') : t('Purchase invoices sent to print.'))
   }
 
   return (
     <div>
-      <PageHeader title="Purchase Invoice" breadcrumb={['Transactions', 'Purchase Invoice']} />
+      <PageHeader title={t('Purchase Invoice')} breadcrumb={[t('Transactions'), t('Purchase Invoice')]} />
       <Toolbar
         onAddNew={canCreate ? openAdd : undefined}
         onExportExcel={canPrint ? exportPurchaseInvoicesToExcel : undefined}
         onExportPdf={canPrint ? () => printPurchaseInvoiceList(true) : undefined}
         onPrint={canPrint ? () => printPurchaseInvoiceList(false) : undefined}
-        onRefresh={() => { void loadRecords(); toast.success('Purchase invoice list refreshed.') }}
+        onRefresh={() => { void loadRecords(); toast.success(t('Purchase invoice list refreshed.')) }}
         onColumnChooser={() => setColumnChooserOpen((open) => !open)}
       />
       {columnChooserOpen ? (
         <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs shadow-sm">
-          <span className="font-medium text-slate-700">Show columns:</span>
+          <span className="font-medium text-slate-700">{t('Show columns:')}</span>
           {columns.filter((column) => String(column.key) !== 'actions').map((column) => {
             const key = String(column.key)
             return <label key={key} className="inline-flex items-center gap-1.5 text-slate-600"><input type="checkbox" checked={visibleColumnKeys.includes(key)} disabled={visibleColumnKeys.length === 1 && visibleColumnKeys.includes(key)} onChange={() => setVisibleColumnKeys((keys) => keys.includes(key) ? keys.filter((item) => item !== key) : [...keys, key])} />{column.label}</label>
           })}
         </div>
       ) : null}
-      <SearchFilterPanel onSearchChange={setSearch} searchPlaceholder="Search by invoice no, supplier, branch..." />
+      <SearchFilterPanel onSearchChange={setSearch} searchPlaceholder={t('Search by invoice no, supplier, branch...')} />
       <DataGrid<PurchaseInvoice> data={paginatedRecords} columns={visibleColumns} getRowId={(row) => row.id} loading={loading} />
       <PaginationControls currentPage={safeCurrentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
 
@@ -1327,10 +1331,10 @@ const PurchaseInvoicePage: React.FC = () => {
 
       <ConfirmDialog
         open={!!confirmDelete}
-        title="Delete purchase invoice?"
+        title={t('Delete purchase invoice?')}
         description={confirmDelete ? `Are you sure you want to delete ${confirmDelete.invoiceNo}? This cannot be undone.` : ''}
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        confirmLabel={t('Delete')}
+        cancelLabel={t('Cancel')}
         onConfirm={handleDelete}
         onCancel={() => setConfirmDelete(null)}
       />

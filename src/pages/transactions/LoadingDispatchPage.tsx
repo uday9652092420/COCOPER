@@ -7,6 +7,7 @@
  */
 
 import React, { useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import {
   customers as mockCustomers,
@@ -62,6 +63,7 @@ const LoadingDispatchModal: React.FC<{
   branches: Branch[]
   items: ItemResponse[]
 }> = ({ open, initial, onClose, onSave, onSaveDraft, customers, branches, items: masterItems, readOnly = false, viewOnly = false, onDispatch }) => {
+  const { t } = useTranslation()
   const dateInputRefs = useRef<Record<string, HTMLInputElement | null>>({})
   const [header, setHeader] = useState({
     id: initial?.id ?? `D-${Date.now()}`,
@@ -130,16 +132,16 @@ const LoadingDispatchModal: React.FC<{
    */
   const save = async () => {
     if (!header.customerId) {
-      toast.error('Select customer.')
+      toast.error(t('Select customer.'))
       return
     }
     if (!lines.length) {
-      toast.error('Add at least one loading line.')
+      toast.error(t('Add at least one loading line.'))
       return
     }
     const hasInvalid = lines.some((l) => l.quantity <= 0)
     if (hasInvalid) {
-      toast.error('Enter valid quantity for all lines.')
+      toast.error(t('Enter valid quantity for all lines.'))
       return
     }
     const newDispatch: Dispatch = {
@@ -155,7 +157,7 @@ const LoadingDispatchModal: React.FC<{
       lines: lines.map((l) => ({ ...l, pendingQuantity: l.quantity - (l.loadedQuantity ?? 0) })),
     }
     await onSave(newDispatch)
-    toast.success('Dispatch saved.')
+    toast.success(t('Dispatch saved.'))
     onClose()
   }
 
@@ -165,7 +167,7 @@ const LoadingDispatchModal: React.FC<{
    */
   const saveDraft = async () => {
     if (!header.customerId) {
-      toast.error('Select customer before saving draft.')
+      toast.error(t('Select customer before saving draft.'))
       return
     }
     const newDispatch: Dispatch = {
@@ -182,7 +184,7 @@ const LoadingDispatchModal: React.FC<{
     }
     if (onSaveDraft) await onSaveDraft(newDispatch)
     else await onSave(newDispatch)
-    toast.success('Draft saved.')
+    toast.success(t('Draft saved.'))
     onClose()
   }
 
@@ -192,12 +194,12 @@ const LoadingDispatchModal: React.FC<{
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-3 py-6">
       <div className="max-h-full w-full max-w-3xl overflow-auto rounded-3xl bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
-          <h2 className="text-sm font-semibold text-slate-900">Add Dispatch</h2>
+          <h2 className="text-sm font-semibold text-slate-900">{t('Add Dispatch')}</h2>
           <div className="flex items-center gap-2">
             {/* Separate Draft Save button placed in header */}
             
             <button type="button" onClick={onClose} className="rounded-full px-3 py-1.5 text-xs text-slate-500 hover:bg-slate-100">
-              Close
+              {t('Close')}
             </button>
           </div>
         </div>
@@ -205,16 +207,16 @@ const LoadingDispatchModal: React.FC<{
         <div className="p-5 space-y-4 text-xs">
           <fieldset disabled={readOnly} className="contents">
           <section className="rounded-2xl border border-slate-100 bg-slate-50/40 p-4">
-            <h3 className="mb-2 text-sm font-semibold text-slate-800">Dispatch Header</h3>
+            <h3 className="mb-2 text-sm font-semibold text-slate-800">{t('Dispatch Header')}</h3>
             <div className="grid gap-3 md:grid-cols-2">
               <div>
-                <label className="mb-1 block text-[11px] text-slate-700">Customer</label>
+                <label className="mb-1 block text-[11px] text-slate-700">{t('Customer')}</label>
                 <select
                   value={header.customerId}
                   onChange={(e) => setHeader((h) => ({ ...h, customerId: e.target.value }))}
                   className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs"
                 >
-                  <option value="">Select customer</option>
+                  <option value="">{t('Select customer')}</option>
                   {customers.map((customer) => (
                     <option key={customer.id} value={customer.id}>
                       {customer.name}
@@ -224,7 +226,7 @@ const LoadingDispatchModal: React.FC<{
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] text-slate-700">Lorry Number</label>
+                <label className="mb-1 block text-[11px] text-slate-700">{t('Lorry Number')}</label>
                 <input
                   value={header.lorryNumber}
                   onChange={(e) => setHeader((h) => ({ ...h, lorryNumber: e.target.value }))}
@@ -233,7 +235,7 @@ const LoadingDispatchModal: React.FC<{
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] text-slate-700">Driver Name</label>
+                <label className="mb-1 block text-[11px] text-slate-700">{t('Driver Name')}</label>
                 <input
                   value={header.driverName}
                   onChange={(e) => setHeader((h) => ({ ...h, driverName: e.target.value }))}
@@ -242,7 +244,7 @@ const LoadingDispatchModal: React.FC<{
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] text-slate-700">Driver Mobile</label>
+                <label className="mb-1 block text-[11px] text-slate-700">{t('Driver Mobile')}</label>
                 <input
                   value={header.driverMobile}
                   onChange={(e) => setHeader((h) => ({ ...h, driverMobile: e.target.value }))}
@@ -255,7 +257,7 @@ const LoadingDispatchModal: React.FC<{
           {/* Lines editor rendered as a compact table: single header row + input rows without repeating labels */}
           <section className="rounded-2xl border border-slate-100 bg-white p-4">
             <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-800">Loading Lines</h3>
+              <h3 className="text-sm font-semibold text-slate-800">{t('Loading Lines')}</h3>
               <button
                 type="button"
                 onClick={() =>
@@ -276,7 +278,7 @@ const LoadingDispatchModal: React.FC<{
                 }
                 className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100"
               >
-                Add Line
+                {t('Add Line')}
               </button>
             </div>
 
@@ -284,12 +286,12 @@ const LoadingDispatchModal: React.FC<{
               <table className="min-w-full text-left text-[11px]">
                 <thead className="bg-slate-50 text-slate-500">
                   <tr>
-                    <th className="px-3 py-2">Branch</th>
-                    <th className="px-3 py-2">Date</th>
-                    <th className="px-3 py-2">Item</th>
-                    <th className="px-3 py-2">Gunny Bag (Bharthi)</th>
-                    <th className="px-3 py-2">Quantity</th>
-                    <th className="px-3 py-2">Actions</th>
+                    <th className="px-3 py-2">{t('Branch')}</th>
+                    <th className="px-3 py-2">{t('Date')}</th>
+                    <th className="px-3 py-2">{t('Item')}</th>
+                    <th className="px-3 py-2">{t('Gunny Bag (Bharthi)')}</th>
+                    <th className="px-3 py-2">{t('Quantity')}</th>
+                    <th className="px-3 py-2">{t('Actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -314,8 +316,8 @@ const LoadingDispatchModal: React.FC<{
                           <span className="flex-1">{formatDispatchDate(l.date?.slice(0, 10) ?? todayISODate())}</span>
                           <button
                             type="button"
-                            aria-label="Select loading line date"
-                            title="Select date"
+                            aria-label={t('Select loading line date')}
+                            title={t('Select date')}
                             disabled={readOnly}
                             onClick={() => {
                               const input = dateInputRefs.current[l.id]
@@ -357,7 +359,7 @@ const LoadingDispatchModal: React.FC<{
                         <input
                           type="text"
                           value={l.bharthi}
-                          placeholder="e.g. jute bag 120"
+                          placeholder={t('e.g. jute bag 120')}
                           onChange={(e) => setLines((prev) => prev.map((x, i) => (i === idx ? { ...x, bharthi: e.target.value, gunnyBagId: '' } : x)))}
                           className="w-full rounded-full border border-slate-200 px-2 py-1 text-xs"
                         />
@@ -395,7 +397,7 @@ const LoadingDispatchModal: React.FC<{
                             }
                             className="rounded-full border border-rose-100 bg-rose-50 px-3 py-1 text-xs text-rose-700"
                           >
-                            Remove
+                            {t('Remove')}
                           </button>
                         </div>
                       </td>
@@ -412,13 +414,13 @@ const LoadingDispatchModal: React.FC<{
           <div className="flex items-center justify-between">
             <div className="text-[11px] text-slate-600">
               <div>
-                Drafts are saved via the "Save Draft" button in the header.
+                {t('Drafts are saved via the "Save Draft" button in the header.')}
               </div>
             </div>
 
             <div className="flex gap-2">
               <button type="button" onClick={onClose} className="rounded-full border border-slate-200 px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50">
-                Cancel
+                {t('Cancel')}
               </button>
               {!readOnly ? (
                 <button type="button" onClick={saveDraft} className="rounded-full border border-slate-200 bg-amber-500 px-3 py-1.5 text-xs text-slate-700 hover:bg-amber-600">
@@ -442,7 +444,7 @@ const LoadingDispatchModal: React.FC<{
                   })}
                   className="rounded-full bg-[#2E7D32] px-4 py-1.5 text-xs font-semibold text-white"
                 >
-                  Dispatch
+                  {t('Dispatch')}
                 </button>
               ) : null}
             </div>
@@ -458,6 +460,7 @@ const LoadingDispatchModal: React.FC<{
  * @description Page that lists dispatches and allows adding/editing via modal.
  */
 const LoadingDispatchPage: React.FC = () => {
+  const { t } = useTranslation()
   const { selectedOrganizationId } = useAuthStore()
   const { can } = usePermissions()
   const canCreate = can('loading-dispatch', 'create')
@@ -486,7 +489,7 @@ const LoadingDispatchPage: React.FC = () => {
         setBranchOptions(branchesResult)
         setItemOptions(itemsResult)
       })
-      .catch((error) => toast.error(error?.message || 'Failed to load dispatch master data.'))
+      .catch((error) => toast.error(error?.message || t('Failed to load dispatch master data.')))
   }
 
   React.useEffect(() => {
@@ -496,7 +499,7 @@ const LoadingDispatchPage: React.FC = () => {
 
   const loadRecords = async () => {
     try { setLoading(true); const dispatches = await getLoadingDispatches(); setRecords(dispatches); setSelected(dispatches[0] ?? null) }
-    catch (error: any) { toast.error(error?.message || 'Failed to load dispatches.') }
+    catch (error: any) { toast.error(error?.message || t('Failed to load dispatches.')) }
     finally { setLoading(false) }
   }
 
@@ -531,9 +534,9 @@ const LoadingDispatchPage: React.FC = () => {
       await loadRecords()
       setModalOpen(false)
       setEditing(null)
-      toast.success(`Dispatch ${status.toLowerCase()}.`)
+      toast.success(t('Dispatch {{status}}.', { status: status.toLowerCase() }))
     } catch (error: any) {
-      toast.error(error?.message || 'Failed to update dispatch status.')
+      toast.error(error?.message || t('Failed to update dispatch status.'))
     }
   }
 
@@ -560,7 +563,7 @@ const LoadingDispatchPage: React.FC = () => {
     if (!confirmDelete) return
     await deleteLoadingDispatch(confirmDelete.id)
     setRecords((prev) => prev.filter((x) => x.id !== confirmDelete.id))
-    toast.success('Dispatch deleted.')
+    toast.success(t('Dispatch deleted.'))
     setConfirmDelete(null)
     if (selected?.id === confirmDelete.id) setSelected(null)
   }
@@ -627,7 +630,7 @@ const LoadingDispatchPage: React.FC = () => {
 
     const win = window.open('', '_blank', 'width=900,height=700')
     if (!win) {
-      toast.error('Popup blocked. Please allow popups and try again.')
+      toast.error(t('Popup blocked. Please allow popups and try again.'))
       return
     }
     win.document.write(html)
@@ -642,26 +645,26 @@ const LoadingDispatchPage: React.FC = () => {
       return
     }
     const rows = records
-    if (!rows.length) { toast.info('No dispatches to export.'); return }
+    if (!rows.length) { toast.info(t('No dispatches to export.')); return }
     const body = rows.map((dispatch) => `<tr><td>${dispatch.dispatchNumber}</td><td>${customerOptions.find((customer) => customer.id === dispatch.customerId)?.name ?? ''}</td><td>${dispatch.lorryNumber}</td><td>${dispatch.driverName}</td><td>${dispatch.driverMobile}</td><td>${dispatch.dispatchStatus}</td></tr>`).join('')
     const html = `<html><head><title>Loading & Dispatch</title><style>body{font-family:Arial;margin:24px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#e2e8f0}</style></head><body><h1>Loading & Dispatch</h1><table><thead><tr><th>Dispatch No</th><th>Customer</th><th>Lorry No</th><th>Driver</th><th>Driver Mobile</th><th>Status</th></tr></thead><tbody>${body}</tbody></table></body></html>`
-    if (mode === 'excel') { const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([html], { type: 'application/vnd.ms-excel' })); link.download = 'loading-dispatch.xls'; link.click(); toast.success('Dispatches exported to Excel.'); return }
-    const win = window.open('', '_blank', 'width=1200,height=800'); if (!win) { toast.error('Popup blocked.'); return }; win.document.write(html); win.document.close(); win.focus(); if (mode === 'print' || mode === 'pdf') setTimeout(() => win.print(), 300)
+    if (mode === 'excel') { const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([html], { type: 'application/vnd.ms-excel' })); link.download = 'loading-dispatch.xls'; link.click(); toast.success(t('Dispatches exported to Excel.')); return }
+    const win = window.open('', '_blank', 'width=1200,height=800'); if (!win) { toast.error(t('Popup blocked.')); return }; win.document.write(html); win.document.close(); win.focus(); if (mode === 'print' || mode === 'pdf') setTimeout(() => win.print(), 300)
   }
 
   const columns: ColumnDef<Dispatch>[] = [
-    { key: 'dispatchNumber', label: 'Dispatch No' },
+    { key: 'dispatchNumber', label: t('Dispatch No') },
     {
       key: 'customerId',
-      label: 'Customer',
+      label: t('Customer'),
       render: (row) => customerOptions.find((c) => c.id === row.customerId)?.name ?? mockCustomers.find((c) => c.id === row.customerId)?.name ?? '',
     },
-    { key: 'lorryNumber', label: 'Lorry No' },
-    { key: 'driverName', label: 'Driver' },
-    { key: 'driverMobile', label: 'Driver Mobile' },
+    { key: 'lorryNumber', label: t('Lorry No') },
+    { key: 'driverName', label: t('Driver') },
+    { key: 'driverMobile', label: t('Driver Mobile') },
     {
       key: 'dispatchStatus',
-      label: 'Status',
+      label: t('Status'),
       render: (row) => (
         <span
           className={`rounded-full px-2 py-0.5 text-[10px] ${
@@ -706,7 +709,7 @@ const LoadingDispatchPage: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Loading & Dispatch" breadcrumb={['Transactions', 'Loading & Dispatch']} />
+      <PageHeader title={t('Loading & Dispatch')} breadcrumb={[t('Transactions'), t('Loading & Dispatch')]} />
       <Toolbar
         onAddNew={canCreate ? openAdd : undefined}
         onExportExcel={canPrint ? () => exportDispatches('excel') : undefined}
@@ -720,8 +723,8 @@ const LoadingDispatchPage: React.FC = () => {
           type="search"
           value={searchText}
           onChange={(event) => setSearchText(event.target.value)}
-          placeholder="Search by dispatch no, customer, lorry, driver or mobile..."
-          aria-label="Search dispatches"
+          placeholder={t('Search by dispatch no, customer, lorry, driver or mobile...')}
+          aria-label={t('Search dispatches')}
           className="min-w-0 flex-1 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-200"
         />
         <button
@@ -729,7 +732,7 @@ const LoadingDispatchPage: React.FC = () => {
           onClick={() => setAppliedSearch(searchText.trim())}
           className="rounded-full bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-700"
         >
-          Search
+          {t('Search')}
         </button>
         <button
           type="button"
@@ -739,7 +742,7 @@ const LoadingDispatchPage: React.FC = () => {
           }}
           className="rounded-full border border-slate-200 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50"
         >
-          Clear
+          {t('Clear')}
         </button>
       </div>
 
@@ -750,38 +753,38 @@ const LoadingDispatchPage: React.FC = () => {
       {false && selected ? (
         <div className="grid gap-3 md:grid-cols-[2fr,3fr]">
           <div className="space-y-2 rounded-3xl border border-slate-100 bg-white/80 p-4 shadow-sm">
-            <h2 className="text-xs font-semibold text-slate-800">Dispatch Header</h2>
+            <h2 className="text-xs font-semibold text-slate-800">{t('Dispatch Header')}</h2>
             <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] text-slate-600">
-              <dt className="font-medium">Dispatch No</dt>
+              <dt className="font-medium">{t('Dispatch No')}</dt>
               <dd>{selected?.dispatchNumber}</dd>
-              <dt className="font-medium">Customer</dt>
+              <dt className="font-medium">{t('Customer')}</dt>
               <dd>{customerOptions.find((c) => c.id === selected?.customerId)?.name ?? mockCustomers.find((c) => c.id === selected?.customerId)?.name ?? ''}</dd>
-              <dt className="font-medium">Lorry No</dt>
+              <dt className="font-medium">{t('Lorry No')}</dt>
               <dd>{selected?.lorryNumber}</dd>
-              <dt className="font-medium">Driver</dt>
+              <dt className="font-medium">{t('Driver')}</dt>
               <dd>{selected?.driverName}</dd>
-              <dt className="font-medium">Driver Mobile</dt>
+              <dt className="font-medium">{t('Driver Mobile')}</dt>
               <dd>{selected?.driverMobile}</dd>
-              <dt className="font-medium">Status</dt>
+              <dt className="font-medium">{t('Status')}</dt>
               <dd>{selected?.dispatchStatus}</dd>
-              <dt className="font-medium">Invoice Generated</dt>
+              <dt className="font-medium">{t('Invoice Generated')}</dt>
               <dd>{selected?.invoiceGenerated ? 'Yes' : 'No'}</dd>
             </dl>
           </div>
 
           <div className="rounded-3xl border border-slate-100 bg-white/80 p-4 shadow-sm">
-            <h2 className="text-xs font-semibold text-slate-800">Loading Details</h2>
+            <h2 className="text-xs font-semibold text-slate-800">{t('Loading Details')}</h2>
             <div className="mt-2 overflow-x-auto rounded-2xl border border-slate-100">
               <table className="min-w-full text-left text-[11px]">
                 <thead className="bg-slate-50 text-slate-500">
                   <tr>
-                    <th className="px-3 py-2">Branch</th>
-                    <th className="px-3 py-2">Date</th>
-                    <th className="px-3 py-2">Item</th>
-                    <th className="px-3 py-2">Bharthi</th>
-                    <th className="px-3 py-2">Quantity</th>
-                    <th className="px-3 py-2">Loaded</th>
-                    <th className="px-3 py-2">Pending</th>
+                    <th className="px-3 py-2">{t('Branch')}</th>
+                    <th className="px-3 py-2">{t('Date')}</th>
+                    <th className="px-3 py-2">{t('Item')}</th>
+                    <th className="px-3 py-2">{t('Bharthi')}</th>
+                    <th className="px-3 py-2">{t('Quantity')}</th>
+                    <th className="px-3 py-2">{t('Loaded')}</th>
+                    <th className="px-3 py-2">{t('Pending')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -800,7 +803,7 @@ const LoadingDispatchPage: React.FC = () => {
               </table>
             </div>
             <p className="mt-2 text-[11px] text-slate-600">
-              Total pending quantity: 
+              {t('Total pending quantity:')} 
               <span className="font-semibold text-emerald-700">{totalPending}</span>
             </p>
           </div>
@@ -831,10 +834,10 @@ const LoadingDispatchPage: React.FC = () => {
 
       <ConfirmDialog
         open={!!confirmDelete}
-        title="Delete dispatch?"
+        title={t('Delete dispatch?')}
         description={confirmDelete ? `Are you sure you want to delete dispatch ${confirmDelete.dispatchNumber}? This cannot be undone.` : ''}
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        confirmLabel={t('Delete')}
+        cancelLabel={t('Cancel')}
         onConfirm={handleDelete}
         onCancel={() => setConfirmDelete(null)}
       />

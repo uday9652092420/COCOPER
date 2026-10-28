@@ -7,6 +7,7 @@
 
 import type React from 'react'
 import { Plus } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
 /**
  * @interface ToolbarProps
@@ -61,6 +62,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onColumnChooser,
   children,
 }) => {
+  const { t } = useTranslation()
   /**
    * @function handleAdd
    * @description Normalize add handler to support both prop names.
@@ -74,7 +76,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   return (
     <div className="mb-3 flex items-center justify-between gap-3">
       <div className="flex items-center gap-3">
-        {title ? <h2 className="text-sm font-semibold text-slate-900">{title}</h2> : null}
+        {title ? <h2 className="text-sm font-semibold text-slate-900">{t(title)}</h2> : null}
       </div>
 
       <div className="flex items-center gap-2">
@@ -88,7 +90,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             onClick={onColumnChooser}
             className="rounded-full border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 hover:bg-slate-50"
           >
-            Columns
+            {t('Columns')}
           </button>
         ) : null}
 
@@ -98,7 +100,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             onClick={onRefresh}
             className="rounded-full border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 hover:bg-slate-50"
           >
-            Refresh
+            {t('Refresh')}
           </button>
         ) : null}
 
@@ -108,7 +110,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             onClick={onExportExcel}
             className="rounded-full border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 hover:bg-slate-50"
           >
-            Excel
+            {t('Excel')}
           </button>
         ) : null}
 
@@ -118,7 +120,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             onClick={onExportPdf}
             className="rounded-full border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 hover:bg-slate-50"
           >
-            PDF
+            {t('PDF')}
           </button>
         ) : null}
 
@@ -128,7 +130,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             onClick={onPrint}
             className="rounded-full border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 hover:bg-slate-50"
           >
-            Print
+            {t('Print')}
           </button>
         ) : null}
 
@@ -140,7 +142,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700"
           >
             <Plus className="h-4 w-4" />
-            Add New
+            {t('Add New')}
           </button>
         ) : null}
       </div>

@@ -7,6 +7,7 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useForm, useFieldArray } from 'react-hook-form'
 import { toast } from 'sonner'
 import { getLabours, type LabourResponse } from '../../services/labourstaffservices/labour.service'
@@ -115,6 +116,7 @@ const formatDDMMYYYY = (value: string): string => {
  *              and adding new labour names not present in the master. Grid includes Edit/Delete actions.
  */
 const LabourAttendancePage: React.FC = () => {
+  const { t } = useTranslation()
   const { can } = usePermissions()
   const canCreate = can('labour-attendance', 'create')
   const canEdit = can('labour-attendance', 'edit')
@@ -169,7 +171,7 @@ const LabourAttendancePage: React.FC = () => {
       setLabours(labourRows)
       setRecords(attendanceRows.map(mapAttendance))
     } catch (error: any) {
-      toast.error(error?.message || 'Failed to load labour staff and payments.')
+      toast.error(error?.message || t('Failed to load labour staff and payments.'))
     } finally {
       setLoading(false)
     }
@@ -228,13 +230,13 @@ const LabourAttendancePage: React.FC = () => {
   const columns: ColumnDef<LabourPaymentSummary>[] = [
     {
       key: 'attendanceDate',
-      label: 'Date',
+      label: t('Date'),
       render: (row) => formatDDMMYYYY(row.attendanceDate),
     },
-    { key: 'status', label: 'Status' },
+    { key: 'status', label: t('Status') },
     {
       key: 'totalAmount',
-      label: 'Total Amount',
+      label: t('Total Amount'),
       render: (row) => formatAmount(row.totalAmount),
     },
   ]
@@ -400,7 +402,7 @@ const LabourAttendancePage: React.FC = () => {
       .filter(Boolean) as LabourAttendancePayload[]
 
     if (!payloads.length) {
-      toast.error('Add at least one labour before saving.')
+      toast.error(t('Add at least one labour before saving.'))
       return
     }
 
@@ -410,16 +412,16 @@ const LabourAttendancePage: React.FC = () => {
         const updates = existing?.records || []
         const updated = await Promise.all(payloads.map((payload, index) => updateLabourAttendance(updates[index].id, payload)))
         setRecords((prev) => prev.map((record) => updated.find((item) => item.id === record.id) ? mapAttendance(updated.find((item) => item.id === record.id)!) : record))
-        toast.success('Labour payment updated in the database.')
+        toast.success(t('Labour payment updated in the database.'))
       } else {
         const paymentGroupId = createPaymentGroupId()
         const created = await createLabourAttendances(payloads.map((payload) => ({ ...payload, payment_group_id: paymentGroupId })))
         setRecords((prev) => [...created.map(mapAttendance), ...prev])
-        toast.success(`Saved ${created.length} labour payment records to the database.`)
+        toast.success(t('Saved {{count}} labour payment records to the database.', { count: created.length }))
       }
       setModalOpen(false)
     } catch (error: any) {
-      toast.error(error?.message || 'Failed to save labour payments.')
+      toast.error(error?.message || t('Failed to save labour payments.'))
     }
   }
 
@@ -428,9 +430,9 @@ const LabourAttendancePage: React.FC = () => {
       const updated = await updateLabourAttendanceGroupStatus(payment.id, 'Approved')
       const updatedById = new Map(updated.map((row) => [row.id, mapAttendance(row)]))
       setRecords((prev) => prev.map((record) => updatedById.get(record.id) || record))
-      toast.success('Labour payment approved.')
+      toast.success(t('Labour payment approved.'))
     } catch (error: any) {
-      toast.error(error?.message || 'Failed to approve labour payment.')
+      toast.error(error?.message || t('Failed to approve labour payment.'))
     }
   }
 
@@ -439,10 +441,10 @@ const LabourAttendancePage: React.FC = () => {
     try {
       await deleteLabourAttendanceGroup(confirmDeleteSummary.id)
       setRecords((prev) => prev.filter((record) => record.paymentGroupId !== confirmDeleteSummary.id))
-      toast.success('Labour payment deleted.')
+      toast.success(t('Labour payment deleted.'))
       setConfirmDeleteSummary(null)
     } catch (error: any) {
-      toast.error(error?.message || 'Failed to delete labour payment.')
+      toast.error(error?.message || t('Failed to delete labour payment.'))
     }
   }
 
@@ -464,10 +466,10 @@ const LabourAttendancePage: React.FC = () => {
     try {
       await deleteLabourAttendance(confirmDelete.id)
       setRecords((prev) => prev.filter((r) => r.id !== confirmDelete.id))
-      toast.success('Labour attendance deleted.')
+      toast.success(t('Labour attendance deleted.'))
       setConfirmDelete(null)
     } catch (error: any) {
-      toast.error(error?.message || 'Failed to delete labour attendance.')
+      toast.error(error?.message || t('Failed to delete labour attendance.'))
     }
   }
 
@@ -530,11 +532,11 @@ const LabourAttendancePage: React.FC = () => {
         loading_20_tons_amount: loading20Tons,
       })
       setRecords((prev) => prev.map((record) => record.id === values.id ? mapAttendance(updated) : record))
-      toast.success('Payment updated in the database.')
+      toast.success(t('Payment updated in the database.'))
       setEditModalOpen(false)
       setEditing(null)
     } catch (error: any) {
-      toast.error(error?.message || 'Failed to update labour payment.')
+      toast.error(error?.message || t('Failed to update labour payment.'))
     }
   }
 
@@ -561,7 +563,7 @@ const LabourAttendancePage: React.FC = () => {
 
   const exportToExcel = () => {
     if (!exportRows.length) {
-      toast.info('No labour payments to export.')
+      toast.info(t('No labour payments to export.'))
       return
     }
 
@@ -581,7 +583,7 @@ const LabourAttendancePage: React.FC = () => {
     link.download = 'labour-payments.xls'
     link.click()
     URL.revokeObjectURL(url)
-    toast.success('Labour payments exported to Excel.')
+    toast.success(t('Labour payments exported to Excel.'))
   }
 
   const printPayments = (asPdf = false, selectedSummaries = filtered) => {
@@ -597,12 +599,12 @@ const LabourAttendancePage: React.FC = () => {
       total: row.totalOtAmount,
     })))
     if (!rowsToPrint.length) {
-      toast.info('No labour payments to print.')
+      toast.info(t('No labour payments to print.'))
       return
     }
     const win = window.open('', '_blank', 'width=1200,height=800')
     if (!win) {
-      toast.error('Popup blocked. Please allow popups to print or save PDF.')
+      toast.error(t('Popup blocked. Please allow popups to print or save PDF.'))
       return
     }
     const body = rowsToPrint.map((row) => `<tr>
@@ -618,12 +620,12 @@ const LabourAttendancePage: React.FC = () => {
     win.document.close()
     win.focus()
     setTimeout(() => win.print(), 300)
-    toast.success(asPdf ? 'Labour payment PDF is ready to save.' : 'Labour payments sent to print.')
+    toast.success(asPdf ? t('Labour payment PDF is ready to save.') : t('Labour payments sent to print.'))
   }
 
   return (
     <div>
-      <PageHeader title="Labour Payment" breadcrumb={['Transactions', 'Labour Payment']} />
+      <PageHeader title={t('Labour Payment')} breadcrumb={[t('Transactions'), t('Labour Payment')]} />
       <Toolbar
         onAddNew={canCreate ? openAddBulk : undefined}
         onExportExcel={canPrint ? exportToExcel : undefined}
@@ -631,10 +633,10 @@ const LabourAttendancePage: React.FC = () => {
         onPrint={canPrint ? () => printPayments(false) : undefined}
         onRefresh={() => {
           void loadData()
-          toast.success('Labour payments refreshed.')
+          toast.success(t('Labour payments refreshed.'))
         }}
       />
-      <SearchFilterPanel onSearchChange={setSearch} searchPlaceholder="Search by labour name or type..." />
+      <SearchFilterPanel onSearchChange={setSearch} searchPlaceholder={t('Search by labour name or type...')} />
 
       <DataGrid<LabourPaymentSummary>
         data={paginatedSummaries}
@@ -652,8 +654,8 @@ const LabourAttendancePage: React.FC = () => {
       <PaginationControls currentPage={safeCurrentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
 
       <div className="mt-3 flex flex-wrap gap-x-8 gap-y-1 rounded-3xl border border-emerald-100 bg-emerald-50/70 px-3 py-2 text-[11px] text-emerald-800">
-        <span><span className="font-semibold">Total OT Payout:</span> {formatCurrency(monthlyOtTotal)}</span>
-        <span><span className="font-semibold">Total Labour Payment:</span> {formatAmount(totalLabourPayment)}</span>
+        <span><span className="font-semibold">{t('Total OT Payout:')}</span> {formatCurrency(monthlyOtTotal)}</span>
+        <span><span className="font-semibold">{t('Total Labour Payment:')}</span> {formatAmount(totalLabourPayment)}</span>
       </div>
 
       {/* Bulk modal: list all master labour names and allow adjustments and adding new (temporary) names */}
@@ -662,7 +664,7 @@ const LabourAttendancePage: React.FC = () => {
         onClose={() => {
           setModalOpen(false)
         }}
-        title={bulkMode === 'view' ? 'View Labour Payment' : bulkMode === 'edit' ? 'Edit Labour Payment' : 'Bulk Labour Payment Entry'}
+        title={bulkMode === 'view' ? t('View Labour Payment') : bulkMode === 'edit' ? t('Edit Labour Payment') : t('Bulk Labour Payment Entry')}
         maxWidth="max-w-7xl"
         maxHeight="95vh"
         contentMaxHeight="84vh"
@@ -670,15 +672,15 @@ const LabourAttendancePage: React.FC = () => {
         <form onSubmit={handleSubmit(onSubmitBulk)} className="space-y-3 text-xs">
           <div className="grid md:grid-cols-2 gap-3">
             <div className="relative max-w-[240px]">
-              <label className="mb-1 block text-[11px] font-medium text-slate-700">Attendance Date</label>
+              <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Attendance Date')}</label>
               <div className="flex items-center rounded-full border border-slate-200">
                 <div className="pointer-events-none flex-1 px-3 py-1.5 text-sm text-slate-800">
                   {formatDDMMYYYY(watch('attendanceDate') || todayISODate())}
                 </div>
                 <button
                   type="button"
-                  aria-label="Open attendance date calendar"
-                  title="Select attendance date"
+                  aria-label={t('Open attendance date calendar')}
+                  title={t('Select attendance date')}
                   disabled={bulkMode === 'view'}
                   onClick={() => {
                     const input = attendanceDateInputRef.current
@@ -693,7 +695,7 @@ const LabourAttendancePage: React.FC = () => {
               </div>
               <input
                 type="date"
-                aria-label="Select attendance date"
+                aria-label={t('Select attendance date')}
                 disabled={bulkMode === 'view'}
                 defaultValue={todayISODate()}
                 className="absolute bottom-0 left-0 h-0 w-0 opacity-0"
@@ -706,7 +708,7 @@ const LabourAttendancePage: React.FC = () => {
             </div>
             <div className="flex items-end justify-end">
                 <button type="button" onClick={addNewRow} disabled={bulkMode === 'view' || (bulkMode === 'edit' ? !canEdit : !canCreate)} className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50">
-                Add Temporary Name
+                {t('Add Temporary Name')}
               </button>
             </div>
           </div>
@@ -715,15 +717,15 @@ const LabourAttendancePage: React.FC = () => {
             <table className="min-w-full text-left text-[11px]">
               <thead className="bg-slate-50 text-slate-500">
                 <tr>
-                  <th className="px-3 py-2">Source</th>
-                  <th className="px-3 py-2">Labour Name</th>
-                  <th className="px-3 py-2">Morning OT (hrs)</th>
-                  <th className="px-3 py-2">Evening OT (hrs)</th>
-                  <th className="px-3 py-2">Loading 10 Tons Amount</th>
-                  <th className="px-3 py-2">Loading 20 Tons Amount</th>
-                  <th className="px-3 py-2">OT Rate</th>
-                  <th className="px-3 py-2">Total Amount</th>
-                  <th className="px-3 py-2 text-right">Actions</th>
+                  <th className="px-3 py-2">{t('Source')}</th>
+                  <th className="px-3 py-2">{t('Labour Name')}</th>
+                  <th className="px-3 py-2">{t('Morning OT (hrs)')}</th>
+                  <th className="px-3 py-2">{t('Evening OT (hrs)')}</th>
+                  <th className="px-3 py-2">{t('Loading 10 Tons Amount')}</th>
+                  <th className="px-3 py-2">{t('Loading 20 Tons Amount')}</th>
+                  <th className="px-3 py-2">{t('OT Rate')}</th>
+                  <th className="px-3 py-2">{t('Total Amount')}</th>
+                  <th className="px-3 py-2 text-right">{t('Actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -742,7 +744,7 @@ const LabourAttendancePage: React.FC = () => {
                               {...register(`rows.${index}.isTemporary` as const)}
                               defaultChecked={row.isTemporary}
                             />
-                            Temporary
+                            {t('Temporary')}
                           </label>
                         </div>
                       </td>
@@ -755,7 +757,7 @@ const LabourAttendancePage: React.FC = () => {
                             className="w-full rounded-full border border-slate-200 px-2 py-1"
                             {...register(`rows.${index}.tempName` as const)}
                             disabled={bulkMode === 'view'}
-                            placeholder="Temporary Name"
+                            placeholder={t('Temporary Name')}
                           />
                         ) : (
                           <input
@@ -763,7 +765,7 @@ const LabourAttendancePage: React.FC = () => {
                             readOnly
                             className="w-full rounded-full border border-slate-200 bg-slate-50 px-2 py-1 text-slate-700"
                             value={row?.tempName || labours.find((labour) => labour.id === row?.masterId)?.labour_name || ''}
-                            aria-label="Labour name"
+                            aria-label={t('Labour name')}
                           />
                         )}
                       </td>
@@ -827,7 +829,7 @@ const LabourAttendancePage: React.FC = () => {
                       </td>
                       <td className="px-3 py-1.5 text-right">
                         <button type="button" onClick={() => rowsField.remove(index)} disabled={bulkMode === 'view' || (bulkMode === 'edit' ? !canEdit : !canCreate)} className="rounded-full border border-rose-100 bg-rose-50 px-2 py-1 text-[10px] text-rose-600 hover:bg-rose-100 disabled:opacity-50">
-                          Delete
+                          {t('Delete')}
                         </button>
                       </td>
                     </tr>
@@ -847,7 +849,7 @@ const LabourAttendancePage: React.FC = () => {
 
             <div className="flex gap-2">
               <button type="button" onClick={() => { setModalOpen(false) }} className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
-                Close
+                {t('Close')}
               </button>
               {bulkMode !== 'view' && (bulkMode === 'edit' ? canEdit : canCreate) ? (
                 <button type="submit" className="rounded-full bg-[#2E7D32] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#256427]">
@@ -866,31 +868,31 @@ const LabourAttendancePage: React.FC = () => {
           setEditModalOpen(false)
           setEditing(null)
         }}
-        title="Edit Attendance"
+        title={t('Edit Attendance')}
       >
         <form onSubmit={handleSubmitEdit(onSubmitEdit)} className="space-y-3 text-xs">
           <div className="grid md:grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-700">Labour Name</label>
+              <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Labour Name')}</label>
               <input type="text" readOnly className="w-full rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-slate-700" {...registerEdit('labourName')} />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-700">Attendance Date</label>
+              <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Attendance Date')}</label>
               <input type="date" className="w-full rounded-full border border-slate-200 px-3 py-1.5" {...registerEdit('attendanceDate')} />
             </div>
           </div>
 
           <div className="grid md:grid-cols-3 gap-3">
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-700">Morning OT (hrs)</label>
+              <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Morning OT (hrs)')}</label>
               <input type="number" step="0.5" min="0" className="w-full rounded-full border border-slate-200 px-3 py-1.5" {...registerEdit('morningOt', { valueAsNumber: true })} />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-700">Evening OT (hrs)</label>
+              <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Evening OT (hrs)')}</label>
               <input type="number" step="0.5" min="0" className="w-full rounded-full border border-slate-200 px-3 py-1.5" {...registerEdit('eveningOt', { valueAsNumber: true })} />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-700">OT Rate</label>
+              <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('OT Rate')}</label>
               <input type="number" min="0" className="w-full rounded-full border border-slate-200 px-3 py-1.5" {...registerEdit('otRate', { valueAsNumber: true })} />
             </div>
           </div>
@@ -898,11 +900,11 @@ const LabourAttendancePage: React.FC = () => {
           <div>
             <div className="grid gap-3 md:grid-cols-2">
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-slate-700">Loading 10 Tons Amount</label>
+                <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Loading 10 Tons Amount')}</label>
                 <input type="number" min="0" className="w-full rounded-full border border-slate-200 px-3 py-1.5" {...registerEdit('loading10TonsAmount', { valueAsNumber: true })} />
               </div>
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-slate-700">Loading 20 Tons Amount</label>
+                <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Loading 20 Tons Amount')}</label>
                 <input type="number" min="0" className="w-full rounded-full border border-slate-200 px-3 py-1.5" {...registerEdit('loading20TonsAmount', { valueAsNumber: true })} />
               </div>
             </div>
@@ -918,10 +920,10 @@ const LabourAttendancePage: React.FC = () => {
 
             <div className="flex gap-2">
               <button type="button" onClick={() => { setEditModalOpen(false); setEditing(null) }} className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
-                Cancel
+                {t('Cancel')}
               </button>
               <button type="submit" className="rounded-full bg-[#2E7D32] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#256427]">
-                Save
+                {t('Save')}
               </button>
             </div>
           </div>
@@ -930,19 +932,19 @@ const LabourAttendancePage: React.FC = () => {
 
       <ConfirmDialog
         open={!!confirmDelete}
-        title="Delete labour attendance?"
+        title={t('Delete labour attendance?')}
         description={confirmDelete ? `Are you sure you want to delete attendance for ${confirmDelete.labourName} on ${formatDate(confirmDelete.attendanceDate)}?` : ''}
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        confirmLabel={t('Delete')}
+        cancelLabel={t('Cancel')}
         onConfirm={handleDelete}
         onCancel={() => setConfirmDelete(null)}
       />
       <ConfirmDialog
         open={!!confirmDeleteSummary}
-        title="Delete labour payment?"
+        title={t('Delete labour payment?')}
         description={confirmDeleteSummary ? `Delete the labour payment for ${formatDDMMYYYY(confirmDeleteSummary.attendanceDate)}?` : ''}
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        confirmLabel={t('Delete')}
+        cancelLabel={t('Cancel')}
         onConfirm={handleDeleteSummary}
         onCancel={() => setConfirmDeleteSummary(null)}
       />

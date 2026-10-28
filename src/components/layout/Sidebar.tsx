@@ -21,6 +21,7 @@ import {
   BarChart3,
 } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
+import { useTranslation } from 'react-i18next'
 import { useUIStore } from '../../store/uiStore'
 import { usePermissions } from '../../hooks/usePermissions'
 
@@ -73,8 +74,8 @@ const masterItems: NavItem[] = [
 const transactionItems: NavItem[] = [
   { to: '/transactions/purchase-order', label: 'Purchase Order', icon: <ShoppingCart className="h-4 w-4" />, module: 'purchase-order' },
   { to: '/transactions/purchase-invoice', label: 'Purchase Invoice', icon: <ReceiptIndianRupee className="h-4 w-4" />, module: 'purchase-invoice' },
-  { to: '/transactions/direct-sales', label: 'Sales', icon: <ShoppingCart className="h-4 w-4" />, module: 'sales' },
   { to: '/transactions/sales-orders', label: 'Sales Orders', icon: <ShoppingCart className="h-4 w-4" />, module: 'sales' },
+  { to: '/transactions/direct-sales', label: 'Sales', icon: <ShoppingCart className="h-4 w-4" />, module: 'sales' },
   { to: '/transactions/loading-dispatch', label: 'Loading & Dispatch', icon: <ClipboardList className="h-4 w-4" />, module: 'loading-dispatch' },
   { to: '/transactions/customer-receipt', label: 'Customer Receipt', icon: <ReceiptIndianRupee className="h-4 w-4" />, module: 'customer-receipt' },
   { to: '/transactions/supplier-payment', label: 'Supplier Payment', icon: <ReceiptIndianRupee className="h-4 w-4" />, module: 'supplier-payment' },
@@ -108,6 +109,7 @@ const isItemActive = (currentPath: string, targetPath: string): boolean =>
  * @description Collapsible sidebar navigation that reacts to global UI store state.
  */
 export const Sidebar: React.FC = () => {
+  const { t } = useTranslation()
   const location = useLocation()
   const { sidebarCollapsed } = useUIStore()
   const { can } = usePermissions()
@@ -145,7 +147,7 @@ export const Sidebar: React.FC = () => {
         {/* Primary */}
         <div className="space-y-1">
           {!sidebarCollapsed && (
-            <p className="px-3 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Main</p>
+            <p className="px-3 text-[10px] font-semibold uppercase tracking-wide text-slate-400">{t('Main')}</p>
           )}
           {visiblePrimary.map((item) => {
             const active = isItemActive(location.pathname, item.to)
@@ -156,7 +158,7 @@ export const Sidebar: React.FC = () => {
                 className={`${baseItemClasses} ${
                   active ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'
                 }`}
-                title={sidebarCollapsed ? item.label : undefined}
+                title={sidebarCollapsed ? t(item.label) : undefined}
               >
                 <span
                   className={`${baseIconClasses} ${
@@ -165,7 +167,7 @@ export const Sidebar: React.FC = () => {
                 >
                   {item.icon}
                 </span>
-                {!sidebarCollapsed && <span>{item.label}</span>}
+                {!sidebarCollapsed && <span>{t(item.label)}</span>}
               </Link>
             )
           })}
@@ -174,7 +176,7 @@ export const Sidebar: React.FC = () => {
         {/* Masters */}
         <div className="space-y-1">
           {!sidebarCollapsed && (
-            <p className="px-3 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Masters</p>
+            <p className="px-3 text-[10px] font-semibold uppercase tracking-wide text-slate-400">{t('Masters')}</p>
           )}
           {visibleMasters.map((item) => {
             const active = isItemActive(location.pathname, item.to)
@@ -185,7 +187,7 @@ export const Sidebar: React.FC = () => {
                 className={`${baseItemClasses} ${
                   active ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'
                 }`}
-                title={sidebarCollapsed ? item.label : undefined}
+                title={sidebarCollapsed ? t(item.label) : undefined}
               >
                 <span
                   className={`${baseIconClasses} ${
@@ -194,7 +196,7 @@ export const Sidebar: React.FC = () => {
                 >
                   {item.icon}
                 </span>
-                {!sidebarCollapsed && <span>{item.label}</span>}
+                {!sidebarCollapsed && <span>{t(item.label)}</span>}
               </Link>
             )
           })}
@@ -203,7 +205,7 @@ export const Sidebar: React.FC = () => {
         {/* Transactions */}
         <div className="space-y-1">
           {!sidebarCollapsed && (
-            <p className="px-3 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Transactions</p>
+            <p className="px-3 text-[10px] font-semibold uppercase tracking-wide text-slate-400">{t('Transactions')}</p>
           )}
           {visibleTransactions.map((item) => {
             const active = isItemActive(location.pathname, item.to)
@@ -214,7 +216,7 @@ export const Sidebar: React.FC = () => {
                 className={`${baseItemClasses} ${
                   active ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'
                 }`}
-                title={sidebarCollapsed ? item.label : undefined}
+                title={sidebarCollapsed ? t(item.label) : undefined}
               >
                 <span
                   className={`${baseIconClasses} ${
@@ -223,7 +225,7 @@ export const Sidebar: React.FC = () => {
                 >
                   {item.icon}
                 </span>
-                {!sidebarCollapsed && <span>{item.label}</span>}
+                {!sidebarCollapsed && <span>{t(item.label)}</span>}
               </Link>
             )
           })}
@@ -233,7 +235,7 @@ export const Sidebar: React.FC = () => {
         {visibleReports.length > 0 && (
           <div className="space-y-1">
             {!sidebarCollapsed && (
-              <p className="px-3 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Reports</p>
+              <p className="px-3 text-[10px] font-semibold uppercase tracking-wide text-slate-400">{t('Reports')}</p>
             )}
             {visibleReports.map((item) => {
               const active = isItemActive(location.pathname, item.to)
@@ -244,7 +246,7 @@ export const Sidebar: React.FC = () => {
                   className={`${baseItemClasses} ${
                     active ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'
                   }`}
-                  title={sidebarCollapsed ? item.label : undefined}
+                  title={sidebarCollapsed ? t(item.label) : undefined}
                 >
                   <span
                     className={`${baseIconClasses} ${
@@ -253,7 +255,7 @@ export const Sidebar: React.FC = () => {
                   >
                     {item.icon}
                   </span>
-                  {!sidebarCollapsed && <span>{item.label}</span>}
+                  {!sidebarCollapsed && <span>{t(item.label)}</span>}
                 </Link>
               )
             })}

@@ -137,7 +137,7 @@ function makeTransactionDatabase({
           const order = persisted.find((candidate) =>
             candidate.id === values[0] && candidate.organizationId === values[1]);
           return {
-            rows: order ? [{ source_po_id: order.sourcePOId }] : [],
+            rows: order ? [{ source_po_id: order.sourcePOId, status: order.status }] : [],
             rowCount: order ? 1 : 0,
           };
         }
@@ -252,7 +252,25 @@ test.afterEach(() => {
 });
 
 test('Sales Order listing returns every order for the scoped organization with linked PO details', async () => {
-  const persistedOrder = responseOrder('so-mobile', 'po-a', 'PO-A');
+  const persistedOrders = [
+    {
+      ...responseOrder('so-mobile-draft', 'po-a', 'stale-po-number'),
+      date: '2026-10-26',
+      status: 'Draft',
+      branchId: 'branch-a',
+      customerName: 'Customer A',
+      totalAmount: 13750,
+      lines: [{ itemId: 'item-a', itemName: 'Item A', quantity: 500, discount: 250, actualQuantity: 250, saleCost: 55, saleAmount: 13750, amount: 13750 }],
+    },
+    {
+      ...responseOrder('so-mobile-approved', 'po-a', 'stale-po-number'),
+      status: 'Approved',
+      branchId: 'branch-a',
+      customerName: 'Customer A',
+      totalAmount: 20000,
+      lines: [{ itemId: 'item-b', itemName: 'Item B', quantity: 1000, discount: 100, actualQuantity: 909, saleCost: 22, saleAmount: 20000, amount: 20000 }],
+    },
+  ];
   let listSql = '';
   let listParams = [];
   pool.query = async (query, values = []) => {
@@ -262,15 +280,17 @@ test('Sales Order listing returns every order for the scoped organization with l
     }
     listSql = sql;
     listParams = values;
-    return { rows: [persistedOrder], rowCount: 1 };
+    return { rows: persistedOrders, rowCount: persistedOrders.length };
   };
 
   const orders = await listSalesOrdersRepo('org-a');
 
-  assert.deepEqual(orders, [persistedOrder]);
+  assert.deepEqual(orders, persistedOrders);
   assert.deepEqual(listParams, ['org-a']);
   assert.match(listSql, /WHERE so\.organization_id = \$1 GROUP BY so\.id ORDER BY so\.created_at DESC/);
   assert.match(listSql, /so\.source_po_id AS "sourcePOId"/);
+  assert.match(listSql, /CASE[\s\S]*po\.po_number[\s\S]*AS "poNumber"/);
+  assert.match(listSql, /SELECT po\.branch_id[\s\S]*AS "branchId"/);
   assert.match(listSql, /customer\.organization_id = so\.organization_id/);
   assert.match(listSql, /COALESCE\(SUM\(soi\.sale_amount\), 0\) AS "totalAmount"/);
   assert.doesNotMatch(listSql, /WHERE so\.status/i);
@@ -355,7 +375,12 @@ test('Sales Order routes require authentication and action-specific permissions'
         return { rows: [], rowCount: 1 };
       }
       if (sql.includes('SELECT source_po_id') && sql.includes('FOR UPDATE')) {
-        return { rows: [{ source_po_id: createdOrder?.sourcePOId ?? '' }], rowCount: createdOrder ? 1 : 0 };
+        return {
+          rows: createdOrder
+            ? [{ source_po_id: createdOrder.sourcePOId, status: createdOrder.status }]
+            : [],
+          rowCount: createdOrder ? 1 : 0,
+        };
       }
       if (sql.includes('UPDATE sales_orders') && sql.includes('SET total_amount =')) {
         createdOrder = {
@@ -485,6 +510,17 @@ test('Sales Order routes require authentication and action-specific permissions'
       body: JSON.stringify({ status: 'APPROVED' }),
     });
     assert.equal(approved.status, 200);
+
+    allowedPermissions = new Set(['sales.edit']);
+    const editApproved = await fetch(`${authorizedApi.baseUrl}/sales-orders/${body.id}`, {
+      method: 'PUT',
+      headers: {
+        authorization: `Bearer ${salesToken}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ remarks: 'Must not change approved order' }),
+    });
+    assert.equal(editApproved.status, 409);
 
     allowedPermissions = new Set(['sales.delete']);
     const convertedDelete = await fetch(`${authorizedApi.baseUrl}/sales-orders/${body.id}`, {

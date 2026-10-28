@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { installCssVars } from './theme'
+import './i18n'
 import './shadcn.css'
 import './styles/theme.css'
 import App from './App'

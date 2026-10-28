@@ -5,6 +5,7 @@
 
 import React, { useEffect } from 'react'
 import { X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
 /**
  * @interface ResponsiveModalProps
@@ -36,6 +37,7 @@ export const ResponsiveModal: React.FC<ResponsiveModalProps> = ({
   contentMaxHeight = '70vh',
   scrollable = true,
 }) => {
+  const { t } = useTranslation()
   /**
    * @function handleKeyDown
    * @description Close modal on Escape key.
@@ -63,12 +65,12 @@ export const ResponsiveModal: React.FC<ResponsiveModalProps> = ({
         style={{ maxHeight }}
       >
         <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-          <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+          <h3 className="text-sm font-semibold text-slate-900">{title ? t(title) : null}</h3>
           <button
             type="button"
             onClick={onClose}
             className="rounded-full p-1 text-slate-500 hover:bg-slate-100"
-            aria-label="Close"
+            aria-label={t('Close')}
           >
             <X className="h-4 w-4" />
           </button>

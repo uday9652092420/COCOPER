@@ -20,8 +20,11 @@ export async function listSalesOrdersHandler(
   next: NextFunction
 ) {
   try {
-    const { organizationId } = await resolveRequestOrganizationScope(req);
-    const rows = await listSalesOrders(organizationId);
+    const { claims, organizationId } = await resolveRequestOrganizationScope(req);
+    const rows = await listSalesOrders(organizationId, {
+      userId: claims.sub,
+      isSuperAdmin: claims.isSuperAdmin,
+    });
     return res.status(200).json(rows);
   } catch (error) {
     if (error instanceof AppError) return next(error);
@@ -35,8 +38,11 @@ export async function getSalesOrderHandler(
   next: NextFunction
 ) {
   try {
-    const { organizationId } = await resolveRequestOrganizationScope(req);
-    const row = await getSalesOrderById(String(req.params.id), organizationId);
+    const { claims, organizationId } = await resolveRequestOrganizationScope(req);
+    const row = await getSalesOrderById(String(req.params.id), organizationId, {
+      userId: claims.sub,
+      isSuperAdmin: claims.isSuperAdmin,
+    });
     if (!row) {
       return next(new AppError("Sales order not found", 404));
     }
@@ -53,7 +59,7 @@ export async function createSalesOrderHandler(
   next: NextFunction
 ) {
   try {
-    if (!req.body || typeof req.body !== "object") {
+    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
       throw new AppError("Sales order payload is required.", 400);
     }
     const payload = req.body;
@@ -74,7 +80,7 @@ export async function createSalesOrderHandler(
     payload.organizationId = organizationId;
     const created = await createSalesOrder(payload, {
       userId: claims.sub,
-      requireBranchAssignment: claims.client === "mobile",
+      requireBranchAssignment: !claims.isSuperAdmin,
     });
     return res.status(201).json(created);
   } catch (error) {
@@ -89,7 +95,7 @@ export async function updateSalesOrderHandler(
   next: NextFunction
 ) {
   try {
-    if (!req.body || typeof req.body !== "object") {
+    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
       throw new AppError("Sales order payload is required.", 400);
     }
     const payload = req.body;
@@ -103,8 +109,11 @@ export async function updateSalesOrderHandler(
     if (payload.sourcePOId === undefined && payload.sourcePoId !== undefined) {
       payload.sourcePOId = payload.sourcePoId;
     }
-    const { organizationId } = await resolveRequestOrganizationScope(req, payload.organizationId);
-    const updated = await updateSalesOrder(String(req.params.id), organizationId, payload);
+    const { claims, organizationId } = await resolveRequestOrganizationScope(req, payload.organizationId);
+    const updated = await updateSalesOrder(String(req.params.id), organizationId, payload, {
+      userId: claims.sub,
+      requireBranchAssignment: !claims.isSuperAdmin,
+    });
     if (!updated) return next(new AppError("Sales order not found", 404));
     return res.status(200).json(updated);
   } catch (error) {
@@ -119,8 +128,11 @@ export async function deleteSalesOrderHandler(
   next: NextFunction
 ) {
   try {
-    const { organizationId } = await resolveRequestOrganizationScope(req);
-    const deleted = await deleteSalesOrder(String(req.params.id), organizationId);
+    const { claims, organizationId } = await resolveRequestOrganizationScope(req);
+    const deleted = await deleteSalesOrder(String(req.params.id), organizationId, {
+      userId: claims.sub,
+      requireBranchAssignment: !claims.isSuperAdmin,
+    });
     if (!deleted) return next(new AppError("Sales order not found", 404));
     return res.status(200).json({ success: true });
   } catch (error) {

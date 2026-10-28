@@ -15,6 +15,8 @@ import {
   type Branch,
 } from '../../services/branchesservices/branches.service'
 import {
+  approveSalesOrder,
+  deleteSalesOrder,
   getSalesOrder,
   getSalesOrders,
   updateSalesOrder,
@@ -48,6 +50,8 @@ const SalesOrderPage = () => {
   const [viewing, setViewing] = useState<SalesOrderDTO | null>(null)
   const [editing, setEditing] = useState<SalesOrderDTO | null>(null)
   const [savingEdit, setSavingEdit] = useState(false)
+  const [actionOrder, setActionOrder] = useState<{ type: 'approve' | 'delete'; order: SalesOrderDTO } | null>(null)
+  const [savingAction, setSavingAction] = useState(false)
 
   const refresh = useCallback(async () => {
     setLoading(true)
@@ -148,6 +152,10 @@ const SalesOrderPage = () => {
       toast.error(t('Select an item for every Sales Order line.'))
       return
     }
+    if (editing.lines.length === 0) {
+      toast.error(t('A Sales Order must contain at least one item.'))
+      return
+    }
     setSavingEdit(true)
     try {
       const saved = await updateSalesOrder(editing.id, {
@@ -158,6 +166,7 @@ const SalesOrderPage = () => {
         mode: editing.mode,
         status: 'Draft',
         lines: editing.lines.map((line) => ({
+          id: line.id,
           itemId: line.itemId,
           quantity: Number(line.quantity) || 0,
           discount: Number(line.discount) || 0,
@@ -172,10 +181,11 @@ const SalesOrderPage = () => {
       })
       setOrders((current) => current.map((order) => order.id === saved.id ? saved : order))
       setEditing(null)
+      setViewing(saved)
       toast.success(t('Sales Order updated successfully.'))
     } catch (error) {
       console.error('Failed to update Sales Order.', error)
-      toast.error(t('Failed to update Sales Order.'))
+      toast.error(error instanceof Error ? error.message : t('Failed to update Sales Order.'))
     } finally {
       setSavingEdit(false)
     }
@@ -186,16 +196,91 @@ const SalesOrderPage = () => {
     field: keyof SalesOrderDTO['lines'][number],
     value: string,
   ) => {
+    setEditing((current) => {
+      if (!current) return current
+      return {
+        ...current,
+        lines: current.lines.map((line, lineIndex) => {
+          if (lineIndex !== index) return line
+          const updated = { ...line, [field]: field === 'itemId' ? value : Number(value) || 0 }
+          if (['quantity', 'discount', 'piecesPercentage', 'saleCost'].includes(field)) {
+            return recalculateSalesLine(updated, current.mode, field)
+          }
+          return updated
+        }),
+      }
+    })
+  }
+
+  const updateEditingMode = (mode: string) => {
     setEditing((current) => current
       ? {
           ...current,
-          lines: current.lines.map((line, lineIndex) =>
-            lineIndex === index
-              ? { ...line, [field]: field === 'itemId' ? value : Number(value) || 0 }
-              : line,
-          ),
+          mode,
+          lines: current.lines.map((line) => {
+            const percentageDiscount = (Number(line.quantity) * Number(line.piecesPercentage ?? 0)) / 100
+            const adjustedLine = mode === 'tonagePercentage' && !line.discount
+              ? { ...line, discount: percentageDiscount }
+              : line
+            return recalculateSalesLine(adjustedLine, mode)
+          }),
         }
       : current)
+  }
+
+  const addEditingLine = () => {
+    setEditing((current) => current
+      ? {
+          ...current,
+          lines: [...current.lines, {
+            itemId: '',
+            quantity: 0,
+            discount: 0,
+            piecesPercentage: 0,
+            pieces: 0,
+            actualQuantity: 0,
+            saleCost: 0,
+            saleAmount: 0,
+            amount: 0,
+          }],
+        }
+      : current)
+  }
+
+  const removeEditingLine = (index: number) => {
+    setEditing((current) => current
+      ? { ...current, lines: current.lines.filter((_, lineIndex) => lineIndex !== index) }
+      : current)
+  }
+
+  const confirmRowAction = async () => {
+    if (!actionOrder || savingAction) return
+    const { type, order } = actionOrder
+    if (
+      order.status?.toLowerCase() !== 'draft' ||
+      (type === 'approve' && !can('sales', 'approve')) ||
+      (type === 'delete' && !can('sales', 'delete'))
+    ) return
+    setSavingAction(true)
+    try {
+      if (type === 'approve') {
+        const approved = await approveSalesOrder(order.id)
+        setOrders((current) => current.map((item) => item.id === approved.id ? approved : item))
+        if (viewing?.id === approved.id) setViewing(approved)
+        toast.success(t('Sales Order approved successfully.'))
+      } else {
+        await deleteSalesOrder(order.id)
+        setOrders((current) => current.filter((item) => item.id !== order.id))
+        if (viewing?.id === order.id) setViewing(null)
+        toast.success(t('Sales Order deleted successfully.'))
+      }
+      setActionOrder(null)
+    } catch (error) {
+      console.error(`Failed to ${type} Sales Order.`, error)
+      toast.error(error instanceof Error ? error.message : t(`Failed to ${type} Sales Order.`))
+    } finally {
+      setSavingAction(false)
+    }
   }
 
   const columns: ColumnDef<SalesOrderDTO>[] = [
@@ -263,9 +348,11 @@ const SalesOrderPage = () => {
         columns={columns}
         getRowId={(order) => order.id}
         loading={loading}
-        onView={setViewing}
+        onView={can('sales', 'read') ? setViewing : undefined}
         onEdit={can('sales', 'edit') ? (order) => void openEdit(order) : undefined}
-        isRowApproved={(order) => order.status?.toLowerCase() === 'approved'}
+        onApprove={can('sales', 'approve') ? (order) => setActionOrder({ type: 'approve', order }) : undefined}
+        onDelete={can('sales', 'delete') ? (order) => setActionOrder({ type: 'delete', order }) : undefined}
+        isRowApproved={(order) => (order.status ?? 'Draft').toLowerCase() !== 'draft'}
       />
       <PaginationControls currentPage={currentPage} totalPages={totalPages} onPageChange={setPage} />
 
@@ -336,7 +423,7 @@ const SalesOrderPage = () => {
             <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
               <label className="space-y-1">
                 <span>{t('Sales Order No.')}</span>
-                <input required value={editing.soNumber} onChange={(event) => setEditing({ ...editing, soNumber: event.target.value })} className="w-full rounded-lg border px-3 py-2" />
+                <input required readOnly value={editing.soNumber} className="w-full rounded-lg border bg-slate-50 px-3 py-2" />
               </label>
               <label className="space-y-1">
                 <span>{t('Date')}</span>
@@ -352,6 +439,14 @@ const SalesOrderPage = () => {
                   {customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
                 </select>
               </label>
+              <label className="space-y-1">
+                <span>{t('Quantity mode')}</span>
+                <select value={editing.mode} onChange={(event) => updateEditingMode(event.target.value)} className="w-full rounded-lg border px-3 py-2">
+                  <option value="tonage">{t('Tonnage')}</option>
+                  <option value="tonagePercentage">{t('Tonnage percentage')}</option>
+                  <option value="lessing">{t('Lessing')}</option>
+                </select>
+              </label>
               <div><span className="block">{t('Source Purchase Order')}</span><span>{editing.poNumber || editing.sourcePOId || '-'}</span></div>
               <div><span className="block">{t('Branch')}</span><span>{branches.find((branch) => branch.id === editing.branchId)?.branch_name ?? editing.branchId ?? '-'}</span></div>
               <label className="space-y-1 sm:col-span-2 lg:col-span-3">
@@ -363,6 +458,7 @@ const SalesOrderPage = () => {
               <table className="min-w-full text-left text-xs">
                 <thead className="bg-slate-50"><tr>
                   {['Item', 'Quantity', 'Discount', 'Pieces %', 'Pieces', 'Actual quantity', 'Sale cost', 'Sale amount', 'Amount'].map((label) => <th key={label} className="px-2 py-2">{t(label)}</th>)}
+                  <th className="px-2 py-2">{t('Actions')}</th>
                 </tr></thead>
                 <tbody>
                   {editing.lines.map((line, index) => (
@@ -376,27 +472,91 @@ const SalesOrderPage = () => {
                       </td>
                       {(['quantity', 'discount', 'piecesPercentage', 'pieces', 'actualQuantity', 'saleCost', 'saleAmount', 'amount'] as const).map((field) => (
                         <td key={field} className="px-2 py-2">
-                          <input type="number" step="any" value={line[field] ?? 0} onChange={(event) => updateEditingLine(index, field, event.target.value)} className="w-24 rounded border px-2 py-1" />
+                          <input
+                            type="number"
+                            step="any"
+                            readOnly={field === 'actualQuantity' || field === 'saleAmount' || field === 'amount'}
+                            value={line[field] ?? 0}
+                            onChange={(event) => updateEditingLine(index, field, event.target.value)}
+                            className="w-24 rounded border px-2 py-1 read-only:bg-slate-50"
+                          />
                         </td>
                       ))}
+                      <td className="px-2 py-2">
+                        <button type="button" onClick={() => removeEditingLine(index)} className="rounded px-2 py-1 text-rose-700 hover:bg-rose-50">{t('Remove')}</button>
+                      </td>
                     </tr>
                   ))}
-                  {editing.lines.length === 0 ? <tr><td className="px-3 py-4 text-center text-slate-500" colSpan={9}>{t('No line items.')}</td></tr> : null}
+                  {editing.lines.length === 0 ? <tr><td className="px-3 py-4 text-center text-slate-500" colSpan={10}>{t('No line items.')}</td></tr> : null}
                 </tbody>
               </table>
             </div>
             <div className="flex items-center justify-between border-t pt-3">
-              <div>{t('Status')}: {t('Draft')} · {t('Total')}: {formatAmount(editing.lines.reduce((total, line) => total + (Number(line.saleAmount) || 0), 0))}</div>
+              <div className="flex items-center gap-3">
+                <button type="button" onClick={addEditingLine} className="rounded border px-3 py-2">{t('Add item')}</button>
+                <span>{t('Status')}: {t('Draft')} · {t('Total')}: {formatAmount(editing.lines.reduce((total, line) => total + (Number(line.saleAmount) || 0), 0))}</span>
+              </div>
               <div className="flex gap-2">
                 <button type="button" onClick={() => setEditing(null)} className="rounded border px-4 py-2">{t('Cancel')}</button>
-                <button type="submit" disabled={savingEdit} className="rounded bg-emerald-700 px-4 py-2 text-white disabled:opacity-50">{savingEdit ? t('Saving...') : t('Save')}</button>
+                <button type="submit" disabled={savingEdit} className="rounded bg-emerald-700 px-4 py-2 text-white disabled:opacity-50">{savingEdit ? t('Saving...') : t('Save Changes')}</button>
               </div>
             </div>
           </form>
         ) : null}
       </ResponsiveModal>
+
+      {actionOrder ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+            <h2 className="mb-2 text-lg font-semibold">
+              {actionOrder.type === 'approve' ? t('Approve Sales Order') : t('Delete Sales Order')}
+            </h2>
+            <p className="mb-5 text-sm text-slate-600">
+              {actionOrder.type === 'approve'
+                ? t('Approve Sales Order {{number}}? Approval locks this order from further changes.', { number: actionOrder.order.soNumber })
+                : t('Delete draft Sales Order {{number}}?', { number: actionOrder.order.soNumber })}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button type="button" disabled={savingAction} onClick={() => setActionOrder(null)} className="rounded border px-4 py-2 disabled:opacity-50">{t('Cancel')}</button>
+              <button
+                type="button"
+                disabled={savingAction}
+                onClick={() => void confirmRowAction()}
+                className={`rounded px-4 py-2 text-white disabled:opacity-50 ${actionOrder.type === 'approve' ? 'bg-emerald-700' : 'bg-rose-700'}`}
+              >
+                {savingAction ? t('Saving...') : actionOrder.type === 'approve' ? t('Approve') : t('Delete')}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
+}
+
+function recalculateSalesLine(
+  line: SalesOrderDTO['lines'][number],
+  mode: string,
+  changedField?: keyof SalesOrderDTO['lines'][number],
+): SalesOrderDTO['lines'][number] {
+  const quantity = Number(line.quantity) || 0
+  const piecesPercentage = Math.min(Math.max(Number(line.piecesPercentage) || 0, 0), 100)
+  let discount = Number(line.discount) || 0
+  if (mode.toLowerCase() === 'tonagepercentage' && changedField === 'piecesPercentage') {
+    discount = (quantity * piecesPercentage) / 100
+  }
+  let actualQuantity = 0
+  if (mode.toLowerCase() === 'tonagepercentage') {
+    actualQuantity = quantity - (discount || (quantity * piecesPercentage) / 100)
+  } else if (mode.toLowerCase() === 'tonage') {
+    const denominator = 1000 + discount
+    actualQuantity = (quantity * 1000) / (denominator === 0 ? 1 : denominator)
+  } else {
+    actualQuantity = quantity - discount
+  }
+  actualQuantity = Number(Math.max(actualQuantity, 0).toFixed(6))
+  const saleAmount = Number(((Number(line.saleCost) || 0) * actualQuantity).toFixed(2))
+  return { ...line, discount, actualQuantity, saleAmount, amount: saleAmount }
 }
 
 export default SalesOrderPage

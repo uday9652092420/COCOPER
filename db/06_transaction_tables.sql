@@ -200,6 +200,10 @@ CREATE TABLE IF NOT EXISTS sales_orders (
   sales_invoice_status BOOLEAN NOT NULL DEFAULT FALSE,
   total_amount NUMERIC DEFAULT 0,
   created_at TIMESTAMPTZ DEFAULT NOW(),
+  approved_by TEXT,
+  approved_at TIMESTAMPTZ,
+  updated_by TEXT,
+  updated_at TIMESTAMPTZ,
   UNIQUE (so_number, organization_id)
 );
 

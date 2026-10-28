@@ -82,9 +82,9 @@ function makeTransactionDatabase({
   pool.query = async (query, values = []) => {
     const sql = typeof query === 'string' ? query : query.text;
     if (sql.includes('ALTER TABLE sales_order_items')) return { rows: [], rowCount: 0 };
-    if (sql.includes('FROM sales_orders so') && sql.includes('WHERE so.id = $1')) {
+    if (sql.includes('FROM sales_orders so') && sql.includes('so.id = $2')) {
       const row = persisted.find((order) =>
-        order.id === values[0] && order.organizationId === values[1]);
+        order.id === values[1] && order.organizationId === values[0]);
       return { rows: row ? [row] : [], rowCount: row ? 1 : 0 };
     }
     throw new Error(`Unexpected sales-order pool SQL: ${sql}`);
@@ -127,6 +127,22 @@ function makeTransactionDatabase({
         if (sql.includes('FROM sales_orders') && sql.includes('source_po_id = $1')) {
           const duplicate = persisted.find((order) => order.sourcePOId === values[0]);
           return { rows: duplicate ? [duplicate] : [], rowCount: duplicate ? 1 : 0 };
+        }
+        if (sql.includes('FROM sales_orders so') && sql.includes('FOR UPDATE OF so')) {
+          await acquire();
+          ownsLock = true;
+          const order = persisted.find((candidate) =>
+            candidate.id === values[0] && candidate.organizationId === values[1]);
+          return {
+            rows: order ? [{
+              source_po_id: order.sourcePOId,
+              status: order.status,
+              so_number: order.soNumber,
+              mode: order.mode,
+              branch_id: order.branchId ?? null,
+            }] : [],
+            rowCount: order ? 1 : 0,
+          };
         }
         if (sql.includes('FROM sales_orders so') && sql.includes('WHERE so.id = $1')) {
           const order = persisted.find((candidate) =>
@@ -172,6 +188,46 @@ function makeTransactionDatabase({
           });
           return { rows: [], rowCount: 1 };
         }
+        if (sql.includes('SELECT id FROM sales_order_items')) {
+          if (!pendingOrder) {
+            const existing = persisted.find((order) => order.id === values[0]);
+            pendingOrder = existing ? { ...existing, lines: [...existing.lines] } : undefined;
+          }
+          return {
+            rows: (pendingOrder?.lines ?? []).map((line, index) => ({ id: line.id ?? `existing-${index}` })),
+            rowCount: pendingOrder?.lines.length ?? 0,
+          };
+        }
+        if (sql.includes('UPDATE sales_order_items SET')) {
+          const line = pendingOrder?.lines.find((candidate) => candidate.id === values[0]);
+          if (!line) return { rows: [], rowCount: 0 };
+          Object.assign(line, {
+            itemId: values[2],
+            quantity: values[3],
+            discount: values[4],
+            piecesPercentage: values[5],
+            pieces: values[6],
+            baseCost: values[7],
+            actualQuantity: values[8],
+            saleCost: values[9],
+            saleAmount: values[10],
+            amount: values[11],
+          });
+          return { rows: [], rowCount: 1 };
+        }
+        if (sql.includes("SET status = 'Approved'")) {
+          const existing = persisted.find((order) =>
+            order.id === values[0] && order.organizationId === values[1]);
+          if (!existing) return { rows: [], rowCount: 0 };
+          pendingOrder = {
+            ...existing,
+            status: 'Approved',
+            approvedBy: values[2],
+            approvedAt: new Date().toISOString(),
+            updatedBy: values[2],
+          };
+          return { rows: [], rowCount: 1 };
+        }
         if (sql.includes('UPDATE sales_orders') && sql.includes('SET total_amount =')) {
           if (!pendingOrder) {
             const existing = persisted.find((order) =>
@@ -185,21 +241,26 @@ function makeTransactionDatabase({
           );
           return { rows: [], rowCount: 1 };
         }
-        if (sql.includes('UPDATE sales_orders SET')) {
+        if (sql.includes('UPDATE sales_orders') && !sql.includes('SET total_amount =')) {
           const existing = persisted.find((order) =>
-            order.id === values[0] && order.organizationId === values[8]);
+            order.id === values[0] && order.organizationId === values[6]);
           if (!existing) return { rows: [], rowCount: 0 };
           pendingOrder = {
             ...existing,
-            remarks: values[4] ?? existing.remarks,
-            status: values[7] ?? existing.status,
+            customerId: values[1] ?? existing.customerId,
+            date: values[2] ?? existing.date,
+            remarks: values[3] ?? existing.remarks,
+            mode: values[4] ?? existing.mode,
+            updatedBy: values[5],
             lines: [...existing.lines],
           };
           return { rows: [], rowCount: 1 };
         }
         if (sql.includes('DELETE FROM sales_order_items')) {
           if (!pendingOrder) throw new Error('Sales Order must be loaded before deleting lines');
-          pendingOrder.lines = [];
+          const retainedLineIds = new Set(values[1]);
+          pendingOrder.lines = pendingOrder.lines.filter((line, index) =>
+            retainedLineIds.has(line.id ?? `existing-${index}`));
           return { rows: [], rowCount: 1 };
         }
         throw new Error(`Unexpected sales-order transaction SQL: ${sql}`);
@@ -286,14 +347,20 @@ test('Sales Order listing returns every order for the scoped organization with l
   const orders = await listSalesOrdersRepo('org-a');
 
   assert.deepEqual(orders, persistedOrders);
-  assert.deepEqual(listParams, ['org-a']);
-  assert.match(listSql, /WHERE so\.organization_id = \$1 GROUP BY so\.id ORDER BY so\.created_at DESC/);
+  assert.deepEqual(listParams, ['org-a', true, '']);
+  assert.match(listSql, /WHERE so\.organization_id = \$1 AND[\s\S]*GROUP BY so\.id ORDER BY so\.created_at DESC/);
   assert.match(listSql, /so\.source_po_id AS "sourcePOId"/);
   assert.match(listSql, /CASE[\s\S]*po\.po_number[\s\S]*AS "poNumber"/);
   assert.match(listSql, /SELECT po\.branch_id[\s\S]*AS "branchId"/);
   assert.match(listSql, /customer\.organization_id = so\.organization_id/);
   assert.match(listSql, /COALESCE\(SUM\(soi\.sale_amount\), 0\) AS "totalAmount"/);
   assert.doesNotMatch(listSql, /WHERE so\.status/i);
+
+  await listSalesOrdersRepo('org-a', { userId: 'branch-user', isSuperAdmin: false });
+  assert.deepEqual(listParams, ['org-a', false, 'branch-user']);
+  assert.match(listSql, /ub\.user_id = \$3/);
+  assert.match(listSql, /ub\.branch_id::text = NULLIF\(scoped_po\.branch_id, ''\)/);
+  assert.match(listSql, /scoped_po\.organization_id = so\.organization_id/);
 });
 
 test('Sales Order routes require authentication and action-specific permissions', async () => {
@@ -374,10 +441,16 @@ test('Sales Order routes require authentication and action-specific permissions'
         createdOrder = responseOrder(values[0], values[6], values[7], values[2], values[1]);
         return { rows: [], rowCount: 1 };
       }
-      if (sql.includes('SELECT source_po_id') && sql.includes('FOR UPDATE')) {
+      if (sql.includes('FROM sales_orders so') && sql.includes('FOR UPDATE OF so')) {
         return {
           rows: createdOrder
-            ? [{ source_po_id: createdOrder.sourcePOId, status: createdOrder.status }]
+            ? [{
+              source_po_id: createdOrder.sourcePOId,
+              status: createdOrder.status,
+              so_number: createdOrder.soNumber,
+              mode: createdOrder.mode,
+              branch_id: null,
+            }]
             : [],
           rowCount: createdOrder ? 1 : 0,
         };
@@ -392,12 +465,26 @@ test('Sales Order routes require authentication and action-specific permissions'
         };
         return { rows: [], rowCount: 1 };
       }
-      if (sql.includes('UPDATE sales_orders SET')) {
-        createdOrder = { ...createdOrder, status: values[7] ?? createdOrder.status };
+      if (sql.includes('UPDATE sales_orders') && !sql.includes('SET total_amount =')) {
+        if (sql.includes("SET status = 'Approved'")) {
+          createdOrder = {
+            ...createdOrder,
+            status: 'Approved',
+            approvedBy: values[2],
+            approvedAt: new Date().toISOString(),
+            updatedBy: values[2],
+          };
+        } else {
+          createdOrder = {
+            ...createdOrder,
+            customerId: values[1] ?? createdOrder.customerId,
+            date: values[2] ?? createdOrder.date,
+            remarks: values[3] ?? createdOrder.remarks,
+            mode: values[4] ?? createdOrder.mode,
+            updatedBy: values[5],
+          };
+        }
         return { rows: [], rowCount: 1 };
-      }
-      if (sql.includes('SELECT source_po_id')) {
-        return { rows: [{ source_po_id: '' }], rowCount: 1 };
       }
       if (sql.startsWith('DELETE FROM sales_orders')) {
         createdOrder = undefined;
@@ -453,6 +540,7 @@ test('Sales Order routes require authentication and action-specific permissions'
     assert.equal(body.organizationId, 'org-a');
     assert.equal(body.sourcePOId, 'po-a');
     assert.equal(body.poNumber, 'PO-A');
+    assert.equal(body.status, 'Draft');
 
     const retriedConversion = await fetch(`${authorizedApi.baseUrl}/sales-orders`, {
       method: 'POST',
@@ -479,6 +567,16 @@ test('Sales Order routes require authentication and action-specific permissions'
     assert.equal(detail.status, 200);
 
     allowedPermissions = new Set(['sales.edit']);
+    const emptyLinesUpdate = await fetch(`${authorizedApi.baseUrl}/sales-orders/${body.id}`, {
+      method: 'PUT',
+      headers: {
+        authorization: 'Bearer ' + salesToken,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ lines: [] }),
+    });
+    assert.equal(emptyLinesUpdate.status, 400);
+
     const edited = await fetch(`${authorizedApi.baseUrl}/sales-orders/${body.id}`, {
       method: 'PUT',
       headers: {
@@ -489,6 +587,8 @@ test('Sales Order routes require authentication and action-specific permissions'
     });
     const editedBody = await edited.json();
     assert.equal(edited.status, 200, JSON.stringify(editedBody));
+    assert.equal(editedBody.status, 'Draft');
+    assert.equal(editedBody.sourcePOId, 'po-a');
 
     const editOnlyApproval = await fetch(`${authorizedApi.baseUrl}/sales-orders/${body.id}`, {
       method: 'PUT',
@@ -510,6 +610,20 @@ test('Sales Order routes require authentication and action-specific permissions'
       body: JSON.stringify({ status: 'APPROVED' }),
     });
     assert.equal(approved.status, 200);
+    const approvalBody = await approved.json();
+    assert.equal(approvalBody.status, 'Approved');
+    assert.equal(approvalBody.approvedBy, 'sales-user');
+    assert.ok(approvalBody.approvedAt);
+
+    const approvedAgain = await fetch(`${authorizedApi.baseUrl}/sales-orders/${body.id}`, {
+      method: 'PUT',
+      headers: {
+        authorization: 'Bearer ' + salesToken,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ status: 'Approved' }),
+    });
+    assert.equal(approvedAgain.status, 409);
 
     allowedPermissions = new Set(['sales.edit']);
     const editApproved = await fetch(`${authorizedApi.baseUrl}/sales-orders/${body.id}`, {
@@ -669,6 +783,7 @@ test('Mobile-style Sales Order creation derives the header total from discounted
       });
 
       const expectedTotal = scenario.expectedTotal ?? scenario.line.saleAmount;
+      assert.equal(created.status, 'Draft');
       assert.equal(created.totalAmount, expectedTotal);
       assert.equal(database.inserts[0].values[10], 0);
       assert.equal(created.lines[0].actualQuantity, scenario.line.actualQuantity);
@@ -685,6 +800,7 @@ test('updating a Sales Order recalculates a stale header total from its persiste
     ...responseOrder('so-existing', '', ''),
     totalAmount: 0,
     lines: [{
+      id: 'existing-line-1',
       itemId: 'item-pieces',
       quantity: 500,
       discount: 250,
@@ -698,13 +814,121 @@ test('updating a Sales Order recalculates a stale header total from its persiste
 
   const updated = await salesRepo.updateSalesOrderRepo('so-existing', 'org-a', {
     remarks: 'Reviewed existing order',
-    status: 'Approved',
   });
 
   assert.equal(updated.totalAmount, 13750);
-  assert.equal(updated.status, 'Approved');
+  assert.equal(updated.status, 'Draft');
   assert.equal(database.persisted[0].totalAmount, 13750);
   assert.equal(updated.lines[0].saleAmount, 13750);
+});
+
+test('updating a Draft recalculates line amounts on the server and preserves its number and status', async () => {
+  const existingOrder = {
+    ...responseOrder('so-recalculate', '', '', 'org-a', 'SO-ORIGINAL'),
+    lines: [{
+      id: 'existing-line-1',
+      itemId: 'item-a',
+      quantity: 800,
+      discount: 0,
+      actualQuantity: 800,
+      saleCost: 10,
+      saleAmount: 8000,
+      amount: 8000,
+    }],
+  };
+  makeTransactionDatabase({ existingSalesOrders: [existingOrder] });
+
+  const updated = await salesRepo.updateSalesOrderRepo('so-recalculate', 'org-a', {
+    soNumber: 'SO-ORIGINAL',
+    mode: 'tonage',
+    lines: [{
+      itemId: 'item-a',
+      id: 'existing-line-1',
+      quantity: 1000,
+      discount: 100,
+      pieces: 0,
+      actualQuantity: 1,
+      saleCost: 22,
+      saleAmount: 1,
+      amount: 1,
+    }],
+  }, { userId: 'sales-user', requireBranchAssignment: false });
+
+  assert.equal(updated.soNumber, 'SO-ORIGINAL');
+  assert.equal(updated.status, 'Draft');
+  assert.equal(updated.lines[0].actualQuantity, 909.090909);
+  assert.equal(updated.lines[0].saleAmount, 20000);
+  assert.equal(updated.totalAmount, 20000);
+  assert.equal(updated.updatedBy, 'sales-user');
+  assert.equal(updated.lines[0].id, 'existing-line-1');
+});
+
+test('Sales Order number cannot be changed while editing a Draft', async () => {
+  makeTransactionDatabase({
+    existingSalesOrders: [responseOrder('so-number-lock', '', '', 'org-a', 'SO-LOCKED')],
+  });
+  await assert.rejects(
+    salesRepo.updateSalesOrderRepo('so-number-lock', 'org-a', {
+      soNumber: 'SO-CHANGED',
+    }),
+    (error) => error.statusCode === 409,
+  );
+});
+
+test('approval serializes with Draft updates and locks the resulting order', async () => {
+  const existingOrder = {
+    ...responseOrder('so-race', '', ''),
+    remarks: 'Original',
+  };
+  const database = makeTransactionDatabase({ existingSalesOrders: [existingOrder] });
+
+  const approval = salesRepo.approveSalesOrderRepo('so-race', 'org-a', {
+    userId: 'approver',
+    requireBranchAssignment: false,
+  });
+  const concurrentUpdate = salesRepo.updateSalesOrderRepo('so-race', 'org-a', {
+    remarks: 'Must not overwrite after approval',
+  }, { userId: 'editor', requireBranchAssignment: false });
+  const [approved, updateResult] = await Promise.allSettled([approval, concurrentUpdate]);
+
+  assert.equal(approved.status, 'fulfilled');
+  assert.equal(updateResult.status, 'rejected');
+  assert.equal(updateResult.reason.statusCode, 409);
+  assert.equal(database.persisted[0].status, 'Approved');
+  assert.equal(database.persisted[0].approvedBy, 'approver');
+  assert.equal(database.persisted[0].remarks, 'Original');
+});
+
+test('approved Sales Orders cannot be deleted even when they have no source PO', async () => {
+  makeTransactionDatabase({
+    existingSalesOrders: [{
+      ...responseOrder('so-approved-delete', '', ''),
+      status: 'Approved',
+    }],
+  });
+  await assert.rejects(
+    salesRepo.deleteSalesOrderRepo('so-approved-delete', 'org-a'),
+    (error) => error.statusCode === 409,
+  );
+});
+
+test('Mobile cannot edit or approve a Sales Order from an unassigned branch', async (t) => {
+  for (const action of ['update', 'approve']) {
+    await t.test(action, async () => {
+      makeTransactionDatabase({
+        branchValidation: { branch_exists: true, branch_assigned: false },
+        existingSalesOrders: [{
+          ...responseOrder(`so-mobile-${action}`, 'po-a', 'PO-A'),
+          branchId: 'branch-a',
+        }],
+      });
+      const requestContext = { userId: 'mobile-user', requireBranchAssignment: true };
+      const operation = action === 'approve'
+        ? salesRepo.approveSalesOrderRepo(`so-mobile-${action}`, 'org-a', requestContext)
+        : salesRepo.updateSalesOrderRepo(`so-mobile-${action}`, 'org-a', { remarks: 'No access' }, requestContext);
+      await assert.rejects(operation, (error) => error.statusCode === 403);
+    });
+  }
 });
 
 test('nonexistent and cross-organization Purchase Orders cannot be converted', async (t) => {
@@ -856,26 +1080,26 @@ test('ordinary Web Sales Order creation remains supported without a source PO', 
   assert.equal(created.sourcePOId, '');
 });
 
-test('converted Sales Orders cannot be deleted and lose the PO conversion link', async () => {
+test('converted Draft Sales Orders can be deleted without deleting their source Purchase Order', async () => {
   const statements = [];
   pool.connect = async () => ({
     async query(query) {
       const sql = typeof query === 'string' ? query : query.text;
       statements.push(sql);
-      if (sql === 'BEGIN' || sql === 'ROLLBACK') return { rows: [], rowCount: 0 };
-      if (sql.includes('SELECT source_po_id')) {
-        return { rows: [{ source_po_id: 'po-a' }], rowCount: 1 };
+      if (sql === 'BEGIN' || sql === 'ROLLBACK' || sql === 'COMMIT') return { rows: [], rowCount: 0 };
+      if (sql.includes('FROM sales_orders so') && sql.includes('FOR UPDATE OF so')) {
+        return { rows: [{ source_po_id: 'po-a', status: 'Draft', branch_id: null }], rowCount: 1 };
       }
+      if (sql.startsWith('DELETE FROM sales_orders')) return { rows: [], rowCount: 1 };
       throw new Error(`Unexpected converted deletion SQL: ${sql}`);
     },
     release() {},
   });
 
-  await assert.rejects(
-    salesRepo.deleteSalesOrderRepo('so-a', 'org-a'),
-    (error) => error.statusCode === 409,
-  );
-  assert.equal(statements.some((sql) => sql.startsWith('DELETE FROM sales_orders')), false);
+  assert.equal(await salesRepo.deleteSalesOrderRepo('so-a', 'org-a'), true);
+  assert.equal(statements.some((sql) => sql.startsWith('DELETE FROM sales_orders')), true);
+  assert.equal(statements.some((sql) => sql.startsWith('DELETE FROM purchase_orders')), false);
+  assert.equal(statements.includes('COMMIT'), true);
 });
 
 test('converted Purchase Orders cannot be deleted from their organization', async () => {

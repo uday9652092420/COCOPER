@@ -36,6 +36,10 @@ export interface SalesOrderDTO {
   status?: 'Draft' | 'Approved';
   salesInvoiceStatus?: boolean;
   totalAmount: number;
+  approvedBy?: string | null;
+  approvedAt?: string | null;
+  updatedBy?: string | null;
+  updatedAt?: string | null;
   lines: SalesOrderLineDTO[];
 }
 
@@ -87,7 +91,17 @@ export async function updateSalesOrder(
     headers: { "Content-Type": "application/json", ...getOrgHeader() },
     body: JSON.stringify(payload),
   });
-  if (!response.ok) throw new Error("Failed to update sales order");
+  if (!response.ok) throw new Error(await getSalesOrderError(response, "Failed to update sales order"));
+  return response.json();
+}
+
+export async function approveSalesOrder(id: string): Promise<SalesOrderDTO> {
+  const response = await fetch(`${API}/sales-orders/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...getOrgHeader() },
+    body: JSON.stringify({ status: "Approved" }),
+  });
+  if (!response.ok) throw new Error(await getSalesOrderError(response, "Failed to approve sales order"));
   return response.json();
 }
 
@@ -96,5 +110,16 @@ export async function deleteSalesOrder(id: string): Promise<void> {
     method: "DELETE",
     headers: getOrgHeader(),
   });
-  if (!response.ok) throw new Error("Failed to delete sales order");
+  if (!response.ok) throw new Error(await getSalesOrderError(response, "Failed to delete sales order"));
+}
+
+async function getSalesOrderError(response: Response, fallback: string): Promise<string> {
+  const body = await response.text();
+  if (!body) return fallback;
+  try {
+    const parsed: { message?: unknown } = JSON.parse(body);
+    return typeof parsed.message === "string" ? parsed.message : fallback;
+  } catch {
+    return body;
+  }
 }

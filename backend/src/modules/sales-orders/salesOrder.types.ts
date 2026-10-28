@@ -32,6 +32,10 @@ export interface SalesOrderRow {
   status: "Draft" | "Approved"
   salesInvoiceStatus: boolean
   totalAmount: number
+  approvedBy: string | null
+  approvedAt: string | null
+  updatedBy: string | null
+  updatedAt: string | null
   lines: SalesOrderItem[]
 }
 

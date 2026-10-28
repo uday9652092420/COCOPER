@@ -4,8 +4,11 @@
  */
 
 import { pool } from "../../config/db.js";
+import type { PoolClient } from "pg";
+import { randomUUID } from "node:crypto";
 import {
   SalesOrderCreateDTO,
+  SalesOrderItem,
   SalesOrderRow,
   SalesOrderUpdateDTO,
 } from "./salesOrder.types.js";
@@ -13,6 +16,55 @@ import { AppError } from "../../utils/AppError.js";
 
 const calculateBaseCost = (amount: number, pieces: number): number =>
   pieces > 0 ? Math.round((amount / pieces) * 100) / 100 : 0
+
+function calculateSalesLine(line: SalesOrderItem, mode: string) {
+  const toNonNegativeNumber = (value: number | undefined, field: string) => {
+    const number = Number(value ?? 0)
+    if (!Number.isFinite(number) || number < 0) {
+      throw new AppError(`Sales Order ${field} must be a non-negative number.`, 400)
+    }
+    return number
+  }
+  const quantity = toNonNegativeNumber(line.quantity, "quantity")
+  const discount = toNonNegativeNumber(line.discount, "discount")
+  const piecesPercentage = toNonNegativeNumber(line.piecesPercentage, "pieces percentage")
+  const pieces = toNonNegativeNumber(line.pieces, "pieces")
+  const saleCost = toNonNegativeNumber(line.saleCost, "sale cost")
+  if (piecesPercentage > 100) {
+    throw new AppError("Sales Order pieces percentage cannot exceed 100.", 400)
+  }
+
+  const normalizedMode = mode.toLowerCase()
+  if (!["tonage", "tonagepercentage", "lessing"].includes(normalizedMode)) {
+    throw new AppError("Invalid Sales Order quantity mode.", 400)
+  }
+  let actualQuantity: number
+  if (normalizedMode === "tonagepercentage") {
+    const effectiveDiscount = discount || (quantity * piecesPercentage) / 100
+    actualQuantity = quantity - effectiveDiscount
+  } else if (normalizedMode === "tonage") {
+    const denominator = 1000 + discount
+    actualQuantity = (quantity * 1000) / (denominator === 0 ? 1 : denominator)
+  } else {
+    actualQuantity = quantity - discount
+  }
+  if (!Number.isFinite(actualQuantity) || actualQuantity < 0) {
+    throw new AppError("Sales Order calculated quantity cannot be negative.", 400)
+  }
+  actualQuantity = Number(actualQuantity.toFixed(6))
+  const saleAmount = Number((saleCost * actualQuantity).toFixed(2))
+  return {
+    quantity,
+    discount,
+    piecesPercentage,
+    pieces,
+    actualQuantity,
+    saleCost,
+    saleAmount,
+    amount: saleAmount,
+    baseCost: calculateBaseCost(saleAmount, pieces),
+  }
+}
 
 let salesOrderSchemaReady: Promise<void> | null = null;
 
@@ -71,6 +123,10 @@ const SO_SELECT = `
     END AS "poNumber",
     so.mode,
     so.status,
+    so.approved_by AS "approvedBy",
+    so.approved_at AS "approvedAt",
+    so.updated_by AS "updatedBy",
+    so.updated_at AS "updatedAt",
     (
       COALESCE(so.sales_invoice_status, FALSE)
       OR EXISTS (
@@ -118,13 +174,41 @@ const RECALCULATE_TOTAL_SQL = `UPDATE sales_orders
   )
   WHERE id = $1 AND organization_id = $2`;
 
+const branchAccessPredicate = (superAdminParameter: number, userParameter: number) => `(
+  $${superAdminParameter}::boolean
+  OR NOT EXISTS (
+    SELECT 1
+    FROM purchase_orders scoped_po
+    WHERE scoped_po.id = so.source_po_id
+      AND scoped_po.organization_id = so.organization_id
+      AND NULLIF(scoped_po.branch_id, '') IS NOT NULL
+  )
+  OR EXISTS (
+    SELECT 1
+    FROM purchase_orders scoped_po
+    INNER JOIN user_branches ub
+      ON ub.branch_id::text = NULLIF(scoped_po.branch_id, '')
+      AND ub.organization_id = so.organization_id
+      AND ub.user_id = $${userParameter}
+    INNER JOIN organization_users ou
+      ON ou.id = ub.user_id
+      AND ou.organization_id = ub.organization_id
+      AND LOWER(ou.status) = 'active'
+    WHERE scoped_po.id = so.source_po_id
+      AND scoped_po.organization_id = so.organization_id
+  )
+)`;
+
 export async function listSalesOrdersRepo(
-  organizationId: string
+  organizationId: string,
+  scope: { userId: string; isSuperAdmin: boolean } = { userId: "", isSuperAdmin: true },
 ): Promise<SalesOrderRow[]> {
   await ensureSalesOrderSchema();
   const { rows } = await pool.query(
-    `${SO_SELECT} WHERE so.organization_id = $1 GROUP BY so.id ORDER BY so.created_at DESC`,
-    [organizationId]
+    `${SO_SELECT}
+     WHERE so.organization_id = $1 AND ${branchAccessPredicate(2, 3)}
+     GROUP BY so.id ORDER BY so.created_at DESC`,
+    [organizationId, scope.isSuperAdmin, scope.userId]
   );
   return rows;
 }
@@ -132,11 +216,12 @@ export async function listSalesOrdersRepo(
 export async function getSalesOrderByIdRepo(
   id: string,
   organizationId: string,
+  scope: { userId: string; isSuperAdmin: boolean } = { userId: "", isSuperAdmin: true },
 ): Promise<SalesOrderRow | null> {
   await ensureSalesOrderSchema();
   const { rows } = await pool.query(
-    `${SO_SELECT} WHERE so.id = $1 AND so.organization_id = $2 GROUP BY so.id`,
-    [id, organizationId]
+    `${SO_SELECT} WHERE so.organization_id = $1 AND so.id = $2 AND ${branchAccessPredicate(3, 4)} GROUP BY so.id`,
+    [organizationId, id, scope.isSuperAdmin, scope.userId]
   );
   return rows[0] ?? null;
 }
@@ -273,7 +358,7 @@ export async function createSalesOrderRepo(
           (id, sales_order_id, item_id, quantity, discount, pieces_percentage, pieces, base_cost, actual_quantity, sale_cost, sale_amount, amount)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
         [
-          `SOL-${Date.now()}-${i}`,
+          `SOL-${randomUUID()}`,
           id,
           l.itemId,
           l.quantity ?? 0,
@@ -304,24 +389,41 @@ export async function createSalesOrderRepo(
 export async function updateSalesOrderRepo(
   id: string,
   organizationId: string,
-  payload: SalesOrderUpdateDTO
+  payload: SalesOrderUpdateDTO,
+  context: { userId: string; requireBranchAssignment: boolean } = {
+    userId: "",
+    requireBranchAssignment: false,
+  },
 ): Promise<SalesOrderRow | null> {
   await ensureSalesOrderSchema();
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const existingOrder = await client.query(
-      `SELECT source_po_id, status
-       FROM sales_orders
-       WHERE id = $1 AND organization_id = $2
-       FOR UPDATE`,
+      `SELECT so.source_po_id, so.status, so.so_number, so.mode, po.branch_id
+       FROM sales_orders so
+       LEFT JOIN purchase_orders po
+         ON po.id = so.source_po_id AND po.organization_id = so.organization_id
+       WHERE so.id = $1 AND so.organization_id = $2
+       FOR UPDATE OF so`,
       [id, organizationId],
     );
     if (!existingOrder.rows[0]) {
       throw new AppError("Sales order not found", 404);
     }
-    if (String(existingOrder.rows[0].status ?? "").trim().toUpperCase() === "APPROVED") {
-      throw new AppError("Approved Sales Orders cannot be edited.", 409);
+    if (String(existingOrder.rows[0].status ?? "").trim().toUpperCase() !== "DRAFT") {
+      throw new AppError("Only Draft Sales Orders can be edited.", 409);
+    }
+    if (payload.soNumber !== undefined && payload.soNumber !== existingOrder.rows[0].so_number) {
+      throw new AppError("The Sales Order number cannot be changed.", 409);
+    }
+    if (context.requireBranchAssignment && existingOrder.rows[0].branch_id) {
+      await assertSalesOrderBranchAccess(
+        client,
+        existingOrder.rows[0].branch_id,
+        organizationId,
+        context.userId,
+      );
     }
     if (
       payload.sourcePOId !== undefined &&
@@ -331,23 +433,20 @@ export async function updateSalesOrderRepo(
     }
     const updatedOrder = await client.query(
       `UPDATE sales_orders SET
-        so_number = COALESCE($2, so_number),
-        customer_id = COALESCE($3, customer_id),
-        so_date = COALESCE($4, so_date),
-        remarks = COALESCE($5, remarks),
-        po_number = COALESCE($6, po_number),
-        mode = COALESCE($7, mode),
-        status = COALESCE($8, status)
-       WHERE id = $1 AND organization_id = $9`,
+        customer_id = COALESCE($2, customer_id),
+        so_date = COALESCE($3, so_date),
+        remarks = COALESCE($4, remarks),
+        mode = COALESCE($5, mode),
+        updated_by = $6,
+        updated_at = NOW()
+       WHERE id = $1 AND organization_id = $7 AND UPPER(status) = 'DRAFT'`,
       [
         id,
-        payload.soNumber,
         payload.customerId,
         payload.date,
         payload.remarks,
-        payload.poNumber,
         payload.mode,
-        payload.status,
+        context.userId,
         organizationId,
       ]
     );
@@ -355,31 +454,63 @@ export async function updateSalesOrderRepo(
       throw new AppError("Sales order not found", 404);
     }
     if (payload.lines !== undefined) {
-      await client.query(
-        "DELETE FROM sales_order_items WHERE sales_order_id = $1",
-        [id]
+      const currentLines = await client.query(
+        "SELECT id FROM sales_order_items WHERE sales_order_id = $1 FOR UPDATE",
+        [id],
       );
-      for (const [i, l] of payload.lines.entries()) {
-        await client.query(
-          `INSERT INTO sales_order_items
+      const currentLineIds = new Set(currentLines.rows.map((line: { id: string }) => line.id));
+      const retainedLineIds = new Set<string>();
+      const requestedLineIds = new Set<string>();
+      for (const l of payload.lines) {
+        if (!l.itemId?.trim()) {
+          throw new AppError("Every Sales Order line must have an item.", 400)
+        }
+        if (l.id && requestedLineIds.has(l.id)) {
+          throw new AppError("A Sales Order line cannot be included more than once.", 400)
+        }
+        if (l.id) requestedLineIds.add(l.id)
+        const lineId = l.id && currentLineIds.has(l.id) ? l.id : `SOL-${randomUUID()}`
+        retainedLineIds.add(lineId)
+        const calculatedLine = calculateSalesLine(
+          l,
+          payload.mode ?? existingOrder.rows[0].mode ?? "tonage",
+        )
+        const lineValues = [
+          lineId,
+          id,
+          l.itemId,
+          calculatedLine.quantity,
+          calculatedLine.discount,
+          calculatedLine.piecesPercentage,
+          calculatedLine.pieces,
+          calculatedLine.baseCost,
+          calculatedLine.actualQuantity,
+          calculatedLine.saleCost,
+          calculatedLine.saleAmount,
+          calculatedLine.amount,
+        ]
+        if (currentLineIds.has(lineId)) {
+          await client.query(
+            `UPDATE sales_order_items SET
+              item_id = $3, quantity = $4, discount = $5, pieces_percentage = $6,
+              pieces = $7, base_cost = $8, actual_quantity = $9, sale_cost = $10,
+              sale_amount = $11, amount = $12
+             WHERE id = $1 AND sales_order_id = $2`,
+            lineValues,
+          )
+        } else {
+          await client.query(
+            `INSERT INTO sales_order_items
             (id, sales_order_id, item_id, quantity, discount, pieces_percentage, pieces, base_cost, actual_quantity, sale_cost, sale_amount, amount)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-          [
-            `SOL-${Date.now()}-${i}`,
-            id,
-            l.itemId,
-            l.quantity ?? 0,
-            l.discount ?? 0,
-            l.piecesPercentage ?? 0,
-            l.pieces ?? 0,
-            calculateBaseCost(Number(l.saleAmount ?? l.amount ?? 0), Number(l.pieces ?? 0)),
-            l.actualQuantity ?? 0,
-            l.saleCost ?? 0,
-            l.saleAmount ?? l.amount ?? 0,
-            l.amount ?? l.saleAmount ?? 0,
-          ]
-        );
+            lineValues,
+          )
+        }
       }
+      await client.query(
+        "DELETE FROM sales_order_items WHERE sales_order_id = $1 AND NOT (id = ANY($2::text[]))",
+        [id, [...retainedLineIds]],
+      )
     }
     await client.query(RECALCULATE_TOTAL_SQL, [id, organizationId]);
     await client.query("COMMIT");
@@ -392,23 +523,117 @@ export async function updateSalesOrderRepo(
   return getSalesOrderByIdRepo(id, organizationId);
 }
 
-export async function deleteSalesOrderRepo(id: string, organizationId: string): Promise<boolean> {
+export async function approveSalesOrderRepo(
+  id: string,
+  organizationId: string,
+  context: { userId: string; requireBranchAssignment: boolean },
+): Promise<SalesOrderRow | null> {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const existing = await client.query(
-      `SELECT source_po_id
-       FROM sales_orders
-       WHERE id = $1 AND organization_id = $2
-       FOR UPDATE`,
+      `SELECT so.status, po.branch_id
+       FROM sales_orders so
+       LEFT JOIN purchase_orders po
+         ON po.id = so.source_po_id AND po.organization_id = so.organization_id
+       WHERE so.id = $1 AND so.organization_id = $2
+       FOR UPDATE OF so`,
+      [id, organizationId],
+    );
+    if (!existing.rows[0]) throw new AppError("Sales order not found", 404);
+    if (String(existing.rows[0].status ?? "").trim().toUpperCase() !== "DRAFT") {
+      throw new AppError("Only Draft Sales Orders can be approved.", 409);
+    }
+    if (context.requireBranchAssignment && existing.rows[0].branch_id) {
+      await assertSalesOrderBranchAccess(
+        client,
+        existing.rows[0].branch_id,
+        organizationId,
+        context.userId,
+      );
+    }
+    const approved = await client.query(
+      `UPDATE sales_orders
+       SET status = 'Approved', approved_by = $3, approved_at = NOW(),
+           updated_by = $3, updated_at = NOW()
+       WHERE id = $1 AND organization_id = $2 AND UPPER(status) = 'DRAFT'`,
+      [id, organizationId, context.userId],
+    );
+    if (!approved.rowCount) {
+      throw new AppError("Only Draft Sales Orders can be approved.", 409);
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+  return getSalesOrderByIdRepo(id, organizationId);
+}
+
+async function assertSalesOrderBranchAccess(
+  client: PoolClient,
+  branchId: string,
+  organizationId: string,
+  userId: string,
+): Promise<void> {
+  const branch = await client.query(
+    `SELECT EXISTS (
+       SELECT 1 FROM branches b WHERE b.id = $1 AND b.organization_id = $2
+     ) AS branch_exists,
+     EXISTS (
+       SELECT 1
+       FROM user_branches ub
+       INNER JOIN organization_users ou
+         ON ou.id = ub.user_id AND ou.organization_id = ub.organization_id
+       WHERE ub.branch_id = $1 AND ub.organization_id = $2 AND ub.user_id = $3
+         AND LOWER(ou.status) = 'active'
+     ) AS branch_assigned`,
+    [branchId, organizationId, userId],
+  );
+  if (!branch.rows[0]?.branch_exists) {
+    throw new AppError("Sales Order branch does not belong to this organization.", 404);
+  }
+  if (!branch.rows[0]?.branch_assigned) {
+    throw new AppError("Sales Order branch is not assigned to this user.", 403);
+  }
+}
+
+export async function deleteSalesOrderRepo(
+  id: string,
+  organizationId: string,
+  context: { userId: string; requireBranchAssignment: boolean } = {
+    userId: "",
+    requireBranchAssignment: false,
+  },
+): Promise<boolean> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const existing = await client.query(
+      `SELECT so.source_po_id, so.status, po.branch_id
+       FROM sales_orders so
+       LEFT JOIN purchase_orders po
+         ON po.id = so.source_po_id AND po.organization_id = so.organization_id
+       WHERE so.id = $1 AND so.organization_id = $2
+       FOR UPDATE OF so`,
       [id, organizationId],
     );
     if (!existing.rows[0]) {
       await client.query("ROLLBACK");
       return false;
     }
-    if (existing.rows[0].source_po_id) {
-      throw new AppError("A Sales Order converted from a Purchase Order cannot be deleted.", 409);
+    if (String(existing.rows[0].status ?? "").trim().toUpperCase() !== "DRAFT") {
+      throw new AppError("Approved Sales Orders cannot be deleted.", 409);
+    }
+    if (context.requireBranchAssignment && existing.rows[0].branch_id) {
+      await assertSalesOrderBranchAccess(
+        client,
+        existing.rows[0].branch_id,
+        organizationId,
+        context.userId,
+      );
     }
     await client.query(
       "DELETE FROM sales_orders WHERE id = $1 AND organization_id = $2",

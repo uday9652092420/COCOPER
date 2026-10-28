@@ -47,7 +47,11 @@ export async function initializeDatabase(): Promise<void> {
       ('labour_attendance', 'payment_group_id'),
       ('labour_attendance', 'payment_status'),
       ('labour_attendance', 'payment_created_at'),
-      ('labour_attendance', 'created_at')
+      ('labour_attendance', 'created_at'),
+      ('sales_orders', 'approved_by'),
+      ('sales_orders', 'approved_at'),
+      ('sales_orders', 'updated_by'),
+      ('sales_orders', 'updated_at')
     ) AS expected(table_name, column_name)
     LEFT JOIN information_schema.columns actual
       ON actual.table_schema = current_schema()

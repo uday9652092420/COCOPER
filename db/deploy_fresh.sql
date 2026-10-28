@@ -44,3 +44,4 @@
 \ir 32_mobile_attendance_organization_constraints.sql
 \ir migrate/33_supplier_payment_number_organization_scope.sql
 \ir migrate/34_customer_receipt_number_organization_scope.sql
+\ir migrate/35_sales_order_approval_audit.sql

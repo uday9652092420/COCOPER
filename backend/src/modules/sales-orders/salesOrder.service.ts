@@ -6,6 +6,7 @@
 import {
   createSalesOrderRepo,
   updateSalesOrderRepo,
+  approveSalesOrderRepo,
   deleteSalesOrderRepo,
   listSalesOrdersRepo,
   getSalesOrderByIdRepo,
@@ -16,12 +17,19 @@ import {
 } from "./salesOrder.types.js";
 import { AppError } from "../../utils/AppError.js";
 
-export async function listSalesOrders(organizationId: string) {
-  return listSalesOrdersRepo(organizationId);
+export async function listSalesOrders(
+  organizationId: string,
+  scope: { userId: string; isSuperAdmin: boolean },
+) {
+  return listSalesOrdersRepo(organizationId, scope);
 }
 
-export async function getSalesOrderById(id: string, organizationId: string) {
-  return getSalesOrderByIdRepo(id, organizationId);
+export async function getSalesOrderById(
+  id: string,
+  organizationId: string,
+  scope: { userId: string; isSuperAdmin: boolean },
+) {
+  return getSalesOrderByIdRepo(id, organizationId, scope);
 }
 
 export async function createSalesOrder(
@@ -43,7 +51,8 @@ export async function createSalesOrder(
 export async function updateSalesOrder(
   id: string,
   organizationId: string,
-  payload: SalesOrderUpdateDTO
+  payload: SalesOrderUpdateDTO,
+  context: { userId: string; requireBranchAssignment: boolean },
 ) {
   const status = String(payload.status ?? "").trim().toUpperCase();
   if (payload.status !== undefined && status !== "DRAFT" && status !== "APPROVED") {
@@ -53,11 +62,42 @@ export async function updateSalesOrder(
     if (Object.keys(payload).some((key) => key !== "status")) {
       throw new AppError("Approval requests may only change the Sales Order status.", 400);
     }
-    return updateSalesOrderRepo(id, organizationId, { status: "Approved" });
+    return approveSalesOrderRepo(id, organizationId, context);
   }
-  return updateSalesOrderRepo(id, organizationId, payload);
+  if (
+    payload.customerId !== undefined &&
+    (typeof payload.customerId !== "string" || !payload.customerId.trim())
+  ) {
+    throw new AppError("Customer is required.", 400);
+  }
+  if (
+    payload.date !== undefined &&
+    (typeof payload.date !== "string" || !payload.date.trim() || Number.isNaN(Date.parse(payload.date)))
+  ) {
+    throw new AppError("A valid Sales Order date is required.", 400);
+  }
+  if (
+    payload.mode !== undefined &&
+    (typeof payload.mode !== "string" || !["tonage", "tonagePercentage", "lessing"].includes(payload.mode))
+  ) {
+    throw new AppError("Invalid Sales Order quantity mode.", 400);
+  }
+  if (
+    payload.lines !== undefined &&
+    (!Array.isArray(payload.lines) || payload.lines.length === 0 || payload.lines.some((line) =>
+      !line || typeof line !== "object" || typeof line.itemId !== "string" || !line.itemId.trim() ||
+      (line.id !== undefined && typeof line.id !== "string")
+    ))
+  ) {
+    throw new AppError("A Sales Order must contain at least one valid item.", 400);
+  }
+  return updateSalesOrderRepo(id, organizationId, payload, context);
 }
 
-export async function deleteSalesOrder(id: string, organizationId: string) {
-  return deleteSalesOrderRepo(id, organizationId);
+export async function deleteSalesOrder(
+  id: string,
+  organizationId: string,
+  context: { userId: string; requireBranchAssignment: boolean },
+) {
+  return deleteSalesOrderRepo(id, organizationId, context);
 }

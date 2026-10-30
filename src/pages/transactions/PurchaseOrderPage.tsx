@@ -8,6 +8,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useForm, useFieldArray, useWatch, useFormState, type FieldValues } from 'react-hook-form'
 import { toast } from 'sonner'
+import { useNavigate } from 'react-router'
 import {
   suppliers as mockSuppliers,
   warehouses,
@@ -32,7 +33,13 @@ import {
   updatePurchaseOrder,
   deletePurchaseOrder,
 } from '../../services/purchaseorderservices/purchaseOrder.service'
-import { createSalesOrder, getSalesOrders, updateSalesOrder } from '../../services/salesorderservices/salesOrder.service'
+import {
+  approveSalesOrder as approveSalesOrderRequest,
+  createSalesOrder,
+  getSalesOrders,
+  updateSalesOrder,
+  SalesOrderApiError,
+} from '../../services/salesorderservices/salesOrder.service'
 import {
   getOrganizations,
   getCurrentOrganization,
@@ -97,6 +104,11 @@ const roundValue = (value: number, digits = 0): number => {
 const calculateBaseCost = (amount: number, pieces: number): number =>
   pieces > 0 ? roundValue(amount / pieces, 2) : 0
 
+type SalesOrderMode = 'tonage' | 'tonagePercentage' | 'lessing'
+
+const normalizeSalesOrderMode = (mode?: string): SalesOrderMode =>
+  mode === 'tonagePercentage' || mode === 'lessing' ? mode : 'tonage'
+
 /**
  * @description Sales order created by converting an approved purchase order.
  */
@@ -109,10 +121,15 @@ interface SalesOrder {
   remarks: string
   sourcePOId: string
   poNumber: string
-  organizationId: string | null
-  mode?: 'tonage' | 'tonagePercentage' | 'lessing'
+  organizationId?: string | null
+  mode?: string
   status?: 'Draft' | 'Approved'
+  approvedBy?: string | null
+  approvedAt?: string | null
+  purchaseTotalAmount?: number | null
+  profitLossAmount?: number | null
   lines: {
+    id?: string
     itemId: string
     itemName?: string | null
     quantity: number
@@ -160,6 +177,7 @@ interface SalesOrderFormValues extends FieldValues {
   customerId: string
   remarks: string
   lines: {
+    id?: string
     itemId: string
     quantity?: string
     discount?: string
@@ -187,6 +205,8 @@ const PurchaseOrderModal: React.FC<{
   onSave: (order: PurchaseOrder) => void
   onPrintPurchaseOrder?: (order: PurchaseOrder) => void
   onApprove?: (order: PurchaseOrder) => void
+  canCreateSalesOrder: boolean
+  canEditSalesOrder: boolean
   onApproveSalesOrder?: (order: SalesOrder) => void
   onSalesOrderSaved?: (order: SalesOrder) => void
   salesOrder?: SalesOrder | null
@@ -197,7 +217,7 @@ const PurchaseOrderModal: React.FC<{
   branches: Branch[]
   generatePONumber: () => string
   generateSONumber: () => string
-}> = ({ open, onClose, onSave, onPrintPurchaseOrder, onApprove, onApproveSalesOrder, onSalesOrderSaved, salesOrder, existing, suppliers, items, customers, branches, generatePONumber, generateSONumber }) => {
+}> = ({ open, onClose, onSave, onPrintPurchaseOrder, onApprove, canCreateSalesOrder, canEditSalesOrder, onApproveSalesOrder, onSalesOrderSaved, salesOrder, existing, suppliers, items, customers, branches, generatePONumber, generateSONumber }) => {
   const { t } = useTranslation()
   const { selectedOrganizationId } = useAuthStore()
 
@@ -454,6 +474,7 @@ const PurchaseOrderModal: React.FC<{
         remarks: salesOrder.remarks,
         lines:
           salesOrder.lines.map((l) => ({
+            id: l.id,
             itemId: l.itemId,
             quantity: String(l.quantity ?? ''),
             discount: String(l.discount ?? ''),
@@ -480,9 +501,9 @@ const PurchaseOrderModal: React.FC<{
             piecesPercentage: String(l.piecesPercentage ?? ''),
             pieces: String(Number(l.pieces ?? 0) || ''),
             actualQuantity: l.actualQuantity ?? 0,
-            saleCost: l.purchaseCost !== undefined ? String(l.purchaseCost) : '',
-            saleAmount: l.purchaseAmount ?? l.amount ?? 0,
-            amount: l.purchaseAmount ?? l.amount ?? 0,
+            saleCost: '',
+            saleAmount: 0,
+            amount: 0,
           })) ?? [{ itemId: '', quantity: '', discount: '', pieces: '', actualQuantity: 0, saleCost: '', saleAmount: 0, amount: 0 }],
       }
     }
@@ -509,10 +530,13 @@ const PurchaseOrderModal: React.FC<{
 
   const salesDateValue = useWatch({ control: controlS, name: 'date' }) as string
   const salesDatePickerRef = useRef<HTMLInputElement>(null)
+  const [savingSalesOrder, setSavingSalesOrder] = useState(false)
+  const savingSalesOrderRef = useRef(false)
 
   const { fields: salesFields, append: salesAppend, remove: salesRemove } = useFieldArray({
     control: controlS,
     name: 'lines',
+    keyName: 'fieldKey',
   })
 
   const watchedSalesLines = useWatch({
@@ -522,8 +546,7 @@ const PurchaseOrderModal: React.FC<{
 
   /**
    * @description Recalculate sales Actual Quantity (auto from formula) and Sale Amount (auto).
-   * Sale Cost is USER INPUT — never overwritten here.
-   * Sale Amount = Sale Cost × Actual Quantity.
+   * Sale Price is user input; Sale Amount is calculated from it and Actual Quantity.
    */
   const recalcSalesLine = (index: number, modeOverride?: 'tonage' | 'lessing', applyDefault = false, syncPercentageDiscount = false) => {
     const line = (getValuesS('lines') as any)?.[index] || (salesFields[index] as any)
@@ -546,8 +569,8 @@ const PurchaseOrderModal: React.FC<{
       actualQuantity = quantity - discount
     }
 
-    const saleCost = Number(line.saleCost ?? 0) || 0
-    const saleAmount = saleCost * actualQuantity
+    const salePrice = Number(line.saleCost ?? 0) || 0
+    const saleAmount = salePrice * actualQuantity
 
     if (activeMode === 'tonagePercentage' && (syncPercentageDiscount || ((modeOverride !== undefined || applyDefault) && discount === 0)) && percentageDiscount > 0) {
       setValueS(`lines.${index}.discount`, String(Number(percentageDiscount.toFixed(6))))
@@ -566,7 +589,7 @@ const PurchaseOrderModal: React.FC<{
   const effectiveSalesTotal = salesOrder && !salesFormDirty
     ? Number(salesOrder.totalAmount) || salesTotals.totalAmount
     : salesTotals.totalAmount
-  const profitLossAmount = effectiveSalesTotal - totals.totalAmount
+  const profitLossAmount = salesOrder?.profitLossAmount ?? effectiveSalesTotal - totals.totalAmount
 
   /**
    * @description Sync sales line numeric fields on blur.
@@ -584,8 +607,20 @@ const PurchaseOrderModal: React.FC<{
   /**
    * @description Persist a new or draft-converted Sales Order.
    */
-  const onSaveSales = (values: SalesOrderFormValues) => {
-    const sanitized = (values.lines || []).map((l, idx) => {
+  const onSaveSales = async (values: SalesOrderFormValues) => {
+    if (savingSalesOrderRef.current || !(salesOrder ? canEditSalesOrder : canCreateSalesOrder)) return
+    const salesOrderDate = toISODate(values.date)
+    if (!salesOrderDate) {
+      toast.error(t('Enter a valid Sales Order date.'))
+      return
+    }
+    if (!values.customerId) {
+      toast.error(t('Select a customer for the Sales Order.'))
+      return
+    }
+    savingSalesOrderRef.current = true
+    setSavingSalesOrder(true)
+    const sanitized = (values.lines || []).map((l) => {
       const quantity = Number(l.quantity) || 0
       const discount = Number(l.discount) || 0
       const piecesPercentage = Number(l.piecesPercentage) || 0
@@ -594,7 +629,7 @@ const PurchaseOrderModal: React.FC<{
       const saleCost = Number(l.saleCost) || 0
       const saleAmount = Number(l.saleAmount) || 0
       return {
-        id: `SOL-${Date.now()}-${idx}`,
+        ...(l.id ? { id: l.id } : {}),
         itemId: l.itemId,
         quantity,
         discount,
@@ -610,7 +645,7 @@ const PurchaseOrderModal: React.FC<{
     const so: SalesOrder = {
       id: `SO-${Date.now()}`,
       soNumber: values.soNumber,
-      date: values.date,
+      date: salesOrderDate,
       customerId: values.customerId,
       remarks: values.remarks,
       sourcePOId: existing?.id ?? '',
@@ -634,23 +669,68 @@ const PurchaseOrderModal: React.FC<{
       totalAmount: so.totalAmount,
       lines: so.lines,
     }
-    const saveSalesOrder = salesOrder
-      ? updateSalesOrder(salesOrder.id, payload)
-      : createSalesOrder(payload)
-    saveSalesOrder
-      .then((created) => {
-        onSalesOrderSaved?.({ ...so, ...created })
-        toast.success(t('Sales order {{orderNumber}} saved as draft.', { orderNumber: so.soNumber }))
-      })
-      .catch(() => toast.error(salesOrder ? t('Failed to update sales order.') : t('Failed to create sales order.')))
+    try {
+      const saved = salesOrder
+        ? await updateSalesOrder(salesOrder.id, payload)
+        : await createSalesOrder(payload)
+      onSalesOrderSaved?.({ ...so, ...saved })
+      toast.success(t('Sales order {{orderNumber}} saved as draft.', { orderNumber: so.soNumber }))
+    } catch (error) {
+      console.error('Failed to save converted Sales Order.', error)
+      if (!salesOrder && existing?.id) {
+        const alreadyConverted =
+          error instanceof SalesOrderApiError &&
+          error.code === 'PURCHASE_ORDER_ALREADY_CONVERTED'
+        if (alreadyConverted && error.salesOrder?.sourcePOId === existing.id) {
+          onSalesOrderSaved?.(error.salesOrder)
+          toast.info(t('Purchase Order was already converted to Sales Order {{number}} ({{status}}).', {
+            number: error.salesOrder.soNumber,
+            status: error.salesOrder.status ?? 'Draft',
+          }))
+          return
+        }
+        try {
+          const persisted = (await getSalesOrders()).find((order) => order.sourcePOId === existing.id)
+          if (persisted) {
+            onSalesOrderSaved?.(persisted)
+            if (alreadyConverted) {
+              toast.info(t('Purchase Order was already converted to Sales Order {{number}} ({{status}}).', {
+                number: persisted.soNumber,
+                status: persisted.status ?? 'Draft',
+              }))
+            } else {
+              toast.success(t('Sales order {{orderNumber}} was saved successfully.', { orderNumber: persisted.soNumber }))
+            }
+            return
+          }
+        } catch (verificationError) {
+          console.error('Unable to verify whether Sales Order conversion completed.', {
+            purchaseOrderId: existing.id,
+            saveError: error,
+            verificationError,
+          })
+          toast.warning(t('Sales Order save status could not be verified. Refresh the Sales Orders list before retrying.'))
+          return
+        }
+      }
+      toast.error(error instanceof Error
+        ? error.message
+        : t(salesOrder ? 'Failed to update sales order.' : 'Failed to create sales order.'))
+    } finally {
+      savingSalesOrderRef.current = false
+      setSavingSalesOrder(false)
+    }
   }
 
   // Conversion UI state
   const [convertOpen, setConvertOpen] = useState(false)
-  const isSalesLocked = salesOrder?.status === 'Approved'
+  const canSaveSalesOrder = salesOrder ? canEditSalesOrder : canCreateSalesOrder
+  const isSalesLocked = salesOrder?.status === 'Approved' || !canSaveSalesOrder
   const isPurchaseLocked = existing?.status === 'Approved' || !!salesOrder || convertOpen
   // Sales order conversion mode (tonage/lessing).
-  const [salesMode, setSalesMode] = useState<'tonage' | 'tonagePercentage' | 'lessing'>(salesOrder?.mode ?? existing?.mode ?? 'tonage')
+  const [salesMode, setSalesMode] = useState<SalesOrderMode>(
+    normalizeSalesOrderMode(salesOrder?.mode ?? existing?.mode),
+  )
 
   const printSalesOrder = (order: SalesOrder) => {
     const win = window.open('', '_blank', 'width=900,height=700')
@@ -678,7 +758,7 @@ const PurchaseOrderModal: React.FC<{
     win.document.write(`<!DOCTYPE html><html><head><title>Sales Order ${order.soNumber}</title>
       <style>body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:32px}h1{font-size:20px;margin:0 0 4px}.muted{color:#555}.head{display:flex;justify-content:space-between;align-items:flex-start}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #ccc;padding:6px 8px;font-size:12px;text-align:left}th{background:#f3f4f6}.right{text-align:right}.total{font-weight:bold;font-size:14px}.sign{margin-top:40px;display:flex;justify-content:space-between}</style>
       </head><body><div class="head"><div><h1>Sales Order</h1><div class="muted">SO No: ${order.soNumber}</div><div class="muted">Date: ${toDDMMYYYY(order.date)}</div></div><div class="muted" style="text-align:right"><div>Customer: <b>${customerName}</b></div>${customerAddress ? `<div>${customerAddress}</div>` : ''}</div></div>
-      ${order.remarks ? `<p class="muted">Remarks: ${order.remarks}</p>` : ''}<table><thead><tr><th>#</th><th>Item</th><th class="right">Qty</th><th class="right">Discount</th><th class="right">Actual Qty</th><th class="right">Sale Cost</th><th class="right">Sale Amount</th><th class="right">Pieces</th></tr></thead><tbody>${lineRows}</tbody><tfoot><tr><td colspan="7" class="right">Total Lines Amount</td><td class="right total">${formatAmount(order.totalAmount)}</td></tr></tfoot></table><div class="sign"><div>Prepared By: ______________________</div><div>Authorized Signature: ______________________</div></div></body></html>`)
+      ${order.remarks ? `<p class="muted">Remarks: ${order.remarks}</p>` : ''}<table><thead><tr><th>#</th><th>Item</th><th class="right">Qty</th><th class="right">Discount</th><th class="right">Actual Qty</th><th class="right">Sale Price</th><th class="right">Sale Amount</th><th class="right">Pieces</th></tr></thead><tbody>${lineRows}</tbody><tfoot><tr><td colspan="7" class="right">Total Lines Amount</td><td class="right total">${formatAmount(order.totalAmount)}</td></tr></tfoot></table><div class="sign"><div>Prepared By: ______________________</div><div>Authorized Signature: ______________________</div></div></body></html>`)
     win.document.close()
     win.focus()
     setTimeout(() => win.print(), 300)
@@ -686,7 +766,7 @@ const PurchaseOrderModal: React.FC<{
 
   useEffect(() => {
     // Reset sales form whenever modal opens or existing changes (but keep conversion collapsed)
-    setSalesMode(salesOrder?.mode ?? existing?.mode ?? 'tonage')
+    setSalesMode(normalizeSalesOrderMode(salesOrder?.mode ?? existing?.mode))
     resetS(buildSalesInitial())
     setConvertOpen(Boolean(salesOrder))
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -710,11 +790,9 @@ const PurchaseOrderModal: React.FC<{
       const piecesPercentage = l.piecesPercentage ?? ''
       const pieces = String(Number(l.pieces ?? 0) || '')
       const actualQuantity = Number((l as any)?.actualQuantity) || 0
-      const saleCostVal = String((l as any)?.purchaseCost ?? '')
-      const saleAmountVal = Number((l as any)?.purchaseAmount) || 0
-      return { itemId, quantity, discount, piecesPercentage, pieces, actualQuantity, saleCost: saleCostVal, saleAmount: saleAmountVal, amount: saleAmountVal }
+      return { itemId, quantity, discount, piecesPercentage, pieces, actualQuantity, saleCost: '', saleAmount: 0, amount: 0 }
     })
-    setSalesMode(existing?.mode ?? 'tonage')
+    setSalesMode(normalizeSalesOrderMode(existing?.mode))
     resetS({
       soNumber: generateSONumber(),
       date: todayDDMMYYYY(),
@@ -1198,8 +1276,20 @@ const PurchaseOrderModal: React.FC<{
                   Persisted Sales Order Total: {formatAmount(effectiveSalesTotal)}
                 </p>
               ) : null}
+              {salesOrder?.approvedBy ? (
+                <p className="mt-1 text-[11px] text-slate-600">
+                  {t('Approved by')}: {salesOrder.approvedBy}
+                  {salesOrder.approvedAt ? ` · ${new Date(salesOrder.approvedAt).toLocaleString()}` : ''}
+                </p>
+              ) : null}
 
               <div className="mt-3 grid gap-3 md:grid-cols-3">
+                <div className="rounded-xl border border-slate-100 bg-white px-3 py-2">
+                  <span className="block text-[11px] font-medium text-slate-500">{t('Quantity Mode')}</span>
+                  <span className="text-sm text-slate-800">
+                    {salesMode === 'tonagePercentage' ? t('Tonnage percentage') : salesMode === 'lessing' ? t('Lessing') : t('Tonnage')}
+                  </span>
+                </div>
                 <div>
                   <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('SO Number')}</label>
                   <input disabled={isSalesLocked} className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs disabled:cursor-not-allowed disabled:bg-[#e8f4c8]" {...registerS('soNumber')} />
@@ -1278,109 +1368,82 @@ const PurchaseOrderModal: React.FC<{
                   </button>}
                 </div>
 
-                <div className="overflow-x-auto">
-                  <table className="min-w-full text-left text-[11px] rounded-2xl border border-slate-100">
-                    <thead className="bg-[#e8f4c8] text-[#00534f]">
-                      <tr>
-                        <th className="px-3 py-2">{t('Item')}</th>
-                        <th className="px-3 py-2">{salesMode === 'lessing' ? 'Quantity (Pieces)' : 'Quantity (Tons)'}</th>
-                        {salesMode === 'tonagePercentage' ? <th className="px-3 py-2">{t('Pieces %')}</th> : null}
-                        <th className="px-3 py-2">{salesMode === 'tonagePercentage' ? 'Discount (Kgs)' : salesMode === 'tonage' ? 'Discount (Kgs)' : 'Discount (Pieces)'}</th>
-                        <th className="px-3 py-2">{t('Actual Quantity')}</th>
-                        <th className="px-3 py-2">{t('Sale Cost')}</th>
-                        <th className="px-3 py-2">{t('Sale Amount')}</th>
-                        <th className="px-3 py-2">{t('Pieces')}</th>
-                        <th className="px-3 py-2 text-right">{t('Actions')}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {salesFields.map((field, index) => {
-                        return (
-                          <tr key={field.id} className="border-t border-slate-100">
-                            <td className="min-w-[150px] px-3 py-1.5">
-                              <select
-                                aria-disabled="true"
-                                tabIndex={-1}
-                                onMouseDown={(event) => event.preventDefault()}
-                                onKeyDown={(event) => event.preventDefault()}
-                                className="pointer-events-none w-[145px] rounded-full border border-slate-200 bg-[#e8f4c8] px-2 py-1 text-[11px]"
-                                {...registerS(`lines.${index}.itemId` as const, { required: true })}
-                              >
-                                <option value="">{t('Select item')}</option>
-                                  {salesOrder?.lines[index]?.itemId === watchedSalesLines?.[index]?.itemId
-                                    && !items.some((item) => item.id === salesOrder.lines[index].itemId) ? (
-                                    <option value={salesOrder.lines[index].itemId}>
-                                      {salesOrder.lines[index].itemName || salesOrder.lines[index].itemId}
-                                    </option>
-                                  ) : null}
-                                  {items.map((it) => (
-                                  <option key={it.id} value={it.id}>
-                                    {it.name}
-                                  </option>
-                                ))}
-                              </select>
-                            </td>
-
-                            <td className="px-3 py-1.5">
-                              <input type="text" inputMode="decimal" disabled className="w-20 rounded-full border border-slate-200 bg-[#e8f4c8] px-2 py-1" {...registerS(`lines.${index}.quantity` as const, { onChange: () => recalcSalesLine(index, undefined, true) })} />
-                            </td>
-
-                            {salesMode === 'tonagePercentage' ? (
-                              <>
-                                <td className="px-3 py-1.5">
-                                  <input type="text" inputMode="decimal" disabled={isSalesLocked} className="w-16 rounded-full border border-slate-200 px-2 py-1 disabled:cursor-not-allowed disabled:bg-[#e8f4c8]" {...registerS(`lines.${index}.piecesPercentage` as const, { onChange: () => recalcSalesLine(index, undefined, true, true) })} />
-                                </td>
-                                <td className="px-3 py-1.5">
-                                  <input type="text" inputMode="decimal" disabled={isSalesLocked} className="w-16 rounded-full border border-slate-200 px-2 py-1 disabled:cursor-not-allowed disabled:bg-[#e8f4c8]" {...registerS(`lines.${index}.discount` as const, { onChange: () => recalcSalesLine(index) })} />
-                                </td>
-                              </>
-                            ) : (
-                              <td className="px-3 py-1.5">
-                                <input type="text" inputMode="decimal" disabled={isSalesLocked} className="w-16 rounded-full border border-slate-200 px-2 py-1 disabled:cursor-not-allowed disabled:bg-[#e8f4c8]" {...registerS(`lines.${index}.discount` as const, { onChange: () => recalcSalesLine(index) })} />
-                              </td>
-                            )}
-
-                            <td className="px-3 py-1.5">
-                              <div className="w-24 rounded-full border border-slate-200 bg-slate-50 px-2 py-1">
-                                {Math.round(Number(watchedSalesLines?.[index]?.actualQuantity ?? 0))}
-                              </div>
-                              <input type="hidden" {...registerS(`lines.${index}.actualQuantity` as const)} />
-                            </td>
-
-                            <td className="px-3 py-1.5">
-                              <input type="text" inputMode="decimal" disabled={isSalesLocked} className="w-20 rounded-full border border-slate-200 px-2 py-1 disabled:cursor-not-allowed disabled:bg-[#e8f4c8]" {...registerS(`lines.${index}.saleCost` as const, { onChange: () => recalcSalesLine(index) })} onBlur={() => syncSalesLineOnBlur(index)} />
-                            </td>
-
-                            <td className="px-3 py-1.5">
-                              <div className="w-24 rounded-full border border-slate-200 bg-slate-50 px-2 py-1">
-                                {formatAmount(Number(watchedSalesLines?.[index]?.saleAmount ?? 0))}
-                              </div>
-                            </td>
-
-                            <td className="px-3 py-1.5">
-                              <input type="text" inputMode="decimal" disabled={isSalesLocked} className="w-20 rounded-full border border-slate-200 px-2 py-1 disabled:cursor-not-allowed disabled:bg-[#e8f4c8]" {...registerS(`lines.${index}.pieces` as const)} />
-                            </td>
-
-                            <td className="px-3 py-1.5 text-right">
-                              {!isSalesLocked && <button type="button" onClick={() => salesRemove(index)} className="rounded-full border border-[#ff7043]/30 bg-[#fff0e8] px-2 py-1 text-[10px] text-[#c94f2d] hover:bg-[#ffe0d2]">
-                                {t('Remove')}
-                              </button>}
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-
-                    <tfoot>
-                      <tr className="border-t bg-[#fff8e8]">
-                        <td className="px-3 py-2 font-semibold text-slate-700">{t('Total Lines Amount')}</td>
-                        <td className="px-3 py-2 font-semibold text-slate-700">{salesTotals.totalQuantity}</td>
-                        <td className="px-3 py-2" colSpan={salesMode === 'tonagePercentage' ? 4 : 3} />
-                        <td className="px-3 py-2 font-semibold text-slate-700">{formatAmount(effectiveSalesTotal)}</td>
-                        <td className="px-3 py-2" colSpan={2} />
-                      </tr>
-                    </tfoot>
-                  </table>
+                <div className="space-y-3">
+                  {salesFields.map((field, index) => {
+                    const line = watchedSalesLines?.[index]
+                    const lineSaleAmount = Number(line?.saleAmount ?? 0)
+                    const linePieces = Number(line?.pieces ?? 0)
+                    const baseCost = !salesFormDirty && salesOrder?.lines[index]?.baseCost !== undefined
+                      ? Number(salesOrder.lines[index].baseCost) || 0
+                      : calculateBaseCost(lineSaleAmount, linePieces)
+                    return (
+                      <section key={field.fieldKey} className="rounded-xl border border-slate-100 bg-white p-3">
+                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                          <label className="space-y-1 text-xs sm:col-span-2 lg:col-span-4">
+                            <span>{t('Item')}</span>
+                            <select disabled={isSalesLocked} className="w-full rounded-lg border px-3 py-2 disabled:bg-[#e8f4c8]" {...registerS(`lines.${index}.itemId` as const, { required: true })}>
+                              <option value="">{t('Select item')}</option>
+                              {salesOrder?.lines[index]?.itemId === line?.itemId && !items.some((item) => item.id === salesOrder.lines[index].itemId) ? (
+                                <option value={salesOrder.lines[index].itemId}>{salesOrder.lines[index].itemName || salesOrder.lines[index].itemId}</option>
+                              ) : null}
+                              {items.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                            </select>
+                          </label>
+                          <label className="space-y-1 text-xs">
+                            <span>{salesMode === 'lessing' ? t('Quantity (Pieces)') : t('Quantity (Tons)')}</span>
+                            <input type="number" step="any" disabled={isSalesLocked} className="w-full rounded-lg border px-3 py-2 disabled:bg-[#e8f4c8]" {...registerS(`lines.${index}.quantity` as const, { onChange: () => recalcSalesLine(index, undefined, true) })} />
+                          </label>
+                          {salesMode === 'tonagePercentage' ? (
+                            <label className="space-y-1 text-xs">
+                              <span>{t('Pieces %')}</span>
+                              <input type="number" step="any" disabled={isSalesLocked} className="w-full rounded-lg border px-3 py-2 disabled:bg-[#e8f4c8]" {...registerS(`lines.${index}.piecesPercentage` as const, { onChange: () => recalcSalesLine(index, undefined, true, true) })} />
+                            </label>
+                          ) : null}
+                          <label className="space-y-1 text-xs">
+                            <span>{salesMode === 'lessing' ? t('Discount (Pieces)') : t('Discount (Kgs)')}</span>
+                            <input type="number" step="any" disabled={isSalesLocked} className="w-full rounded-lg border px-3 py-2 disabled:bg-[#e8f4c8]" {...registerS(`lines.${index}.discount` as const, { onChange: () => recalcSalesLine(index) })} />
+                          </label>
+                          <div className="space-y-1 text-xs">
+                            <span className="block">{t('Actual Quantity')}</span>
+                            <div className="rounded-lg border bg-slate-50 px-3 py-2">
+                              {Number(line?.actualQuantity ?? 0).toLocaleString(undefined, { maximumFractionDigits: 6 })}
+                            </div>
+                            <input type="hidden" {...registerS(`lines.${index}.actualQuantity` as const)} />
+                          </div>
+                          <label className="space-y-1 text-xs">
+                            <span>{t('Sale Price')}</span>
+                            <input type="number" step="any" required disabled={isSalesLocked} className="w-full rounded-lg border px-3 py-2 disabled:bg-[#e8f4c8]" {...registerS(`lines.${index}.saleCost` as const, { required: true, onChange: () => recalcSalesLine(index) })} onBlur={() => syncSalesLineOnBlur(index)} />
+                          </label>
+                          <div className="space-y-1 text-xs">
+                            <span className="block">{t('Base Cost')}</span>
+                            <div className="rounded-lg border bg-slate-50 px-3 py-2">{formatAmount(baseCost)}</div>
+                          </div>
+                          <div className="space-y-1 text-xs">
+                            <span className="block">{t('Sale Amount')}</span>
+                            <div className="rounded-lg border bg-slate-50 px-3 py-2">{formatAmount(lineSaleAmount)}</div>
+                          </div>
+                          <div className="space-y-1 text-xs">
+                            <span className="block">{t('Line Total')}</span>
+                            <div className="rounded-lg border bg-slate-50 px-3 py-2">{formatAmount(Number(line?.amount ?? lineSaleAmount))}</div>
+                          </div>
+                          <label className="space-y-1 text-xs">
+                            <span>{t('Pieces')}</span>
+                            <input type="number" step="any" disabled={isSalesLocked} className="w-full rounded-lg border px-3 py-2 disabled:bg-[#e8f4c8]" {...registerS(`lines.${index}.pieces` as const)} />
+                          </label>
+                        </div>
+                        {!isSalesLocked ? (
+                          <div className="mt-3 flex justify-end">
+                            <button type="button" onClick={() => salesRemove(index)} className="rounded-full border border-[#ff7043]/30 bg-[#fff0e8] px-3 py-1.5 text-xs text-[#c94f2d] hover:bg-[#ffe0d2]">{t('Remove')}</button>
+                          </div>
+                        ) : null}
+                      </section>
+                    )
+                  })}
+                  {salesFields.length === 0 ? <p className="rounded-xl border border-slate-100 p-4 text-center text-sm text-slate-500">{t('No line items.')}</p> : null}
+                  <div className="flex flex-wrap justify-end gap-x-6 gap-y-2 border-t pt-3 text-sm font-semibold">
+                    <span>{t('Total Quantity')}: {salesTotals.totalQuantity}</span>
+                    <span>{t('Total Sales Amount')}: {formatAmount(effectiveSalesTotal)}</span>
+                  </div>
                 </div>
                 <div className={`text-left text-2xl font-bold ${profitLossAmount < 0 ? 'text-red-600' : 'text-green-600'}`}>
                   {profitLossAmount < 0
@@ -1395,19 +1458,37 @@ const PurchaseOrderModal: React.FC<{
                     {t('Print')}
                   </button>
                 ) : salesOrder ? (
-                  onApproveSalesOrder ? (
-                    <button type="button" onClick={() => onApproveSalesOrder(salesOrder)} className="rounded-full bg-[#00534f] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#003f3b]">
-                      {t('Approve')}
-                    </button>
-                  ) : null
+                  <>
+                    {canSaveSalesOrder ? (
+                      <button type="button" disabled={savingSalesOrder} onClick={handleSubmitS(onSaveSales)} className="rounded-full bg-[#8bc53f] px-4 py-1.5 text-xs font-semibold text-[#00534f] shadow-sm hover:bg-[#79ad30] disabled:cursor-not-allowed disabled:opacity-50">
+                        {savingSalesOrder ? t('Saving...') : t('Save Changes')}
+                      </button>
+                    ) : null}
+                    {onApproveSalesOrder ? (
+                      <button
+                        type="button"
+                        disabled={savingSalesOrder}
+                        onClick={() => {
+                          if (window.confirm(t('Approve Sales Order {{number}}? It will become read-only.', { number: salesOrder.soNumber }))) {
+                            void onApproveSalesOrder(salesOrder)
+                          }
+                        }}
+                        className="rounded-full bg-[#00534f] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#003f3b] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {t('Approve')}
+                      </button>
+                    ) : null}
+                  </>
                 ) : (
                   <>
                     <button type="button" onClick={() => setConvertOpen(false)} className="rounded-full bg-[#E0E7D9] px-4 py-1.5 text-xs font-semibold text-slate-700 shadow-sm">
                       {t('Cancel')}
                     </button>
-                    <button type="button" onClick={handleSubmitS(onSaveSales)} className="rounded-full bg-[#00534f] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#003f3b]">
-                      {t('Save')}
-                    </button>
+                    {canSaveSalesOrder ? (
+                      <button type="button" disabled={savingSalesOrder} onClick={handleSubmitS(onSaveSales)} className="rounded-full bg-[#00534f] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#003f3b] disabled:cursor-not-allowed disabled:opacity-50">
+                        {savingSalesOrder ? t('Saving...') : t('Save')}
+                      </button>
+                    ) : null}
                   </>
                 )}
               </div>
@@ -1431,7 +1512,7 @@ const PurchaseOrderModal: React.FC<{
               </button>
             )}
 
-            {existing && existing.status === 'Approved' && !convertOpen && !salesOrder && (
+            {existing && existing.status === 'Approved' && !convertOpen && !salesOrder && canCreateSalesOrder && (
               <button
                 type="button"
                 onClick={openConversionFromPO}
@@ -1602,12 +1683,15 @@ const ViewPurchaseOrderModal: React.FC<{
  * @description Purchase order list and entry page with Convert -> Sales Order feature inside modal.
  */
 const PurchaseOrderPage: React.FC = () => {
+  const navigate = useNavigate()
   const { t } = useTranslation()
   const { selectedOrganizationId } = useAuthStore()
   const { can } = usePermissions()
   const canCreate = can('purchase-order', 'create')
   const canEdit = can('purchase-order', 'edit')
   const canApprove = can('purchase-order', 'approve')
+  const canCreateSalesOrder = can('sales', 'create')
+  const canEditSalesOrder = can('sales', 'edit')
   const canApproveSalesOrder = can('sales', 'approve')
   const canPrint = can('purchase-order', 'print')
   const canDelete = can('purchase-order', 'delete')
@@ -1900,75 +1984,20 @@ const PurchaseOrderPage: React.FC = () => {
   }
 
   const approveSalesOrder = async (row: SalesOrder) => {
-    const updated = { ...row, status: 'Approved' as const }
     try {
-      await updateSalesOrder(row.id, { status: 'Approved' })
-      setSalesOrders((prev) => prev.map((so) => (so.id === row.id ? updated : so)))
-      setEditingSalesOrder(updated)
+      const approved = await approveSalesOrderRequest(row.id)
+      setSalesOrders((prev) => prev.map((so) => (so.id === row.id ? { ...so, ...approved } : so)))
+      setEditingSalesOrder({ ...row, ...approved })
       toast.success(t('Sales order {{orderNumber}} approved.', { orderNumber: row.soNumber }))
-    } catch {
-      toast.error(t('Failed to approve sales order.'))
+    } catch (error) {
+      console.error('Failed to approve Sales Order.', error)
+      toast.error(error instanceof Error ? error.message : t('Failed to approve sales order.'))
     }
   }
 
   /**
-   * @description Convert an approved PO into a sales order (persisted org-wise).
+   * @description Open the saved Purchase Order in the conversion form.
    */
-  const convertToSalesOrder = (row: PurchaseOrder) => {
-    if (row.status !== 'Approved') {
-      toast.warning(t('Only approved purchase orders can be converted to sales orders.'))
-      return
-    }
-    const soNumber = `SO-${(Math.floor(Math.random() * 9000) + 1000).toString()}`
-    const lines = row.lines.map((l) => ({
-      itemId: l.itemId,
-      quantity: l.quantity,
-      discount: l.discount ?? 0,
-      pieces: l.pieces ?? 0,
-      baseCost: calculateBaseCost(Number(l.purchaseAmount ?? l.amount ?? 0), Number(l.pieces ?? 0)),
-      actualQuantity: l.actualQuantity ?? 0,
-      saleCost: l.purchaseCost ?? 0,
-      saleAmount: Number(l.purchaseAmount ?? l.amount ?? 0),
-      amount: Number(l.purchaseAmount ?? l.amount ?? 0),
-    }))
-    const so: SalesOrder = {
-      id: `SO-${Date.now()}`,
-      soNumber,
-      date: new Date().toISOString().slice(0, 10),
-      customerId: '',
-      remarks: `Converted from ${row.poNumber}`,
-      sourcePOId: row.id,
-      poNumber: row.poNumber,
-      organizationId: row.organizationId ?? null,
-      mode: row.mode ?? 'tonage',
-      status: 'Draft',
-      lines,
-      totalAmount: lines.reduce((s, l) => s + l.amount, 0),
-    }
-    createSalesOrder({
-      soNumber: so.soNumber,
-      organizationId: so.organizationId,
-      customerId: so.customerId,
-      date: so.date,
-      remarks: so.remarks,
-      sourcePOId: so.sourcePOId,
-      poNumber: so.poNumber,
-      mode: so.mode,
-      totalAmount: so.totalAmount,
-      lines: so.lines,
-    })
-      .then((created) => {
-        const persistedOrder = { ...so, ...created }
-        setSalesOrders((prev) => [
-          persistedOrder,
-          ...prev.filter((order) => order.id !== persistedOrder.id),
-        ])
-        setEditingSalesOrder(persistedOrder)
-        toast.success(t('Sales order {{orderNumber}} created from {{purchaseOrderNumber}}.', { orderNumber: soNumber, purchaseOrderNumber: row.poNumber }))
-      })
-      .catch(() => toast.error(t('Failed to create sales order.')))
-  }
-
   /**
    * @description Print a purchase order in a new window (printable document).
    */
@@ -2089,7 +2118,7 @@ const PurchaseOrderPage: React.FC = () => {
     win.document.write(`<!DOCTYPE html><html><head><title>Sales Order ${order.soNumber}</title>
       <style>body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:32px}h1{font-size:20px;margin:0 0 4px}.muted{color:#555}.head{display:flex;justify-content:space-between;align-items:flex-start}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #ccc;padding:6px 8px;font-size:12px;text-align:left}th{background:#f3f4f6}.right{text-align:right}.total{font-weight:bold;font-size:14px}.sign{margin-top:40px;display:flex;justify-content:space-between}</style>
       </head><body><div class="head"><div><h1>Sales Order</h1><div class="muted">SO No: ${order.soNumber}</div><div class="muted">Date: ${toDDMMYYYY(order.date)}</div></div><div class="muted" style="text-align:right"><div>Customer: <b>${customerName}</b></div>${customerAddress ? `<div>${customerAddress}</div>` : ''}</div></div>
-      ${order.remarks ? `<p class="muted">Remarks: ${order.remarks}</p>` : ''}<table><thead><tr><th>#</th><th>Item</th><th class="right">Qty</th><th class="right">Discount</th><th class="right">Actual Qty</th><th class="right">Sale Cost</th><th class="right">Sale Amount</th><th class="right">Pieces</th></tr></thead><tbody>${lineRows}</tbody><tfoot><tr><td colspan="7" class="right">Total Lines Amount</td><td class="right total">${formatAmount(order.totalAmount)}</td></tr></tfoot></table><div class="sign"><div>Prepared By: ______________________</div><div>Authorized Signature: ______________________</div></div></body></html>`)
+      ${order.remarks ? `<p class="muted">Remarks: ${order.remarks}</p>` : ''}<table><thead><tr><th>#</th><th>Item</th><th class="right">Qty</th><th class="right">Discount</th><th class="right">Actual Qty</th><th class="right">Sale Price</th><th class="right">Sale Amount</th><th class="right">Pieces</th></tr></thead><tbody>${lineRows}</tbody><tfoot><tr><td colspan="7" class="right">Total Lines Amount</td><td class="right total">${formatAmount(order.totalAmount)}</td></tr></tfoot></table><div class="sign"><div>Prepared By: ______________________</div><div>Authorized Signature: ______________________</div></div></body></html>`)
     win.document.close()
     win.focus()
     setTimeout(() => win.print(), 300)
@@ -2260,10 +2289,14 @@ const PurchaseOrderPage: React.FC = () => {
         }}
         onPrintPurchaseOrder={canPrint ? printPurchaseOrder : undefined}
         onApprove={canApprove ? approveOrder : undefined}
+        canCreateSalesOrder={canCreateSalesOrder}
+        canEditSalesOrder={canEditSalesOrder}
         onApproveSalesOrder={canApproveSalesOrder ? approveSalesOrder : undefined}
         onSalesOrderSaved={(order) => {
           setSalesOrders((prev) => [order, ...prev.filter((salesOrder) => salesOrder.id !== order.id)])
           setEditingSalesOrder(order)
+          invalidatePurchaseOrderEdit()
+          navigate('/transactions/sales-orders')
         }}
         onSave={handleSave}
       />

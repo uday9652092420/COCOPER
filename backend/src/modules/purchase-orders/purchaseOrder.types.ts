@@ -32,6 +32,10 @@ export interface PurchaseOrderSalesOrder {
   mode: string
   status: "Draft" | "Approved"
   totalAmount: number
+  approvedBy?: string | null
+  approvedAt?: string | null
+  purchaseTotalAmount?: number
+  profitLossAmount?: number
   lines: {
     id: string
     itemId: string

@@ -127,6 +127,32 @@ const SO_SELECT = `
     so.approved_at AS "approvedAt",
     so.updated_by AS "updatedBy",
     so.updated_at AS "updatedAt",
+    CASE
+      WHEN NULLIF(so.source_po_id, '') IS NULL THEN NULL
+      ELSE COALESCE(
+        (
+          SELECT SUM(poi.purchase_amount)
+          FROM purchase_orders po
+          INNER JOIN purchase_order_items poi ON poi.purchase_order_id = po.id
+          WHERE po.id = so.source_po_id
+            AND po.organization_id = so.organization_id
+        ),
+        0
+      )
+    END AS "purchaseTotalAmount",
+    CASE
+      WHEN NULLIF(so.source_po_id, '') IS NULL THEN NULL
+      ELSE COALESCE(SUM(soi.sale_amount), 0) - COALESCE(
+        (
+          SELECT SUM(poi.purchase_amount)
+          FROM purchase_orders po
+          INNER JOIN purchase_order_items poi ON poi.purchase_order_id = po.id
+          WHERE po.id = so.source_po_id
+            AND po.organization_id = so.organization_id
+        ),
+        0
+      )
+    END AS "profitLossAmount",
     (
       COALESCE(so.sales_invoice_status, FALSE)
       OR EXISTS (
@@ -233,6 +259,9 @@ export async function createSalesOrderRepo(
     requireBranchAssignment: false,
   },
 ): Promise<SalesOrderRow> {
+  if (payload.status && payload.status.trim().toUpperCase() !== "DRAFT") {
+    throw new AppError("Sales Orders must be approved through the approval operation.", 400);
+  }
   await ensureSalesOrderSchema();
   const id = payload.id || `SO-${Date.now()}`;
   const client = await pool.connect();
@@ -352,7 +381,8 @@ export async function createSalesOrderRepo(
         0,
       ]
     );
-    for (const [i, l] of (payload.lines || []).entries()) {
+    for (const l of payload.lines || []) {
+      const calculatedLine = calculateSalesLine(l, payload.mode ?? "tonage");
       await client.query(
         `INSERT INTO sales_order_items
           (id, sales_order_id, item_id, quantity, discount, pieces_percentage, pieces, base_cost, actual_quantity, sale_cost, sale_amount, amount)
@@ -361,15 +391,15 @@ export async function createSalesOrderRepo(
           `SOL-${randomUUID()}`,
           id,
           l.itemId,
-          l.quantity ?? 0,
-          l.discount ?? 0,
-          l.piecesPercentage ?? 0,
-          l.pieces ?? 0,
-          calculateBaseCost(Number(l.saleAmount ?? l.amount ?? 0), Number(l.pieces ?? 0)),
-          l.actualQuantity ?? 0,
-          l.saleCost ?? 0,
-          l.saleAmount ?? l.amount ?? 0,
-          l.amount ?? l.saleAmount ?? 0,
+          calculatedLine.quantity,
+          calculatedLine.discount,
+          calculatedLine.piecesPercentage,
+          calculatedLine.pieces,
+          calculatedLine.baseCost,
+          calculatedLine.actualQuantity,
+          calculatedLine.saleCost,
+          calculatedLine.saleAmount,
+          calculatedLine.amount,
         ]
       );
     }

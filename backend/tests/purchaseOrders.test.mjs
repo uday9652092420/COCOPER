@@ -438,6 +438,12 @@ test('purchase-order updates validate the effective branch for mobile and web us
       async query(query) {
         const sql = typeof query === 'string' ? query : query.text;
         if (sql === 'BEGIN' || sql === 'COMMIT') return { rows: [], rowCount: 0 };
+        if (sql.includes('FROM purchase_orders') && sql.includes('FOR UPDATE')) {
+          return { rows: [{ id: 'po-a' }], rowCount: 1 };
+        }
+        if (sql.includes('FROM sales_orders') && sql.includes('source_po_id = $1')) {
+          return { rows: [], rowCount: 0 };
+        }
         if (sql.includes('SELECT poi.item_id')) return { rows: [], rowCount: 0 };
         if (sql.includes('UPDATE purchase_orders SET')) {
           updateExecuted = true;

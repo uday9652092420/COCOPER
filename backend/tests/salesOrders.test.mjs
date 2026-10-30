@@ -11,7 +11,9 @@ const [
   { generateAuthToken },
   routes,
   { errorHandler },
+  { updateSalesOrderHandler },
   salesRepo,
+  salesOrderService,
   { listSalesOrdersRepo },
   { validatePurchaseOrderBranchRepo, deletePurchaseOrderRepo },
 ] =
@@ -21,13 +23,17 @@ const [
     import('../src/modules/auth/auth.token.ts'),
     import('../src/modules/sales-orders/salesOrder.routes.ts'),
     import('../src/middleware/errorHandler.ts'),
+    import('../src/modules/sales-orders/salesOrder.controller.ts'),
     import('../src/modules/sales-orders/salesOrder.repository.ts'),
+    import('../src/modules/sales-orders/salesOrder.service.ts'),
     import('../src/modules/sales-orders/salesOrder.repository.ts'),
     import('../src/modules/purchase-orders/purchaseOrder.repository.ts'),
   ]);
 
+const salesOrderApi = await import('../../src/services/salesorderservices/salesOrder.service.ts');
 const originalQuery = pool.query;
 const originalConnect = pool.connect;
+const originalFetch = globalThis.fetch;
 
 const salesToken = generateAuthToken({
   id: 'sales-user',
@@ -51,6 +57,8 @@ function responseOrder(id, sourcePoId, poNumber, organizationId = 'org-a', soNum
     status: 'Draft',
     salesInvoiceStatus: false,
     totalAmount: 0,
+    purchaseTotalAmount: null,
+    profitLossAmount: null,
     lines: [],
   };
 }
@@ -310,6 +318,148 @@ async function startSalesApi() {
 test.afterEach(() => {
   pool.query = originalQuery;
   pool.connect = originalConnect;
+  globalThis.fetch = originalFetch;
+});
+
+test('Sales Order API errors preserve duplicate conversion details and status', async () => {
+  const persistedSalesOrder = {
+    id: 'so-existing',
+    soNumber: 'SO-EXISTING',
+    organizationId: 'org-a',
+    customerId: 'customer-a',
+    date: '2026-10-26',
+    remarks: null,
+    sourcePOId: 'po-a',
+    poNumber: 'PO-A',
+    mode: 'tonage',
+    status: 'Approved',
+    totalAmount: '125',
+    lines: [{
+      itemId: 'item-a',
+      quantity: 5,
+      discount: 0,
+      actualQuantity: 5,
+      saleCost: 25,
+      saleAmount: 125,
+      amount: 125,
+    }],
+  };
+  let requestUrl = '';
+  let requestBody;
+  globalThis.fetch = async (url, options) => {
+    requestUrl = String(url);
+    requestBody = JSON.parse(options.body);
+    return new Response(JSON.stringify({
+      status: 'error',
+      code: 'PURCHASE_ORDER_ALREADY_CONVERTED',
+      message: 'This purchase order has already been converted to a sales order.',
+      details: { sourcePOId: 'po-a', salesOrder: persistedSalesOrder },
+    }), { status: 409, headers: { 'Content-Type': 'application/json' } });
+  };
+
+  await assert.rejects(
+    salesOrderApi.createSalesOrder({
+      soNumber: 'SO-RETRY',
+      sourcePOId: 'po-a',
+      lines: [],
+    }),
+    (error) => {
+      assert.ok(error instanceof salesOrderApi.SalesOrderApiError);
+      assert.equal(error.status, 409);
+      assert.equal(error.code, 'PURCHASE_ORDER_ALREADY_CONVERTED');
+      assert.equal(error.salesOrder.soNumber, 'SO-EXISTING');
+      assert.equal(error.salesOrder.status, 'Approved');
+      assert.equal(error.salesOrder.totalAmount, 125);
+      assert.equal(error.salesOrder.remarks, '');
+      assert.equal(error.details.salesOrder.id, 'so-existing');
+      return true;
+    },
+  );
+  assert.match(requestUrl, /\/sales-orders$/);
+  assert.equal(requestBody.sourcePOId, 'po-a');
+});
+
+test('Sales Order creation rejects non-numeric line input before reaching PostgreSQL', async () => {
+  let connectCalled = false;
+  pool.connect = async () => {
+    connectCalled = true;
+    throw new Error('Database should not be reached for invalid input');
+  };
+
+  await assert.rejects(
+    salesOrderService.createSalesOrder({
+      soNumber: 'SO-INVALID-NUMBER',
+      organizationId: 'org-a',
+      lines: [{
+        itemId: 'item-a',
+        quantity: '6,000',
+        discount: 50,
+        actualQuantity: 5950,
+        saleCost: 20,
+        saleAmount: 119000,
+        amount: 119000,
+      }],
+    }, { userId: 'sales-user', requireBranchAssignment: false }),
+    (error) => error.statusCode === 400 &&
+      error.message === 'Sales Order line 1 has an invalid quantity.',
+  );
+  assert.equal(connectCalled, false);
+});
+
+test('Sales Order update logs database details and returns a safe schema error', async () => {
+  const databaseError = Object.assign(new Error('column updated_by does not exist'), {
+    code: '42703',
+    detail: 'internal PostgreSQL detail',
+  });
+  const loggedErrors = [];
+  const originalConsoleError = console.error;
+  console.error = (...args) => loggedErrors.push(args);
+  pool.query = async (query) => {
+    const sql = typeof query === 'string' ? query : query.text;
+    return sql.includes('FROM auth_sessions')
+      ? { rows: [{}], rowCount: 1 }
+      : { rows: [], rowCount: 0 };
+  };
+  pool.connect = async () => ({
+    async query(query) {
+      const sql = typeof query === 'string' ? query : query.text;
+      if (sql === 'BEGIN' || sql === 'ROLLBACK') return { rows: [], rowCount: 0 };
+      if (sql.includes('FOR UPDATE OF so')) {
+        return {
+          rows: [{
+            source_po_id: 'po-a',
+            status: 'Draft',
+            so_number: 'SO-A',
+            mode: 'tonage',
+            branch_id: null,
+          }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('UPDATE sales_orders SET')) throw databaseError;
+      throw new Error(`Unexpected update error-test SQL: ${sql}`);
+    },
+    release() {},
+  });
+  let responseError;
+  try {
+    await updateSalesOrderHandler({
+      params: { id: 'so-a' },
+      query: {},
+      body: { remarks: 'updated' },
+      header: (name) => name.toLowerCase() === 'authorization'
+        ? `Bearer ${salesToken}`
+        : undefined,
+    }, {}, (error) => { responseError = error; });
+  } finally {
+    console.error = originalConsoleError;
+  }
+
+  assert.equal(responseError.statusCode, 503);
+  assert.equal(responseError.message, 'Sales Order database schema is out of date. Contact support.');
+  assert.equal(responseError.details, undefined);
+  assert.equal(loggedErrors[0][1].error, databaseError);
+  assert.equal(loggedErrors[0][1].salesOrderId, 'so-a');
 });
 
 test('Sales Order listing returns every order for the scoped organization with linked PO details', async () => {
@@ -678,7 +828,7 @@ test('valid conversion preserves its source PO reference and uses the persisted 
     organizationId: 'org-a',
     sourcePOId: 'po-a',
     poNumber: 'client-supplied-wrong-number',
-    status: 'Approved',
+    status: 'Draft',
     totalAmount: 123975,
     lines: [{
       itemId: 'item-a',
@@ -695,8 +845,8 @@ test('valid conversion preserves its source PO reference and uses the persisted 
 
   assert.equal(created.sourcePOId, 'po-a');
   assert.equal(created.poNumber, 'PO-A');
-  assert.equal(created.status, 'Approved');
-  assert.equal(created.totalAmount, 123975);
+  assert.equal(created.status, 'Draft');
+  assert.equal(created.totalAmount, 129850.75);
   assert.deepEqual(created.lines.map(({ itemId, quantity, discount, piecesPercentage, pieces, actualQuantity, saleCost, saleAmount, amount }) => ({
     itemId,
     quantity,
@@ -713,10 +863,10 @@ test('valid conversion preserves its source PO reference and uses the persisted 
     discount: 5,
     piecesPercentage: 2,
     pieces: 100,
-    actualQuantity: 9.5,
+    actualQuantity: 9.950249,
     saleCost: 13050,
-    saleAmount: 123975,
-    amount: 123975,
+    saleAmount: 129850.75,
+    amount: 129850.75,
   }]);
   assert.equal(database.inserts.length, 1);
   assert.equal(database.inserts[0].values[6], 'po-a');
@@ -724,7 +874,7 @@ test('valid conversion preserves its source PO reference and uses the persisted 
   assert.equal(database.inserts[0].values[10], 0);
 });
 
-test('Mobile-style Sales Order creation derives the header total from discounted line sale amounts', async (t) => {
+test('Sales Order creation recalculates line values and the header total on the server', async (t) => {
   const cases = [
     {
       name: 'zero supplied total on a Draft order',
@@ -767,7 +917,7 @@ test('Mobile-style Sales Order creation derives the header total from discounted
         saleCost: 10,
         amount: 30,
       },
-      expectedTotal: 30,
+      expectedTotal: 39.96,
     },
   ];
 
@@ -782,17 +932,26 @@ test('Mobile-style Sales Order creation derives the header total from discounted
         lines: [scenario.line],
       });
 
-      const expectedTotal = scenario.expectedTotal ?? scenario.line.saleAmount;
+      const expectedActualQuantity = scenario.line.quantity * 1000 / (1000 + scenario.line.discount);
+      const expectedTotal = scenario.expectedTotal ?? Number((scenario.line.saleCost * Number(expectedActualQuantity.toFixed(6))).toFixed(2));
       assert.equal(created.status, 'Draft');
       assert.equal(created.totalAmount, expectedTotal);
       assert.equal(database.inserts[0].values[10], 0);
-      assert.equal(created.lines[0].actualQuantity, scenario.line.actualQuantity);
+      assert.equal(created.lines[0].actualQuantity, Number(expectedActualQuantity.toFixed(6)));
       assert.equal(created.lines[0].saleAmount ?? created.lines[0].amount, expectedTotal);
-      if (scenario.name.startsWith('zero supplied')) {
-        assert.equal(expectedTotal - 11250, 2500);
-      }
     });
   }
+});
+
+test('Sales Orders cannot be created as Approved', async () => {
+  await assert.rejects(
+    salesRepo.createSalesOrderRepo({
+      soNumber: 'SO-CREATED-APPROVED',
+      organizationId: 'org-a',
+      status: 'Approved',
+    }),
+    (error) => error.statusCode === 400,
+  );
 });
 
 test('updating a Sales Order recalculates a stale header total from its persisted lines', async () => {
@@ -824,7 +983,7 @@ test('updating a Sales Order recalculates a stale header total from its persiste
 
 test('updating a Draft recalculates line amounts on the server and preserves its number and status', async () => {
   const existingOrder = {
-    ...responseOrder('so-recalculate', '', '', 'org-a', 'SO-ORIGINAL'),
+    ...responseOrder('so-recalculate', 'po-source', 'PO-ORIGINAL', 'org-a', 'SO-ORIGINAL'),
     lines: [{
       id: 'existing-line-1',
       itemId: 'item-a',
@@ -855,6 +1014,8 @@ test('updating a Draft recalculates line amounts on the server and preserves its
   }, { userId: 'sales-user', requireBranchAssignment: false });
 
   assert.equal(updated.soNumber, 'SO-ORIGINAL');
+  assert.equal(updated.sourcePOId, 'po-source');
+  assert.equal(updated.poNumber, 'PO-ORIGINAL');
   assert.equal(updated.status, 'Draft');
   assert.equal(updated.lines[0].actualQuantity, 909.090909);
   assert.equal(updated.lines[0].saleAmount, 20000);
@@ -1125,6 +1286,38 @@ test('converted Purchase Orders cannot be deleted from their organization', asyn
     (error) => error.statusCode === 409,
   );
   assert.equal(statements.some((sql) => sql.startsWith('DELETE FROM purchase_orders')), false);
+});
+
+test('converted Purchase Orders cannot be edited from their organization', async () => {
+  const statements = [];
+  pool.query = async (query) => {
+    const sql = typeof query === 'string' ? query : query.text;
+    if (sql.includes('ALTER TABLE purchase_order_items')) return { rows: [], rowCount: 0 };
+    throw new Error(`Unexpected purchase-order pool SQL: ${sql}`);
+  };
+  pool.connect = async () => ({
+    async query(query) {
+      const sql = typeof query === 'string' ? query : query.text;
+      statements.push(sql);
+      if (sql === 'BEGIN' || sql === 'ROLLBACK') return { rows: [], rowCount: 0 };
+      if (sql.includes('FROM purchase_orders') && sql.includes('FOR UPDATE')) {
+        return { rows: [{ id: 'po-a' }], rowCount: 1 };
+      }
+      if (sql.includes('FROM sales_orders') && sql.includes('source_po_id = $1')) {
+        return { rows: [{}], rowCount: 1 };
+      }
+      throw new Error(`Unexpected converted PO update SQL: ${sql}`);
+    },
+    release() {},
+  });
+
+  await assert.rejects(
+    (await import('../src/modules/purchase-orders/purchaseOrder.repository.js'))
+      .updatePurchaseOrderRepo('po-a', 'org-a', { remarks: 'Must remain unchanged' }),
+    (error) => error.statusCode === 409,
+  );
+  assert.equal(statements.some((sql) => sql.startsWith('UPDATE purchase_orders')), false);
+  assert.equal(statements.includes('ROLLBACK'), true);
 });
 
 test('purchase-order branch validation enforces tenant ownership and mobile assignment', async (t) => {

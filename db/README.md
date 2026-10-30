@@ -42,6 +42,8 @@ following files in dependency order:
     organization-scoped supplier-payment number uniqueness
 14. `migrate/34_customer_receipt_number_organization_scope.sql` for
     organization-scoped customer-receipt number uniqueness
+15. `migrate/35_sales_order_approval_audit.sql` for Sales Order approval and
+    update audit columns
 
 ## Optional / legacy files
 
@@ -50,7 +52,9 @@ following files in dependency order:
   databases. Do not run them as part of a fresh deployment.
 - `21_transaction_line_pieces_base_cost.sql` is a non-destructive upgrade for
   existing databases that adds `pieces` and `base_cost` to PO, SO and invoice
-  detail tables. Fresh installs receive these columns from `06_transaction_tables.sql`.
+  detail tables and backfills base cost from the saved transaction amount and
+  pieces. Apply it once to legacy databases before relying on these values.
+  Fresh installs receive the columns from `06_transaction_tables.sql`.
 - `22_direct_sale_line_pieces_base_cost.sql` adds `pieces` and `base_cost` to
   Direct Sales detail lines for existing databases. Fresh installs receive them
   from `direct_sales.sql`.
@@ -127,6 +131,11 @@ following files in dependency order:
   migration runner. The migration is data-preserving; rollback requires a
   separately reviewed reverse migration and may be impossible if different
   organizations have since reused a receipt number.
+- `migrate/35_sales_order_approval_audit.sql` adds the Sales Order approval and
+  update audit columns required by the backend. Fresh deployments receive it
+  through `deploy_fresh.sql`; existing databases must apply it through
+  `migrate/run-migrations.sh` before starting the updated backend. The migration
+  uses `ADD COLUMN IF NOT EXISTS` and does not change existing Sales Order rows.
 - `17_labour_loading_amounts.sql` is a legacy script that drops
   `labours.loading_amount`. Do not run it against existing databases. Migration
   28 preserves that column and blocks on conflicting values for manual review.

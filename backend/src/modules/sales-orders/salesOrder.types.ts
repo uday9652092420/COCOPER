@@ -36,6 +36,8 @@ export interface SalesOrderRow {
   approvedAt: string | null
   updatedBy: string | null
   updatedAt: string | null
+  purchaseTotalAmount: number | null
+  profitLossAmount: number | null
   lines: SalesOrderItem[]
 }
 

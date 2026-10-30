@@ -67,11 +67,36 @@ const PO_SELECT = `
         'poNumber', so.po_number,
         'mode', so.mode,
         'status', CASE WHEN UPPER(so.status) = 'APPROVED' THEN 'Approved' ELSE 'Draft' END,
+        'approvedBy', so.approved_by,
+        'approvedAt', so.approved_at,
         'totalAmount', COALESCE(
           (
             SELECT SUM(sales_line.sale_amount)
             FROM sales_order_items sales_line
             WHERE sales_line.sales_order_id = so.id
+          ),
+          0
+        ),
+        'purchaseTotalAmount', COALESCE(
+          (
+            SELECT SUM(purchase_line.purchase_amount)
+            FROM purchase_order_items purchase_line
+            WHERE purchase_line.purchase_order_id = po.id
+          ),
+          0
+        ),
+        'profitLossAmount', COALESCE(
+          (
+            SELECT SUM(sales_line.sale_amount)
+            FROM sales_order_items sales_line
+            WHERE sales_line.sales_order_id = so.id
+          ),
+          0
+        ) - COALESCE(
+          (
+            SELECT SUM(purchase_line.purchase_amount)
+            FROM purchase_order_items purchase_line
+            WHERE purchase_line.purchase_order_id = po.id
           ),
           0
         ),
@@ -331,6 +356,24 @@ export async function updatePurchaseOrderRepo(
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    const purchaseOrder = await client.query(
+      `SELECT id FROM purchase_orders
+       WHERE id = $1 AND organization_id = $2
+       FOR UPDATE`,
+      [id, organizationId],
+    );
+    if (!purchaseOrder.rows[0]) {
+      throw new AppError("Purchase order not found", 404);
+    }
+    const convertedOrder = await client.query(
+      `SELECT 1 FROM sales_orders
+       WHERE source_po_id = $1
+       LIMIT 1`,
+      [id],
+    );
+    if (convertedOrder.rowCount) {
+      throw new AppError("A Purchase Order converted to a Sales Order cannot be edited.", 409);
+    }
     const previousLinesResult = await client.query(
       "SELECT poi.item_id AS \"itemId\", poi.quantity FROM purchase_order_items poi INNER JOIN purchase_orders po ON po.id = poi.purchase_order_id WHERE poi.purchase_order_id = $1 AND po.organization_id = $2",
       [id, organizationId]

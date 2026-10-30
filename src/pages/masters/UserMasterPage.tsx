@@ -193,11 +193,6 @@ const UserMasterPage: React.FC = () => {
     { key: 'email', label: t('Email') },
     { key: 'role', label: t('Role') },
     {
-      key: 'labour_name',
-      label: t('Linked Labour'),
-      render: (row: OrgUser) => row.labour_name ?? (row.labour_id ? t('Invalid mapping') : t('Not linked')),
-    },
-    {
       key: 'status',
       label: t('Status'),
       render: (row: OrgUser) => (

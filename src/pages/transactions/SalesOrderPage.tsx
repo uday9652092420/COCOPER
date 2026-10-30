@@ -169,6 +169,7 @@ const SalesOrderPage = () => {
     try {
       const saved = await updateSalesOrder(editing.id, {
         soNumber: editing.soNumber,
+        organizationId: editing.organizationId,
         customerId: editing.customerId,
         date: editing.date,
         remarks: editing.remarks,
@@ -273,7 +274,7 @@ const SalesOrderPage = () => {
     setSavingAction(true)
     try {
       if (type === 'approve') {
-        const approved = await approveSalesOrder(order.id)
+        const approved = await approveSalesOrder(order.id, order.organizationId)
         setOrders((current) => current.map((item) => item.id === approved.id ? approved : item))
         if (viewing?.id === approved.id || editing?.id === approved.id) {
           setEditing(null)

@@ -34,6 +34,8 @@ const salesOrderApi = await import('../../src/services/salesorderservices/salesO
 const originalQuery = pool.query;
 const originalConnect = pool.connect;
 const originalFetch = globalThis.fetch;
+const originalWindow = globalThis.window;
+const originalLocalStorage = globalThis.localStorage;
 
 const salesToken = generateAuthToken({
   id: 'sales-user',
@@ -319,6 +321,38 @@ test.afterEach(() => {
   pool.query = originalQuery;
   pool.connect = originalConnect;
   globalThis.fetch = originalFetch;
+  globalThis.window = originalWindow;
+  globalThis.localStorage = originalLocalStorage;
+});
+
+test('Sales Order save and approval requests stay scoped to the saved order organization', async () => {
+  const requests = [];
+  globalThis.window = {};
+  globalThis.localStorage = {
+    getItem: (key) => key === 'cocoper_org_id' ? 'currently-selected-org' : null,
+  };
+  globalThis.fetch = async (url, options) => {
+    requests.push({ url: String(url), options });
+    return new Response(JSON.stringify(responseOrder('so-a', 'po-a', 'PO-A', 'saved-order-org')), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+
+  await salesOrderApi.updateSalesOrder('so-a', {
+    soNumber: 'SO-so-a',
+    organizationId: 'saved-order-org',
+    lines: [],
+  });
+  await salesOrderApi.approveSalesOrder('so-a', 'saved-order-org');
+
+  assert.equal(requests.length, 2);
+  for (const request of requests) {
+    assert.match(request.url, /\/sales-orders\/so-a$/);
+    assert.equal(request.options.headers['x-organization-id'], 'saved-order-org');
+  }
+  assert.equal(JSON.parse(requests[0].options.body).organizationId, 'saved-order-org');
+  assert.deepEqual(JSON.parse(requests[1].options.body), { status: 'Approved' });
 });
 
 test('Sales Order API errors preserve duplicate conversion details and status', async () => {
@@ -717,6 +751,16 @@ test('Sales Order routes require authentication and action-specific permissions'
     assert.equal(detail.status, 200);
 
     allowedPermissions = new Set(['sales.edit']);
+    const crossOrganizationUpdate = await fetch(`${authorizedApi.baseUrl}/sales-orders/${body.id}`, {
+      method: 'PUT',
+      headers: {
+        authorization: `Bearer ${salesToken}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ organizationId: 'org-b', remarks: 'Cross-organization edit' }),
+    });
+    assert.equal(crossOrganizationUpdate.status, 403);
+
     const emptyLinesUpdate = await fetch(`${authorizedApi.baseUrl}/sales-orders/${body.id}`, {
       method: 'PUT',
       headers: {

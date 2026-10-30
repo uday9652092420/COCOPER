@@ -103,17 +103,26 @@ export async function updateSalesOrder(
 ): Promise<SalesOrderDTO> {
   const response = await fetch(`${API}/sales-orders/${id}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json", ...getOrgHeader() },
+    headers: {
+      "Content-Type": "application/json",
+      ...getSalesOrderScopeHeaders(payload.organizationId),
+    },
     body: JSON.stringify(payload),
   });
   if (!response.ok) throw await getSalesOrderError(response, "Failed to update sales order");
   return response.json();
 }
 
-export async function approveSalesOrder(id: string): Promise<SalesOrderDTO> {
+export async function approveSalesOrder(
+  id: string,
+  organizationId?: string | null,
+): Promise<SalesOrderDTO> {
   const response = await fetch(`${API}/sales-orders/${id}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json", ...getOrgHeader() },
+    headers: {
+      "Content-Type": "application/json",
+      ...getSalesOrderScopeHeaders(organizationId),
+    },
     body: JSON.stringify({ status: "Approved" }),
   });
   if (!response.ok) throw await getSalesOrderError(response, "Failed to approve sales order");
@@ -126,6 +135,13 @@ export async function deleteSalesOrder(id: string): Promise<void> {
     headers: getOrgHeader(),
   });
   if (!response.ok) throw await getSalesOrderError(response, "Failed to delete sales order");
+}
+
+function getSalesOrderScopeHeaders(organizationId?: string | null): Record<string, string> {
+  return {
+    ...getOrgHeader(),
+    ...(organizationId ? { "x-organization-id": organizationId } : {}),
+  };
 }
 
 async function getSalesOrderError(response: Response, fallback: string): Promise<SalesOrderApiError> {

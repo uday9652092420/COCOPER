@@ -378,21 +378,12 @@ const SalesOrderPage = () => {
         {viewing ? (
           <div className="space-y-4">
             <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
-              <div><dt className="text-slate-500">{t('Sales Order No.')}</dt><dd>{viewing.soNumber}</dd></div>
               <div><dt className="text-slate-500">{t('Date')}</dt><dd>{formatDate(viewing.date)}</dd></div>
-              <div>
-                <dt className="text-slate-500">{t('Status')}</dt>
-                <dd><span className={`inline-flex rounded-full px-2 py-1 text-xs ${
-                  viewing.status?.toLowerCase() === 'approved'
-                    ? 'bg-emerald-50 text-emerald-700'
-                    : 'bg-amber-50 text-amber-700'
-                }`}>{viewing.status ?? 'Draft'}</span></dd>
-              </div>
+              <div><dt className="text-slate-500">{t('Status')}</dt><dd>{viewing.status ?? 'Draft'}</dd></div>
               <div><dt className="text-slate-500">{t('Customer')}</dt><dd>{viewing.customerName || viewing.customerId || '-'}</dd></div>
               <div><dt className="text-slate-500">{t('Source Purchase Order')}</dt><dd>{viewing.poNumber || '-'}</dd></div>
               <div><dt className="text-slate-500">{t('Branch')}</dt><dd>{branches.find((branch) => branch.id === viewing.branchId)?.branch_name ?? viewing.branchId ?? '-'}</dd></div>
-              <div><dt className="text-slate-500">{t('Quantity mode')}</dt><dd>{viewing.mode}</dd></div>
-              <div><dt className="text-slate-500">{t('Total Sales Amount')}</dt><dd>{formatAmount(Number(viewing.totalAmount) || 0)}</dd></div>
+              <div><dt className="text-slate-500">{t('Total')}</dt><dd>{formatAmount(Number(viewing.totalAmount) || 0)}</dd></div>
               {viewing.purchaseTotalAmount !== null && viewing.purchaseTotalAmount !== undefined ? (
                 <div><dt className="text-slate-500">{t('Source Purchase Amount')}</dt><dd>{formatAmount(Number(viewing.purchaseTotalAmount) || 0)}</dd></div>
               ) : null}
@@ -408,26 +399,42 @@ const SalesOrderPage = () => {
               {viewing.approvedAt ? <div><dt className="text-slate-500">{t('Approved at')}</dt><dd>{formatDate(viewing.approvedAt)}</dd></div> : null}
               <div className="sm:col-span-2 lg:col-span-3"><dt className="text-slate-500">{t('Remarks')}</dt><dd>{viewing.remarks || '-'}</dd></div>
             </dl>
-            <div className="space-y-3">
-              {viewing.lines.map((line, index) => (
-                <section key={line.id ?? `${viewing.id}-${index}`} className="rounded-xl border border-slate-200 p-4">
-                  <h3 className="mb-3 font-semibold">{line.itemName || line.itemId}</h3>
-                  <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-                    <div><dt className="text-slate-500">{t('Quantity (Tons)')}</dt><dd>{line.quantity}</dd></div>
-                    <div><dt className="text-slate-500">{t('Discount (Kgs)')}</dt><dd>{line.discount}</dd></div>
-                    <div><dt className="text-slate-500">{t('Pieces %')}</dt><dd>{line.piecesPercentage ?? 0}</dd></div>
-                    <div><dt className="text-slate-500">{t('Pieces')}</dt><dd>{line.pieces ?? 0}</dd></div>
-                    <div><dt className="text-slate-500">{t('Actual Quantity')}</dt><dd>{line.actualQuantity}</dd></div>
-                    <div><dt className="text-slate-500">{t('Sale Price')}</dt><dd>{formatAmount(Number(line.saleCost) || 0)}</dd></div>
-                    <div><dt className="text-slate-500">{t('Base Cost')}</dt><dd>{formatAmount(Number(line.baseCost) || 0)}</dd></div>
-                    <div><dt className="text-slate-500">{t('Sale Amount')}</dt><dd>{formatAmount(Number(line.saleAmount) || 0)}</dd></div>
-                    <div><dt className="text-slate-500">{t('Line Total')}</dt><dd>{formatAmount(Number(line.amount) || 0)}</dd></div>
-                  </dl>
-                </section>
-              ))}
-              {viewing.lines.length === 0 ? (
-                <p className="rounded-xl border border-slate-100 p-4 text-center text-sm text-slate-500">{t('No line items.')}</p>
-              ) : null}
+            <div className="overflow-x-auto rounded-xl border border-slate-100">
+              <table className="min-w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-600">
+                  <tr>
+                    <th className="px-3 py-2">{t('Item')}</th>
+                    <th className="px-3 py-2">{t('Quantity')}</th>
+                    <th className="px-3 py-2">{t('Discount')}</th>
+                    <th className="px-3 py-2">{t('Pieces %')}</th>
+                    <th className="px-3 py-2">{t('Actual quantity')}</th>
+                    <th className="px-3 py-2">{t('Pieces')}</th>
+                    <th className="px-3 py-2">{t('Sale Price')}</th>
+                    <th className="px-3 py-2">{t('Base Cost')}</th>
+                    <th className="px-3 py-2">{t('Sale Amount')}</th>
+                    <th className="px-3 py-2">{t('Amount')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {viewing.lines.map((line) => (
+                    <tr key={line.id ?? `${viewing.id}-${line.itemId}`}>
+                      <td className="px-3 py-2">{line.itemName || line.itemId}</td>
+                      <td className="px-3 py-2">{line.quantity}</td>
+                      <td className="px-3 py-2">{line.discount}</td>
+                      <td className="px-3 py-2">{line.piecesPercentage ?? 0}</td>
+                      <td className="px-3 py-2">{line.actualQuantity}</td>
+                      <td className="px-3 py-2">{line.pieces ?? 0}</td>
+                      <td className="px-3 py-2">{formatAmount(Number(line.saleCost) || 0)}</td>
+                      <td className="px-3 py-2">{formatAmount(Number(line.baseCost) || 0)}</td>
+                      <td className="px-3 py-2">{formatAmount(Number(line.saleAmount) || 0)}</td>
+                      <td className="px-3 py-2">{formatAmount(Number(line.amount) || 0)}</td>
+                    </tr>
+                  ))}
+                  {viewing.lines.length === 0 && (
+                    <tr><td className="px-3 py-4 text-center text-slate-500" colSpan={10}>{t('No line items.')}</td></tr>
+                  )}
+                </tbody>
+              </table>
             </div>
           </div>
         ) : null}
@@ -442,14 +449,6 @@ const SalesOrderPage = () => {
       >
         {editing ? (
           <form onSubmit={saveEdit} className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">{t('Draft')}</span>
-              {editing.profitLossAmount !== null && editing.profitLossAmount !== undefined ? (
-                <span className={Number(editing.profitLossAmount) < 0 ? 'text-sm font-semibold text-red-700' : 'text-sm font-semibold text-emerald-700'}>
-                  {t('Profit/Loss Amount')} ({t('last saved')}): {formatAmount(Number(editing.profitLossAmount) || 0)}
-                </span>
-              ) : null}
-            </div>
             <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
               <label className="space-y-1">
                 <span>{t('Sales Order No.')}</span>
@@ -484,57 +483,47 @@ const SalesOrderPage = () => {
                 <input value={editing.remarks ?? ''} onChange={(event) => setEditing({ ...editing, remarks: event.target.value })} className="w-full rounded-lg border px-3 py-2" />
               </label>
             </div>
-            <div className="space-y-3">
-              {editing.lines.map((line, index) => (
-                <section key={line.id ?? `${editing.id}-${index}`} className="rounded-xl border border-slate-200 p-4">
-                  <div className="mb-3 flex items-center justify-between">
-                    <h3 className="font-semibold">{t('Line item')} {index + 1}</h3>
-                    <button type="button" onClick={() => removeEditingLine(index)} className="rounded px-2 py-1 text-sm text-rose-700 hover:bg-rose-50">{t('Remove')}</button>
-                  </div>
-                  <label className="mb-3 block space-y-1 text-sm">
-                    <span>{t('Item')}</span>
-                    <select required value={line.itemId} onChange={(event) => updateEditingLine(index, 'itemId', event.target.value)} className="w-full rounded-lg border px-3 py-2">
-                      <option value="">{t('Select item')}</option>
-                      {line.itemId && !items.some((item) => item.id === line.itemId) ? <option value={line.itemId}>{line.itemName || line.itemId}</option> : null}
-                      {items.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                    </select>
-                  </label>
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    {([
-                      ['quantity', 'Quantity (Tons)', false],
-                      ['discount', 'Discount (Kgs)', false],
-                      ['piecesPercentage', 'Pieces %', false],
-                      ['pieces', 'Pieces', false],
-                      ['actualQuantity', 'Actual Quantity', true],
-                      ['saleCost', 'Sale Price', false],
-                      ['baseCost', 'Base Cost', true],
-                      ['saleAmount', 'Sale Amount', true],
-                      ['amount', 'Line Total', true],
-                    ] as const).map(([field, label, readOnly]) => (
-                      <label key={field} className="space-y-1 text-sm">
-                        <span>{t(label)}</span>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          readOnly={readOnly}
-                          value={line[field] ?? 0}
-                          onChange={(event) => updateEditingLine(index, field, event.target.value)}
-                          className="w-full rounded-lg border px-3 py-2 read-only:bg-slate-50"
-                        />
-                      </label>
-                    ))}
-                  </div>
-                </section>
-              ))}
-              {editing.lines.length === 0 ? (
-                <p className="rounded-xl border border-slate-100 p-4 text-center text-sm text-slate-500">{t('No line items.')}</p>
-              ) : null}
+            <div className="overflow-x-auto rounded-xl border">
+              <table className="min-w-full text-left text-xs">
+                <thead className="bg-slate-50"><tr>
+                  {['Item', 'Quantity', 'Discount', 'Pieces %', 'Pieces', 'Actual quantity', 'Sale Price', 'Base Cost', 'Sale Amount', 'Amount'].map((label) => <th key={label} className="px-2 py-2">{t(label)}</th>)}
+                  <th className="px-2 py-2">{t('Actions')}</th>
+                </tr></thead>
+                <tbody>
+                  {editing.lines.map((line, index) => (
+                    <tr key={line.id ?? `${editing.id}-${index}`} className="border-t">
+                      <td className="px-2 py-2">
+                        <select required value={line.itemId} onChange={(event) => updateEditingLine(index, 'itemId', event.target.value)} className="min-w-36 rounded border px-2 py-1">
+                          <option value="">{t('Select item')}</option>
+                          {line.itemId && !items.some((item) => item.id === line.itemId) ? <option value={line.itemId}>{line.itemName || line.itemId}</option> : null}
+                          {items.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                        </select>
+                      </td>
+                      {(['quantity', 'discount', 'piecesPercentage', 'pieces', 'actualQuantity', 'saleCost', 'baseCost', 'saleAmount', 'amount'] as const).map((field) => (
+                        <td key={field} className="px-2 py-2">
+                          <input
+                            type="number"
+                            step="any"
+                            readOnly={field === 'actualQuantity' || field === 'baseCost' || field === 'saleAmount' || field === 'amount'}
+                            value={line[field] ?? 0}
+                            onChange={(event) => updateEditingLine(index, field, event.target.value)}
+                            className="w-24 rounded border px-2 py-1 read-only:bg-slate-50"
+                          />
+                        </td>
+                      ))}
+                      <td className="px-2 py-2">
+                        <button type="button" onClick={() => removeEditingLine(index)} className="rounded px-2 py-1 text-rose-700 hover:bg-rose-50">{t('Remove')}</button>
+                      </td>
+                    </tr>
+                  ))}
+                  {editing.lines.length === 0 ? <tr><td className="px-3 py-4 text-center text-slate-500" colSpan={11}>{t('No line items.')}</td></tr> : null}
+                </tbody>
+              </table>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+            <div className="flex items-center justify-between border-t pt-3">
               <div className="flex items-center gap-3">
                 <button type="button" onClick={addEditingLine} className="rounded border px-3 py-2">{t('Add item')}</button>
-                <span>{t('Total Sales Amount')}: {formatAmount(editing.lines.reduce((total, line) => total + (Number(line.saleAmount) || 0), 0))}</span>
+                <span>{t('Status')}: {t('Draft')} · {t('Total')}: {formatAmount(editing.lines.reduce((total, line) => total + (Number(line.saleAmount) || 0), 0))}</span>
               </div>
               <div className="flex gap-2">
                 <button type="button" onClick={() => setEditing(null)} className="rounded border px-4 py-2">{t('Cancel')}</button>

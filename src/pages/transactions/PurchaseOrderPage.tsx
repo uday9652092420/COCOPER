@@ -548,7 +548,7 @@ const PurchaseOrderModal: React.FC<{
    * @description Recalculate sales Actual Quantity (auto from formula) and Sale Amount (auto).
    * Sale Price is user input; Sale Amount is calculated from it and Actual Quantity.
    */
-  const recalcSalesLine = (index: number, modeOverride?: 'tonage' | 'lessing', applyDefault = false, syncPercentageDiscount = false) => {
+  const recalcSalesLine = (index: number, modeOverride?: SalesOrderMode, applyDefault = false, syncPercentageDiscount = false) => {
     const line = (getValuesS('lines') as any)?.[index] || (salesFields[index] as any)
     if (!line) return
     const quantity = Number(line.quantity ?? 0) || 0
@@ -572,11 +572,18 @@ const PurchaseOrderModal: React.FC<{
     const salePrice = Number(line.saleCost ?? 0) || 0
     const saleAmount = salePrice * actualQuantity
 
-    if (activeMode === 'tonagePercentage' && (syncPercentageDiscount || ((modeOverride !== undefined || applyDefault) && discount === 0)) && percentageDiscount > 0) {
+    if (activeMode === 'tonagePercentage' && (syncPercentageDiscount || ((modeOverride !== undefined || applyDefault) && discount === 0))) {
       setValueS(`lines.${index}.discount`, String(Number(percentageDiscount.toFixed(6))))
     }
     setValueS(`lines.${index}.actualQuantity`, Number.isFinite(actualQuantity) ? Number(actualQuantity.toFixed(6)) : 0)
     setValueS(`lines.${index}.saleAmount`, Number.isFinite(saleAmount) ? Number(saleAmount.toFixed(2)) : 0)
+  }
+
+  const changeSalesMode = (nextMode: SalesOrderMode) => {
+    setSalesMode(nextMode)
+    salesFields.forEach((_, index) => {
+      recalcSalesLine(index, nextMode, true, nextMode === 'tonagePercentage')
+    })
   }
 
   const salesTotals = useMemo(() => {
@@ -1283,12 +1290,40 @@ const PurchaseOrderModal: React.FC<{
                 </p>
               ) : null}
 
-              <div className="mt-3 grid gap-3 md:grid-cols-3">
-                <div className="rounded-xl border border-slate-100 bg-white px-3 py-2">
-                  <span className="block text-[11px] font-medium text-slate-500">{t('Quantity Mode')}</span>
-                  <span className="text-sm text-slate-800">
-                    {salesMode === 'tonagePercentage' ? t('Tonnage percentage') : salesMode === 'lessing' ? t('Lessing') : t('Tonnage')}
-                  </span>
+              <div className="mt-3 grid gap-3 md:grid-cols-4">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-slate-100 bg-white px-3 py-2 text-[11px] md:col-span-4">
+                  <span className="font-semibold text-slate-700">{t('Quantity Mode')}</span>
+                  <label className="inline-flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="sales-order-mode"
+                      checked={salesMode !== 'lessing'}
+                      disabled={isSalesLocked}
+                      onChange={() => changeSalesMode('tonage')}
+                    />
+                    <span>{t('Tonnage')}</span>
+                  </label>
+                  <label className="inline-flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="sales-order-mode"
+                      checked={salesMode === 'lessing'}
+                      disabled={isSalesLocked}
+                      onChange={() => changeSalesMode('lessing')}
+                    />
+                    <span>{t('Lessing')}</span>
+                  </label>
+                  {salesMode !== 'lessing' ? (
+                    <label className="inline-flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={salesMode === 'tonagePercentage'}
+                        disabled={isSalesLocked}
+                        onChange={(event) => changeSalesMode(event.target.checked ? 'tonagePercentage' : 'tonage')}
+                      />
+                      <span>{t('Pieces %')}</span>
+                    </label>
+                  ) : null}
                 </div>
                 <div>
                   <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('SO Number')}</label>
@@ -1337,7 +1372,7 @@ const PurchaseOrderModal: React.FC<{
                   </select>
                 </div>
 
-                <div className="md:col-span-3">
+                <div className="md:col-span-4">
                   <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Remarks')}</label>
                   <input disabled={isSalesLocked} className="w-full rounded-2xl border border-slate-200 px-3 py-1.5 text-xs disabled:cursor-not-allowed disabled:bg-[#e8f4c8]" {...registerS('remarks')} />
                 </div>
@@ -1368,7 +1403,23 @@ const PurchaseOrderModal: React.FC<{
                   </button>}
                 </div>
 
-                <div className="space-y-3">
+                <div className="overflow-x-auto">
+                  <table className="min-w-full rounded-2xl border border-slate-100 text-left text-[11px]">
+                    <thead className="bg-[#e8f4c8] text-[#00534f]">
+                      <tr>
+                        <th className="px-3 py-2">{t('Item')}</th>
+                        <th className="px-3 py-2">{salesMode === 'lessing' ? t('Quantity (Pieces)') : t('Quantity (Tons)')}</th>
+                        {salesMode === 'tonagePercentage' ? <th className="px-3 py-2">{t('Pieces %')}</th> : null}
+                        <th className="px-3 py-2">{salesMode === 'lessing' ? t('Discount (Pieces)') : t('Discount (Kgs)')}</th>
+                        <th className="px-3 py-2">{t('Actual Quantity')}</th>
+                        <th className="px-3 py-2">{t('Sale Price')}</th>
+                        <th className="px-3 py-2">{t('Base Cost')}</th>
+                        <th className="px-3 py-2">{t('Sale Amount')}</th>
+                        <th className="px-3 py-2">{t('Pieces')}</th>
+                        <th className="px-3 py-2 text-right">{t('Actions')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
                   {salesFields.map((field, index) => {
                     const line = watchedSalesLines?.[index]
                     const lineSaleAmount = Number(line?.saleAmount ?? 0)
@@ -1377,70 +1428,49 @@ const PurchaseOrderModal: React.FC<{
                       ? Number(salesOrder.lines[index].baseCost) || 0
                       : calculateBaseCost(lineSaleAmount, linePieces)
                     return (
-                      <section key={field.fieldKey} className="rounded-xl border border-slate-100 bg-white p-3">
-                        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                          <label className="space-y-1 text-xs sm:col-span-2 lg:col-span-4">
-                            <span>{t('Item')}</span>
-                            <select disabled={isSalesLocked} className="w-full rounded-lg border px-3 py-2 disabled:bg-[#e8f4c8]" {...registerS(`lines.${index}.itemId` as const, { required: true })}>
-                              <option value="">{t('Select item')}</option>
-                              {salesOrder?.lines[index]?.itemId === line?.itemId && !items.some((item) => item.id === salesOrder.lines[index].itemId) ? (
-                                <option value={salesOrder.lines[index].itemId}>{salesOrder.lines[index].itemName || salesOrder.lines[index].itemId}</option>
-                              ) : null}
-                              {items.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                            </select>
-                          </label>
-                          <label className="space-y-1 text-xs">
-                            <span>{salesMode === 'lessing' ? t('Quantity (Pieces)') : t('Quantity (Tons)')}</span>
-                            <input type="number" step="any" disabled={isSalesLocked} className="w-full rounded-lg border px-3 py-2 disabled:bg-[#e8f4c8]" {...registerS(`lines.${index}.quantity` as const, { onChange: () => recalcSalesLine(index, undefined, true) })} />
-                          </label>
-                          {salesMode === 'tonagePercentage' ? (
-                            <label className="space-y-1 text-xs">
-                              <span>{t('Pieces %')}</span>
-                              <input type="number" step="any" disabled={isSalesLocked} className="w-full rounded-lg border px-3 py-2 disabled:bg-[#e8f4c8]" {...registerS(`lines.${index}.piecesPercentage` as const, { onChange: () => recalcSalesLine(index, undefined, true, true) })} />
-                            </label>
-                          ) : null}
-                          <label className="space-y-1 text-xs">
-                            <span>{salesMode === 'lessing' ? t('Discount (Pieces)') : t('Discount (Kgs)')}</span>
-                            <input type="number" step="any" disabled={isSalesLocked} className="w-full rounded-lg border px-3 py-2 disabled:bg-[#e8f4c8]" {...registerS(`lines.${index}.discount` as const, { onChange: () => recalcSalesLine(index) })} />
-                          </label>
-                          <div className="space-y-1 text-xs">
-                            <span className="block">{t('Actual Quantity')}</span>
-                            <div className="rounded-lg border bg-slate-50 px-3 py-2">
-                              {Number(line?.actualQuantity ?? 0).toLocaleString(undefined, { maximumFractionDigits: 6 })}
-                            </div>
-                            <input type="hidden" {...registerS(`lines.${index}.actualQuantity` as const)} />
-                          </div>
-                          <label className="space-y-1 text-xs">
-                            <span>{t('Sale Price')}</span>
-                            <input type="number" step="any" required disabled={isSalesLocked} className="w-full rounded-lg border px-3 py-2 disabled:bg-[#e8f4c8]" {...registerS(`lines.${index}.saleCost` as const, { required: true, onChange: () => recalcSalesLine(index) })} onBlur={() => syncSalesLineOnBlur(index)} />
-                          </label>
-                          <div className="space-y-1 text-xs">
-                            <span className="block">{t('Base Cost')}</span>
-                            <div className="rounded-lg border bg-slate-50 px-3 py-2">{formatAmount(baseCost)}</div>
-                          </div>
-                          <div className="space-y-1 text-xs">
-                            <span className="block">{t('Sale Amount')}</span>
-                            <div className="rounded-lg border bg-slate-50 px-3 py-2">{formatAmount(lineSaleAmount)}</div>
-                          </div>
-                          <div className="space-y-1 text-xs">
-                            <span className="block">{t('Line Total')}</span>
-                            <div className="rounded-lg border bg-slate-50 px-3 py-2">{formatAmount(Number(line?.amount ?? lineSaleAmount))}</div>
-                          </div>
-                          <label className="space-y-1 text-xs">
-                            <span>{t('Pieces')}</span>
-                            <input type="number" step="any" disabled={isSalesLocked} className="w-full rounded-lg border px-3 py-2 disabled:bg-[#e8f4c8]" {...registerS(`lines.${index}.pieces` as const)} />
-                          </label>
-                        </div>
-                        {!isSalesLocked ? (
-                          <div className="mt-3 flex justify-end">
-                            <button type="button" onClick={() => salesRemove(index)} className="rounded-full border border-[#ff7043]/30 bg-[#fff0e8] px-3 py-1.5 text-xs text-[#c94f2d] hover:bg-[#ffe0d2]">{t('Remove')}</button>
-                          </div>
+                      <tr key={field.fieldKey} className="border-t border-slate-100">
+                        <td className="min-w-[150px] px-3 py-1.5">
+                          <select disabled={isSalesLocked} className="w-[145px] rounded-full border border-slate-200 px-2 py-1 text-[11px] disabled:cursor-not-allowed disabled:bg-[#e8f4c8]" {...registerS(`lines.${index}.itemId` as const, { required: true })}>
+                            <option value="">{t('Select item')}</option>
+                            {salesOrder?.lines[index]?.itemId === line?.itemId && !items.some((item) => item.id === salesOrder.lines[index].itemId) ? (
+                              <option value={salesOrder.lines[index].itemId}>{salesOrder.lines[index].itemName || salesOrder.lines[index].itemId}</option>
+                            ) : null}
+                            {items.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                          </select>
+                        </td>
+                        <td className="px-3 py-1.5">
+                          <input type="number" step="any" disabled={isSalesLocked} className="w-20 rounded-full border border-slate-200 px-2 py-1 disabled:cursor-not-allowed disabled:bg-[#e8f4c8]" {...registerS(`lines.${index}.quantity` as const, { onChange: () => recalcSalesLine(index, undefined, true) })} />
+                        </td>
+                        {salesMode === 'tonagePercentage' ? (
+                          <td className="px-3 py-1.5">
+                            <input type="number" step="any" disabled={isSalesLocked} className="w-16 rounded-full border border-slate-200 px-2 py-1 disabled:cursor-not-allowed disabled:bg-[#e8f4c8]" {...registerS(`lines.${index}.piecesPercentage` as const, { onChange: () => recalcSalesLine(index, undefined, true, true) })} />
+                          </td>
                         ) : null}
-                      </section>
+                        <td className="px-3 py-1.5">
+                          <input type="number" step="any" disabled={isSalesLocked} className="w-20 rounded-full border border-slate-200 px-2 py-1 disabled:cursor-not-allowed disabled:bg-[#e8f4c8]" {...registerS(`lines.${index}.discount` as const, { onChange: () => recalcSalesLine(index) })} />
+                        </td>
+                        <td className="px-3 py-1.5">
+                          <div className="w-24 rounded-full border border-slate-200 bg-slate-50 px-2 py-1">{Number(line?.actualQuantity ?? 0).toLocaleString(undefined, { maximumFractionDigits: 6 })}</div>
+                          <input type="hidden" {...registerS(`lines.${index}.actualQuantity` as const)} />
+                        </td>
+                        <td className="px-3 py-1.5">
+                          <input type="number" step="any" required disabled={isSalesLocked} className="w-24 rounded-full border border-slate-200 px-2 py-1 disabled:cursor-not-allowed disabled:bg-[#e8f4c8]" {...registerS(`lines.${index}.saleCost` as const, { required: true, onChange: () => recalcSalesLine(index) })} onBlur={() => syncSalesLineOnBlur(index)} />
+                        </td>
+                        <td className="px-3 py-1.5"><div className="w-24 rounded-full border border-slate-200 bg-slate-50 px-2 py-1">{formatAmount(baseCost)}</div></td>
+                        <td className="px-3 py-1.5"><div className="w-24 rounded-full border border-slate-200 bg-slate-50 px-2 py-1">{formatAmount(lineSaleAmount)}</div></td>
+                        <td className="px-3 py-1.5">
+                          <input type="number" step="any" disabled={isSalesLocked} className="w-20 rounded-full border border-slate-200 px-2 py-1 disabled:cursor-not-allowed disabled:bg-[#e8f4c8]" {...registerS(`lines.${index}.pieces` as const)} />
+                        </td>
+                        <td className="px-3 py-1.5 text-right">
+                          {!isSalesLocked ? <button type="button" onClick={() => salesRemove(index)} className="rounded-full border border-[#ff7043]/30 bg-[#fff0e8] px-3 py-1 text-[11px] text-[#c94f2d] hover:bg-[#ffe0d2]">{t('Remove')}</button> : null}
+                        </td>
+                      </tr>
                     )
                   })}
-                  {salesFields.length === 0 ? <p className="rounded-xl border border-slate-100 p-4 text-center text-sm text-slate-500">{t('No line items.')}</p> : null}
-                  <div className="flex flex-wrap justify-end gap-x-6 gap-y-2 border-t pt-3 text-sm font-semibold">
+                  {salesFields.length === 0 ? <tr><td colSpan={salesMode === 'tonagePercentage' ? 10 : 9} className="border-t px-3 py-4 text-center text-sm text-slate-500">{t('No line items.')}</td></tr> : null}
+                    </tbody>
+                  </table>
+                  <div className="mt-3 flex flex-wrap justify-end gap-x-6 gap-y-2 border-t pt-3 text-sm font-semibold">
                     <span>{t('Total Quantity')}: {salesTotals.totalQuantity}</span>
                     <span>{t('Total Sales Amount')}: {formatAmount(effectiveSalesTotal)}</span>
                   </div>

@@ -383,6 +383,7 @@ const SalesOrderPage = () => {
               <div><dt className="text-slate-500">{t('Customer')}</dt><dd>{viewing.customerName || viewing.customerId || '-'}</dd></div>
               <div><dt className="text-slate-500">{t('Source Purchase Order')}</dt><dd>{viewing.poNumber || '-'}</dd></div>
               <div><dt className="text-slate-500">{t('Branch')}</dt><dd>{branches.find((branch) => branch.id === viewing.branchId)?.branch_name ?? viewing.branchId ?? '-'}</dd></div>
+              <div><dt className="text-slate-500">{t('Quantity Mode')}</dt><dd>{viewing.mode === 'lessing' ? t('Lessing') : viewing.mode === 'tonagePercentage' ? t('Tonnage percentage') : t('Tonnage')}</dd></div>
               <div><dt className="text-slate-500">{t('Total')}</dt><dd>{formatAmount(Number(viewing.totalAmount) || 0)}</dd></div>
               {viewing.purchaseTotalAmount !== null && viewing.purchaseTotalAmount !== undefined ? (
                 <div><dt className="text-slate-500">{t('Source Purchase Amount')}</dt><dd>{formatAmount(Number(viewing.purchaseTotalAmount) || 0)}</dd></div>
@@ -468,20 +469,29 @@ const SalesOrderPage = () => {
                   {customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
                 </select>
               </label>
-              <label className="space-y-1">
-                <span>{t('Quantity mode')}</span>
-                <select value={editing.mode} onChange={(event) => updateEditingMode(event.target.value)} className="w-full rounded-lg border px-3 py-2">
-                  <option value="tonage">{t('Tonnage')}</option>
-                  <option value="tonagePercentage">{t('Tonnage percentage')}</option>
-                  <option value="lessing">{t('Lessing')}</option>
-                </select>
-              </label>
               <div><span className="block">{t('Source Purchase Order')}</span><span>{editing.poNumber || editing.sourcePOId || '-'}</span></div>
               <div><span className="block">{t('Branch')}</span><span>{branches.find((branch) => branch.id === editing.branchId)?.branch_name ?? editing.branchId ?? '-'}</span></div>
               <label className="space-y-1 sm:col-span-2 lg:col-span-3">
                 <span>{t('Remarks')}</span>
                 <input value={editing.remarks ?? ''} onChange={(event) => setEditing({ ...editing, remarks: event.target.value })} className="w-full rounded-lg border px-3 py-2" />
               </label>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2 text-sm">
+              <span className="font-semibold text-slate-700">{t('Quantity Mode')}</span>
+              <label className="inline-flex items-center gap-2">
+                <input type="radio" name="sales-order-edit-mode" checked={editing.mode !== 'lessing'} onChange={() => updateEditingMode('tonage')} />
+                <span>{t('Tonnage')}</span>
+              </label>
+              <label className="inline-flex items-center gap-2">
+                <input type="radio" name="sales-order-edit-mode" checked={editing.mode === 'lessing'} onChange={() => updateEditingMode('lessing')} />
+                <span>{t('Lessing')}</span>
+              </label>
+              {editing.mode !== 'lessing' ? (
+                <label className="inline-flex items-center gap-2">
+                  <input type="checkbox" checked={editing.mode === 'tonagePercentage'} onChange={(event) => updateEditingMode(event.target.checked ? 'tonagePercentage' : 'tonage')} />
+                  <span>{t('Pieces %')}</span>
+                </label>
+              ) : null}
             </div>
             <div className="overflow-x-auto rounded-xl border">
               <table className="min-w-full text-left text-xs">

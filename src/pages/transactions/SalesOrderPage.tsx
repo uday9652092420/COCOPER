@@ -7,6 +7,7 @@ import PaginationControls from '../../components/common/PaginationControls'
 import { ResponsiveModal } from '../../components/common/ResponsiveModal'
 import { Toolbar } from '../../components/common/Toolbar'
 import { usePermissions } from '../../hooks/usePermissions'
+import { getPurchaseOrders, type PurchaseOrderDTO } from '../../services/purchaseorderservices/purchaseOrder.service'
 import { getCustomers, type CustomerResponse } from '../../services/customerservices/customer.service'
 import { getItems, type ItemResponse } from '../../services/itemservices/item.service'
 import {
@@ -25,6 +26,7 @@ import {
 import { useAuthStore } from '../../store/authStore'
 import { onScopeChange } from '../../utils/scopeEvents'
 import { formatAmount } from '../../utils/format'
+import { useNavigate } from 'react-router'
 
 const PAGE_SIZE = 10
 
@@ -59,8 +61,16 @@ const escapeHtml = (value: unknown): string => String(value ?? '')
 
 const SalesOrderPage = () => {
   const { t } = useTranslation()
+  const navigate = useNavigate()
   const { selectedOrganizationId, user } = useAuthStore()
   const { can } = usePermissions()
+  const canCreateSalesOrders = can('sales', 'create')
+  const canReadPurchaseOrders = can('purchase-order', 'read')
+  const canReadSalesOrders = can('sales', 'read')
+  const canEditSalesOrders = can('sales', 'edit')
+  const canApproveSalesOrders = can('sales', 'approve')
+  const canDeleteSalesOrders = can('sales', 'delete')
+  const canPrintSalesOrders = can('sales', 'print')
   const [orders, setOrders] = useState<SalesOrderDTO[]>([])
   const [branches, setBranches] = useState<Branch[]>([])
   const [customers, setCustomers] = useState<Pick<CustomerResponse, 'id' | 'name'>[]>([])
@@ -71,6 +81,10 @@ const SalesOrderPage = () => {
   const [viewing, setViewing] = useState<SalesOrderDTO | null>(null)
   const [editing, setEditing] = useState<SalesOrderDTO | null>(null)
   const [editingDate, setEditingDate] = useState('')
+  const [purchaseOrdersForConversion, setPurchaseOrdersForConversion] = useState<PurchaseOrderDTO[]>([])
+  const [selectedPurchaseOrderId, setSelectedPurchaseOrderId] = useState('')
+  const [showCreateSalesOrder, setShowCreateSalesOrder] = useState(false)
+  const [loadingPurchaseOrders, setLoadingPurchaseOrders] = useState(false)
   const [savingEdit, setSavingEdit] = useState(false)
   const [actionOrder, setActionOrder] = useState<{ type: 'approve' | 'delete'; order: SalesOrderDTO } | null>(null)
   const [savingAction, setSavingAction] = useState(false)
@@ -128,6 +142,47 @@ const SalesOrderPage = () => {
   const totalPages = Math.ceil(visibleOrders.length / PAGE_SIZE)
   const currentPage = Math.min(page, Math.max(totalPages, 1))
   const pageOrders = visibleOrders.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+
+  const openCreateSalesOrder = async () => {
+    if (!canCreateSalesOrders) return
+    if (!canReadPurchaseOrders) {
+      toast.error(t('Purchase Order read permission is required to select an order for conversion.'))
+      return
+    }
+    setLoadingPurchaseOrders(true)
+    try {
+      const [purchaseOrders, salesOrders] = await Promise.all([
+        getPurchaseOrders(),
+        getSalesOrders(),
+      ])
+      setOrders(salesOrders)
+      const eligiblePurchaseOrders = purchaseOrders.filter((purchaseOrder) =>
+        purchaseOrder.status.toLowerCase() === 'approved' &&
+        !purchaseOrder.convertedToSalesOrder &&
+        !salesOrders.some((order) => order.sourcePOId === purchaseOrder.id),
+      )
+      setPurchaseOrdersForConversion(eligiblePurchaseOrders)
+      setSelectedPurchaseOrderId(eligiblePurchaseOrders[0]?.id ?? '')
+      setShowCreateSalesOrder(true)
+    } catch (error) {
+      console.error('Failed to load eligible Purchase Orders for Sales Order conversion.', error)
+      toast.error(error instanceof Error ? error.message : t('Unable to load purchase orders. Check the database schema and API server.'))
+    } finally {
+      setLoadingPurchaseOrders(false)
+    }
+  }
+
+  const continueSalesOrderConversion = () => {
+    if (!canCreateSalesOrders || !canReadPurchaseOrders) return
+    if (!selectedPurchaseOrderId || !purchaseOrdersForConversion.some((order) => order.id === selectedPurchaseOrderId)) {
+      toast.error(t('Select a Purchase Order to convert.'))
+      return
+    }
+    setShowCreateSalesOrder(false)
+    navigate('/transactions/purchase-order', {
+      state: { salesOrderConversionPurchaseOrderId: selectedPurchaseOrderId },
+    })
+  }
 
   const getSalesOrderListRows = () => visibleOrders.map((order) => ({
     soNumber: order.soNumber,
@@ -203,7 +258,7 @@ const SalesOrderPage = () => {
   }
 
   const openEdit = async (order: SalesOrderDTO) => {
-    if (order.status?.toLowerCase() !== 'draft' || !can('sales', 'edit')) return
+    if (order.status?.toLowerCase() !== 'draft' || !canEditSalesOrders) return
     try {
       const details = await getSalesOrder(order.id)
       if (details.status?.toLowerCase() !== 'draft') {
@@ -235,6 +290,7 @@ const SalesOrderPage = () => {
   }
 
   const openView = async (order: SalesOrderDTO) => {
+    if (!canReadSalesOrders) return
     try {
       setViewing(await getSalesOrder(order.id))
     } catch (error) {
@@ -245,7 +301,7 @@ const SalesOrderPage = () => {
 
   const saveEdit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (savingEdit || !editing || editing.status?.toLowerCase() !== 'draft' || !can('sales', 'edit')) return
+    if (savingEdit || !editing || editing.status?.toLowerCase() !== 'draft' || !canEditSalesOrders) return
     const isoDate = parseDateInput(editingDate)
     if (!editing.soNumber.trim() || !isoDate || !editing.customerId) {
       toast.error(t('Sales Order number, date, and customer are required.'))
@@ -362,8 +418,8 @@ const SalesOrderPage = () => {
     const { type, order } = actionOrder
     if (
       order.status?.toLowerCase() !== 'draft' ||
-      (type === 'approve' && !can('sales', 'approve')) ||
-      (type === 'delete' && !can('sales', 'delete'))
+      (type === 'approve' && !canApproveSalesOrders) ||
+      (type === 'delete' && !canDeleteSalesOrders)
     ) return
     setSavingAction(true)
     try {
@@ -388,6 +444,12 @@ const SalesOrderPage = () => {
     } finally {
       setSavingAction(false)
     }
+  }
+
+  const requestRowAction = (type: 'approve' | 'delete', order: SalesOrderDTO) => {
+    if (order.status?.toLowerCase() !== 'draft') return
+    if (type === 'approve' ? !canApproveSalesOrders : !canDeleteSalesOrders) return
+    setActionOrder({ type, order })
   }
 
   const columns: ColumnDef<SalesOrderDTO>[] = [
@@ -433,9 +495,10 @@ const SalesOrderPage = () => {
       <PageHeader title={t('Sales Orders')} breadcrumb={[t('Transactions'), t('Sales Orders')]} />
       <Toolbar
         title={t('Sales Orders')}
-        onExportExcel={can('sales', 'print') ? exportSalesOrdersToExcel : undefined}
-        onExportPdf={can('sales', 'print') ? () => printSalesOrderList(true) : undefined}
-        onPrint={can('sales', 'print') ? () => printSalesOrderList(false) : undefined}
+        onAddNew={canCreateSalesOrders ? () => void openCreateSalesOrder() : undefined}
+        onExportExcel={canPrintSalesOrders ? exportSalesOrdersToExcel : undefined}
+        onExportPdf={canPrintSalesOrders ? () => printSalesOrderList(true) : undefined}
+        onPrint={canPrintSalesOrders ? () => printSalesOrderList(false) : undefined}
         onRefresh={() => { void refresh() }}
       />
       <div className="mb-4 flex flex-wrap gap-2">
@@ -452,17 +515,57 @@ const SalesOrderPage = () => {
         columns={columns}
         getRowId={(order) => order.id}
         loading={loading}
-        onView={can('sales', 'read') ? (order) => void openView(order) : undefined}
-        onEdit={can('sales', 'edit') ? (order) => void openEdit(order) : undefined}
-        onPrint={can('sales', 'print') ? (order) => void printSalesOrder(order) : undefined}
-        onApprove={can('sales', 'approve') ? (order) => setActionOrder({ type: 'approve', order }) : undefined}
-        onDelete={can('sales', 'delete') ? (order) => setActionOrder({ type: 'delete', order }) : undefined}
+        onView={canReadSalesOrders ? (order) => void openView(order) : undefined}
+        onEdit={canEditSalesOrders ? (order) => void openEdit(order) : undefined}
+        onPrint={canPrintSalesOrders ? (order) => void printSalesOrder(order) : undefined}
+        onApprove={canApproveSalesOrders ? (order) => requestRowAction('approve', order) : undefined}
+        onDelete={canDeleteSalesOrders ? (order) => requestRowAction('delete', order) : undefined}
         isRowApproved={(order) => (order.status ?? 'Draft').toLowerCase() !== 'draft'}
       />
       <PaginationControls currentPage={currentPage} totalPages={totalPages} onPageChange={setPage} />
 
       <ResponsiveModal
-        open={viewing !== null}
+        open={showCreateSalesOrder}
+        title={t('Create Sales Order')}
+        onClose={() => setShowCreateSalesOrder(false)}
+        maxWidth="max-w-xl"
+      >
+        <div className="space-y-4">
+          <label className="block space-y-1 text-sm">
+            <span>{t('Purchase Order No.')}</span>
+            <select
+              value={selectedPurchaseOrderId}
+              onChange={(event) => setSelectedPurchaseOrderId(event.target.value)}
+              disabled={loadingPurchaseOrders || purchaseOrdersForConversion.length === 0}
+              className="w-full rounded-lg border border-[#8bc53f]/30 bg-white px-3 py-2 disabled:bg-slate-100"
+            >
+              <option value="">{t('Select Purchase Order')}</option>
+              {purchaseOrdersForConversion.map((order) => (
+                <option key={order.id} value={order.id}>{order.poNumber}</option>
+              ))}
+            </select>
+          </label>
+          {purchaseOrdersForConversion.length === 0 && !loadingPurchaseOrders ? (
+            <p className="text-sm text-slate-600">{t('No approved Purchase Orders are available for conversion.')}</p>
+          ) : null}
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setShowCreateSalesOrder(false)} className="rounded border px-4 py-2">
+              {t('Cancel')}
+            </button>
+            <button
+              type="button"
+              onClick={continueSalesOrderConversion}
+              disabled={loadingPurchaseOrders || !selectedPurchaseOrderId}
+              className="rounded bg-emerald-700 px-4 py-2 text-white disabled:opacity-50"
+            >
+              {t('Continue')}
+            </button>
+          </div>
+        </div>
+      </ResponsiveModal>
+
+      <ResponsiveModal
+        open={viewing !== null && canReadSalesOrders}
         title={viewing ? `${t('Sales Order')} ${viewing.soNumber}` : t('Sales Order')}
         onClose={() => setViewing(null)}
         maxWidth="max-w-4xl"
@@ -535,7 +638,7 @@ const SalesOrderPage = () => {
       </ResponsiveModal>
 
       <ResponsiveModal
-        open={editing !== null}
+        open={editing !== null && canEditSalesOrders}
         title={editing ? `${t('Edit Sales Order')} ${editing.soNumber}` : t('Edit Sales Order')}
         onClose={() => setEditing(null)}
         maxWidth="max-w-7xl"
@@ -641,8 +744,8 @@ const SalesOrderPage = () => {
               </div>
               <div className="flex gap-2">
                 <button type="button" onClick={() => setEditing(null)} className="rounded border px-4 py-2">{t('Cancel')}</button>
-                <button type="submit" disabled={savingEdit} className="rounded bg-emerald-700 px-4 py-2 text-white disabled:opacity-50">{savingEdit ? t('Saving...') : t('Save Changes')}</button>
-                {can('sales', 'approve') ? (
+                {canEditSalesOrders ? <button type="submit" disabled={savingEdit} className="rounded bg-emerald-700 px-4 py-2 text-white disabled:opacity-50">{savingEdit ? t('Saving...') : t('Save Changes')}</button> : null}
+                {canApproveSalesOrders ? (
                   <button
                     type="button"
                     disabled={savingEdit || savingAction}
@@ -658,7 +761,7 @@ const SalesOrderPage = () => {
         ) : null}
       </ResponsiveModal>
 
-      {actionOrder ? (
+      {actionOrder && (actionOrder.type === 'approve' ? canApproveSalesOrders : canDeleteSalesOrders) ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
             <h2 className="mb-2 text-lg font-semibold">

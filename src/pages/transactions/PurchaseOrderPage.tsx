@@ -8,7 +8,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useForm, useFieldArray, useWatch, useFormState, type FieldValues } from 'react-hook-form'
 import { toast } from 'sonner'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import {
   suppliers as mockSuppliers,
   warehouses,
@@ -207,6 +207,7 @@ const PurchaseOrderModal: React.FC<{
   onApprove?: (order: PurchaseOrder) => void
   canCreateSalesOrder: boolean
   canEditSalesOrder: boolean
+  openConversionOnLoad?: boolean
   onApproveSalesOrder?: (order: SalesOrder) => void
   onSalesOrderSaved?: (order: SalesOrder) => void
   salesOrder?: SalesOrder | null
@@ -217,7 +218,7 @@ const PurchaseOrderModal: React.FC<{
   branches: Branch[]
   generatePONumber: () => string
   generateSONumber: () => string
-}> = ({ open, onClose, onSave, onPrintPurchaseOrder, onApprove, canCreateSalesOrder, canEditSalesOrder, onApproveSalesOrder, onSalesOrderSaved, salesOrder, existing, suppliers, items, customers, branches, generatePONumber, generateSONumber }) => {
+}> = ({ open, onClose, onSave, onPrintPurchaseOrder, onApprove, canCreateSalesOrder, canEditSalesOrder, openConversionOnLoad = false, onApproveSalesOrder, onSalesOrderSaved, salesOrder, existing, suppliers, items, customers, branches, generatePONumber, generateSONumber }) => {
   const { t } = useTranslation()
   const { selectedOrganizationId } = useAuthStore()
 
@@ -768,7 +769,7 @@ const PurchaseOrderModal: React.FC<{
     // Reset sales form whenever modal opens or existing changes (but keep conversion collapsed)
     setSalesMode(normalizeSalesOrderMode(salesOrder?.mode ?? existing?.mode))
     resetS(buildSalesInitial())
-    setConvertOpen(Boolean(salesOrder))
+    setConvertOpen(Boolean(salesOrder) || openConversionOnLoad)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [existing, open, salesOrder])
 
@@ -1668,6 +1669,7 @@ const ViewPurchaseOrderModal: React.FC<{
  */
 const PurchaseOrderPage: React.FC = () => {
   const navigate = useNavigate()
+  const location = useLocation()
   const { t } = useTranslation()
   const { selectedOrganizationId } = useAuthStore()
   const { can } = usePermissions()
@@ -1687,12 +1689,17 @@ const PurchaseOrderPage: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<PurchaseOrder | null>(null)
   const [editingSalesOrder, setEditingSalesOrder] = useState<SalesOrder | null>(null)
+  const [openSalesOrderConversionOnLoad, setOpenSalesOrderConversionOnLoad] = useState(false)
   const [viewing, setViewing] = useState<PurchaseOrder | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<PurchaseOrder | null>(null)
   const [columnChooserOpen, setColumnChooserOpen] = useState(false)
   const [visibleColumnKeys, setVisibleColumnKeys] = useState(['poNumber', 'date', 'supplierId', 'branchId', 'status'])
   const [printSelection, setPrintSelection] = useState<PurchaseOrder | null>(null)
   const editRequestId = useRef(0)
+  const handledSalesOrderConversionRequest = useRef<string | null>(null)
+  const requestedSalesOrderConversionPurchaseOrderId = (
+    location.state as { salesOrderConversionPurchaseOrderId?: string } | null
+  )?.salesOrderConversionPurchaseOrderId
 
   // Org-scoped item / supplier / customer master data + organizations for PO number generation.
   const [suppliers, setSuppliers] = useState<SupplierResponse[]>([])
@@ -1779,6 +1786,7 @@ const PurchaseOrderPage: React.FC = () => {
     setModalOpen(false)
     setEditing(null)
     setEditingSalesOrder(null)
+    setOpenSalesOrderConversionOnLoad(false)
   }
 
   useEffect(() => {
@@ -1873,16 +1881,28 @@ const PurchaseOrderPage: React.FC = () => {
     setModalOpen(true)
   }
 
-  const openEdit = async (row: PurchaseOrder) => {
+  const openEdit = async (row: PurchaseOrder, openSalesOrderConversion = false) => {
     const requestId = ++editRequestId.current
     setModalOpen(false)
     setEditing(null)
     setEditingSalesOrder(null)
+    setOpenSalesOrderConversionOnLoad(false)
     try {
       const detail = await getPurchaseOrder(row.id)
       if (requestId !== editRequestId.current) return
+      if (openSalesOrderConversion && (
+        detail.status !== 'Approved' ||
+        detail.convertedToSalesOrder ||
+        detail.salesOrder ||
+        salesOrders.some((order) => order.sourcePOId === detail.id)
+      )) {
+        toast.error(t('This Purchase Order is no longer available for Sales Order conversion.'))
+        navigate('/transactions/sales-orders', { replace: true })
+        return
+      }
       setEditing(detail as unknown as PurchaseOrder)
       setEditingSalesOrder(detail.salesOrder as SalesOrder | null ?? null)
+      setOpenSalesOrderConversionOnLoad(openSalesOrderConversion)
       if (detail.salesOrder) {
         setSalesOrders((current) => [
           detail.salesOrder as SalesOrder,
@@ -1894,9 +1914,35 @@ const PurchaseOrderPage: React.FC = () => {
       if (requestId === editRequestId.current) {
         console.error('Failed to load purchase order details for editing.', error)
         toast.error(t('Unable to load purchase order details.'))
+        if (openSalesOrderConversion) {
+          navigate('/transactions/sales-orders', { replace: true })
+        }
       }
     }
+
   }
+
+  useEffect(() => {
+    const purchaseOrderId = requestedSalesOrderConversionPurchaseOrderId
+    if (!purchaseOrderId || loading || handledSalesOrderConversionRequest.current === purchaseOrderId) return
+    handledSalesOrderConversionRequest.current = purchaseOrderId
+    const purchaseOrder = records.find((record) => record.id === purchaseOrderId)
+    if (!purchaseOrder) {
+      toast.error(t('The selected Purchase Order could not be found.'))
+      navigate('/transactions/sales-orders', { replace: true })
+      return
+    }
+    if (
+      purchaseOrder.status !== 'Approved' ||
+      purchaseOrder.convertedToSalesOrder ||
+      salesOrders.some((order) => order.sourcePOId === purchaseOrder.id)
+    ) {
+      toast.error(t('This Purchase Order is no longer available for Sales Order conversion.'))
+      navigate('/transactions/sales-orders', { replace: true })
+      return
+    }
+    void openEdit(purchaseOrder, true)
+  }, [requestedSalesOrderConversionPurchaseOrderId, loading, records, salesOrders, navigate])
 
   /**
    * @description Save (create/update) a purchase order to the backend, org-scoped.
@@ -2262,6 +2308,7 @@ const PurchaseOrderPage: React.FC = () => {
         open={modalOpen}
         existing={editing}
         salesOrder={editingSalesOrder}
+        openConversionOnLoad={openSalesOrderConversionOnLoad}
         suppliers={suppliers}
         items={items}
         customers={customers}
@@ -2270,6 +2317,9 @@ const PurchaseOrderPage: React.FC = () => {
         generateSONumber={generateSONumber}
         onClose={() => {
           invalidatePurchaseOrderEdit()
+          if (requestedSalesOrderConversionPurchaseOrderId) {
+            navigate('/transactions/sales-orders', { replace: true })
+          }
         }}
         onPrintPurchaseOrder={canPrint ? printPurchaseOrder : undefined}
         onApprove={canApprove ? approveOrder : undefined}

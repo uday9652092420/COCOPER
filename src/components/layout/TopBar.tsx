@@ -7,6 +7,7 @@ import type React from 'react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bell, Building2, LogOut, Network } from 'lucide-react'
+import { toast } from 'sonner'
 import { useAuthStore } from '../../store/authStore'
 import { useUIStore, type LanguageCode } from '../../store/uiStore'
 import {
@@ -173,7 +174,12 @@ export const TopBar: React.FC = () => {
       <div className="flex items-center gap-2 md:gap-4">
         <select
           value={language}
-          onChange={(e) => setLanguage(e.target.value as LanguageCode)}
+          onChange={(event) => {
+            void setLanguage(event.target.value as LanguageCode).catch((error: unknown) => {
+              console.error('Failed to change application language.', error)
+              toast.error(t('Failed to change application language.'))
+            })
+          }}
           className="hidden rounded-full border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700 shadow-sm focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32] md:block"
         >
           {languageOptions.map((option) => (

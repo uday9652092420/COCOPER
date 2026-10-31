@@ -579,13 +579,6 @@ const PurchaseOrderModal: React.FC<{
     setValueS(`lines.${index}.saleAmount`, Number.isFinite(saleAmount) ? Number(saleAmount.toFixed(2)) : 0)
   }
 
-  const changeSalesMode = (nextMode: SalesOrderMode) => {
-    setSalesMode(nextMode)
-    salesFields.forEach((_, index) => {
-      recalcSalesLine(index, nextMode, true, nextMode === 'tonagePercentage')
-    })
-  }
-
   const salesTotals = useMemo(() => {
     const arr = Array.isArray(watchedSalesLines) ? watchedSalesLines : []
     const totalQuantity = arr.reduce((s, l) => s + (Number(l?.quantity) || 0), 0)
@@ -1275,56 +1268,17 @@ const PurchaseOrderModal: React.FC<{
                   {t('Close Sales Order')}
                 </button>
               </div>
-              <p className="mt-1 text-[11px] text-slate-600">
-                Source Purchase Order: {salesOrder?.poNumber || existing?.poNumber || '-'}
-              </p>
-              {salesOrder ? (
-                <p className="mt-1 text-[11px] font-medium text-slate-700">
-                  Persisted Sales Order Total: {formatAmount(effectiveSalesTotal)}
-                </p>
-              ) : null}
-              {salesOrder?.approvedBy ? (
-                <p className="mt-1 text-[11px] text-slate-600">
-                  {t('Approved by')}: {salesOrder.approvedBy}
-                  {salesOrder.approvedAt ? ` · ${new Date(salesOrder.approvedAt).toLocaleString()}` : ''}
-                </p>
-              ) : null}
-
+              <div className="mt-1 max-w-xs">
+                <label className="mb-1 block text-[11px] font-medium text-slate-700">
+                  Source Purchase Order
+                </label>
+                <input
+                  readOnly
+                  value={salesOrder?.poNumber || existing?.poNumber || '-'}
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs"
+                />
+              </div>
               <div className="mt-3 grid gap-3 md:grid-cols-4">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-slate-100 bg-white px-3 py-2 text-[11px] md:col-span-4">
-                  <span className="font-semibold text-slate-700">{t('Quantity Mode')}</span>
-                  <label className="inline-flex items-center gap-2">
-                    <input
-                      type="radio"
-                      name="sales-order-mode"
-                      checked={salesMode !== 'lessing'}
-                      disabled={isSalesLocked}
-                      onChange={() => changeSalesMode('tonage')}
-                    />
-                    <span>{t('Tonnage')}</span>
-                  </label>
-                  <label className="inline-flex items-center gap-2">
-                    <input
-                      type="radio"
-                      name="sales-order-mode"
-                      checked={salesMode === 'lessing'}
-                      disabled={isSalesLocked}
-                      onChange={() => changeSalesMode('lessing')}
-                    />
-                    <span>{t('Lessing')}</span>
-                  </label>
-                  {salesMode !== 'lessing' ? (
-                    <label className="inline-flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={salesMode === 'tonagePercentage'}
-                        disabled={isSalesLocked}
-                        onChange={(event) => changeSalesMode(event.target.checked ? 'tonagePercentage' : 'tonage')}
-                      />
-                      <span>{t('Pieces %')}</span>
-                    </label>
-                  ) : null}
-                </div>
                 <div>
                   <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('SO Number')}</label>
                   <input disabled={isSalesLocked} className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs disabled:cursor-not-allowed disabled:bg-[#e8f4c8]" {...registerS('soNumber')} />

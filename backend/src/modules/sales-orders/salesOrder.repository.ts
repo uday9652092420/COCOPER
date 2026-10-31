@@ -215,7 +215,7 @@ const branchAccessPredicate = (superAdminParameter: number, userParameter: numbe
     INNER JOIN user_branches ub
       ON ub.branch_id::text = NULLIF(scoped_po.branch_id, '')
       AND ub.organization_id = so.organization_id
-      AND ub.user_id = $${userParameter}
+      AND ub.user_id::text = $${userParameter}::text
     INNER JOIN organization_users ou
       ON ou.id = ub.user_id
       AND ou.organization_id = ub.organization_id
@@ -286,16 +286,16 @@ export async function createSalesOrderRepo(
           `SELECT EXISTS (
              SELECT 1
              FROM branches b
-             WHERE b.id = $1 AND b.organization_id = $2
+             WHERE b.id::text = $1::text AND b.organization_id = $2
            ) AS branch_exists,
            CASE WHEN $4::boolean THEN EXISTS (
              SELECT 1
              FROM user_branches ub
              INNER JOIN organization_users ou
                ON ou.id = ub.user_id AND ou.organization_id = ub.organization_id
-             WHERE ub.branch_id = $1
+             WHERE ub.branch_id::text = $1::text
                AND ub.organization_id = $2
-               AND ub.user_id = $3
+               AND ub.user_id::text = $3::text
                AND LOWER(ou.status) = 'active'
            ) ELSE TRUE END AS branch_assigned`,
           [
@@ -610,14 +610,15 @@ async function assertSalesOrderBranchAccess(
 ): Promise<void> {
   const branch = await client.query(
     `SELECT EXISTS (
-       SELECT 1 FROM branches b WHERE b.id = $1 AND b.organization_id = $2
+       SELECT 1 FROM branches b WHERE b.id::text = $1::text AND b.organization_id = $2
      ) AS branch_exists,
      EXISTS (
        SELECT 1
        FROM user_branches ub
        INNER JOIN organization_users ou
          ON ou.id = ub.user_id AND ou.organization_id = ub.organization_id
-       WHERE ub.branch_id = $1 AND ub.organization_id = $2 AND ub.user_id = $3
+       WHERE ub.branch_id::text = $1::text AND ub.organization_id = $2
+         AND ub.user_id::text = $3::text
          AND LOWER(ou.status) = 'active'
      ) AS branch_assigned`,
     [branchId, organizationId, userId],

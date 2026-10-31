@@ -73,6 +73,7 @@ function makeTransactionDatabase({
 } = {}) {
   const persisted = [...existingSalesOrders];
   const inserts = [];
+  const branchAccessQueries = [];
   let nextId = 0;
   let lockHeld = false;
   const lockQueue = [];
@@ -168,6 +169,7 @@ function makeTransactionDatabase({
           };
         }
         if (sql.includes('FROM branches b') && sql.includes('branch_exists')) {
+          branchAccessQueries.push({ sql, values });
           return { rows: [branchValidation], rowCount: 1 };
         }
         if (sql.includes('INSERT INTO sales_orders')) {
@@ -285,7 +287,7 @@ function makeTransactionDatabase({
       },
     };
   };
-  return { persisted, inserts };
+  return { persisted, inserts, branchAccessQueries };
 }
 
 function authorizationRequest(path, method = 'GET', body, token = salesToken) {
@@ -542,7 +544,7 @@ test('Sales Order listing returns every order for the scoped organization with l
 
   await listSalesOrdersRepo('org-a', { userId: 'branch-user', isSuperAdmin: false });
   assert.deepEqual(listParams, ['org-a', false, 'branch-user']);
-  assert.match(listSql, /ub\.user_id = \$3/);
+  assert.match(listSql, /ub\.user_id::text = \$3::text/);
   assert.match(listSql, /ub\.branch_id::text = NULLIF\(scoped_po\.branch_id, ''\)/);
   assert.match(listSql, /scoped_po\.organization_id = so\.organization_id/);
 });
@@ -1134,6 +1136,88 @@ test('Mobile cannot edit or approve a Sales Order from an unassigned branch', as
       await assert.rejects(operation, (error) => error.statusCode === 403);
     });
   }
+});
+
+test('Sales Order save and approval safely authorize TEXT branch identifiers', async (t) => {
+  const validBranchId = 'dea3d2a6-96b1-42fc-a4c6-827f994c1ff4';
+  for (const action of ['update', 'approve']) {
+    await t.test(`${action} accepts a valid legacy TEXT UUID and preserves authorization checks`, async () => {
+      const database = makeTransactionDatabase({
+        existingSalesOrders: [{
+          ...responseOrder(`so-text-branch-${action}`, 'po-a', 'PO-A'),
+          branchId: validBranchId,
+        }],
+      });
+      const context = { userId: 'assigned-user', requireBranchAssignment: true };
+      const result = action === 'approve'
+        ? await salesRepo.approveSalesOrderRepo(`so-text-branch-${action}`, 'org-a', context)
+        : await salesRepo.updateSalesOrderRepo(
+          `so-text-branch-${action}`,
+          'org-a',
+          { remarks: 'Saved with legacy text branch' },
+          context,
+        );
+
+      assert.equal(result.status, action === 'approve' ? 'Approved' : 'Draft');
+      assert.equal(result.branchId, validBranchId);
+      assert.equal(database.persisted[0].status, result.status);
+      assert.equal(database.branchAccessQueries.length, 1);
+      const [{ sql, values }] = database.branchAccessQueries;
+      assert.match(sql, /b\.id::text = \$1::text/);
+      assert.match(sql, /ub\.branch_id::text = \$1::text/);
+      assert.doesNotMatch(sql, /(?:b\.id|ub\.branch_id)\s*=\s*\$1(?:\s|AND)/);
+      assert.deepEqual(values, [validBranchId, 'org-a', 'assigned-user']);
+    });
+
+    await t.test(`${action} denies malformed legacy TEXT branch identifiers`, async () => {
+      const database = makeTransactionDatabase({
+        branchValidation: { branch_exists: false, branch_assigned: false },
+        existingSalesOrders: [{
+          ...responseOrder(`so-invalid-text-branch-${action}`, 'po-a', 'PO-A'),
+          branchId: 'legacy-branch-key',
+        }],
+      });
+      const context = { userId: 'assigned-user', requireBranchAssignment: true };
+      const operation = action === 'approve'
+        ? salesRepo.approveSalesOrderRepo(`so-invalid-text-branch-${action}`, 'org-a', context)
+        : salesRepo.updateSalesOrderRepo(
+          `so-invalid-text-branch-${action}`,
+          'org-a',
+          { remarks: 'Must not bypass invalid branch' },
+          context,
+        );
+
+      await assert.rejects(operation, (error) =>
+        error.statusCode === 404 &&
+        error.message === 'Sales Order branch does not belong to this organization.');
+      assert.equal(database.persisted[0].status, 'Draft');
+      assert.equal(database.persisted[0].remarks, '');
+      assert.equal(database.branchAccessQueries.length, 1);
+      assert.deepEqual(database.branchAccessQueries[0].values, [
+        'legacy-branch-key',
+        'org-a',
+        'assigned-user',
+      ]);
+    });
+  }
+});
+
+test('Sales Order list/detail branch filtering compares UUID identifiers as text', async () => {
+  const queries = [];
+  pool.query = async (query, values = []) => {
+    const sql = typeof query === 'string' ? query : query.text;
+    if (sql.includes('ALTER TABLE sales_order_items')) return { rows: [], rowCount: 0 };
+    queries.push({ sql, values });
+    return { rows: [], rowCount: 0 };
+  };
+
+  await salesRepo.getSalesOrderByIdRepo('so-detail', 'org-a');
+
+  assert.equal(queries.length, 1);
+  assert.match(queries[0].sql, /ub\.user_id::text = \$4::text/);
+  assert.match(queries[0].sql, /ub\.branch_id::text = NULLIF\(scoped_po\.branch_id, ''\)/);
+  assert.deepEqual(queries[0].values, ['org-a', 'so-detail', true, '']);
+  assert.doesNotMatch(queries[0].sql, /ub\.user_id = \$4/);
 });
 
 test('nonexistent and cross-organization Purchase Orders cannot be converted', async (t) => {

@@ -30,9 +30,32 @@ const PAGE_SIZE = 10
 
 const formatDate = (value: string): string => {
   if (!value) return '-'
+  const isoDate = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
+  if (isoDate) return `${isoDate[3]}/${isoDate[2]}/${isoDate[1]}`
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString()
+  return Number.isNaN(date.getTime())
+    ? value
+    : new Intl.DateTimeFormat('en-GB').format(date)
 }
+
+const parseDateInput = (value: string): string | null => {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim())
+  if (!match) return null
+  const [, dayText, monthText, yearText] = match
+  const day = Number(dayText)
+  const month = Number(monthText)
+  const year = Number(yearText)
+  const date = new Date(year, month - 1, day)
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return null
+  return `${yearText}-${monthText}-${dayText}`
+}
+
+const escapeHtml = (value: unknown): string => String(value ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;')
 
 const SalesOrderPage = () => {
   const { t } = useTranslation()
@@ -44,11 +67,10 @@ const SalesOrderPage = () => {
   const [items, setItems] = useState<Pick<ItemResponse, 'id' | 'name'>[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('')
-  const [branchFilter, setBranchFilter] = useState('')
   const [page, setPage] = useState(1)
   const [viewing, setViewing] = useState<SalesOrderDTO | null>(null)
   const [editing, setEditing] = useState<SalesOrderDTO | null>(null)
+  const [editingDate, setEditingDate] = useState('')
   const [savingEdit, setSavingEdit] = useState(false)
   const [actionOrder, setActionOrder] = useState<{ type: 'approve' | 'delete'; order: SalesOrderDTO } | null>(null)
   const [savingAction, setSavingAction] = useState(false)
@@ -77,7 +99,6 @@ const SalesOrderPage = () => {
     void refresh()
     return onScopeChange(() => {
       setPage(1)
-      setBranchFilter(localStorage.getItem('cocoper_branch_id') ?? '')
       void refresh()
     })
   }, [refresh, selectedOrganizationId])
@@ -91,8 +112,6 @@ const SalesOrderPage = () => {
         order.branchId &&
         !branches.some((branch) => branch.id === order.branchId)
       ) return false
-      if (branchFilter && order.branchId !== branchFilter) return false
-      if (statusFilter && order.status?.toLowerCase() !== statusFilter.toLowerCase()) return false
       if (!query) return true
       return [
         order.soNumber,
@@ -102,13 +121,86 @@ const SalesOrderPage = () => {
         branches.find((branch) => branch.id === order.branchId)?.branch_name ?? '',
       ].some((value) => value.toLowerCase().includes(query))
     })
-  }, [orders, selectedOrganizationId, user?.isSuperAdmin, branchFilter, statusFilter, search, branches])
+  }, [orders, selectedOrganizationId, user?.isSuperAdmin, search, branches])
 
-  useEffect(() => setPage(1), [search, branchFilter, statusFilter, selectedOrganizationId])
+  useEffect(() => setPage(1), [search, selectedOrganizationId])
 
   const totalPages = Math.ceil(visibleOrders.length / PAGE_SIZE)
   const currentPage = Math.min(page, Math.max(totalPages, 1))
   const pageOrders = visibleOrders.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+
+  const getSalesOrderListRows = () => visibleOrders.map((order) => ({
+    soNumber: order.soNumber,
+    date: formatDate(order.date),
+    poNumber: order.poNumber || '-',
+    customer: order.customerName || order.customerId || '-',
+    branch: branches.find((branch) => branch.id === order.branchId)?.branch_name ?? order.branchId ?? '-',
+    status: order.status ?? 'Draft',
+    total: formatAmount(Number(order.totalAmount) || 0),
+    purchaseTotal: order.purchaseTotalAmount == null ? '-' : formatAmount(Number(order.purchaseTotalAmount) || 0),
+    profitLoss: order.profitLossAmount == null ? '-' : formatAmount(Number(order.profitLossAmount) || 0),
+  }))
+
+  const exportSalesOrdersToExcel = () => {
+    const rows = getSalesOrderListRows()
+    if (!rows.length) {
+      toast.info(t('No records found.'))
+      return
+    }
+    const tableRows = rows.map((row) => `<tr><td>${escapeHtml(row.soNumber)}</td><td>${escapeHtml(row.date)}</td><td>${escapeHtml(row.poNumber)}</td><td>${escapeHtml(row.customer)}</td><td>${escapeHtml(row.branch)}</td><td>${escapeHtml(row.status)}</td><td>${escapeHtml(row.total)}</td><td>${escapeHtml(row.purchaseTotal)}</td><td>${escapeHtml(row.profitLoss)}</td></tr>`).join('')
+    const workbook = `<html><head><meta charset="UTF-8"></head><body><table border="1"><thead><tr><th>Sales Order No.</th><th>Date</th><th>Source Purchase Order</th><th>Customer</th><th>Branch</th><th>Status</th><th>Total</th><th>Source Purchase Amount</th><th>Profit/Loss Amount</th></tr></thead><tbody>${tableRows}</tbody></table></body></html>`
+    const url = URL.createObjectURL(new Blob([workbook], { type: 'application/vnd.ms-excel' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'sales-orders.xls'
+    link.click()
+    URL.revokeObjectURL(url)
+    toast.success(t('Sales orders exported to Excel.'))
+  }
+
+  const printSalesOrderList = (asPdf = false) => {
+    const rows = getSalesOrderListRows()
+    if (!rows.length) {
+      toast.info(t('No records found.'))
+      return
+    }
+    const win = window.open('', '_blank', 'width=1100,height=750')
+    if (!win) {
+      toast.error(t('Popup blocked. Please allow popups and try again.'))
+      return
+    }
+    const tableRows = rows.map((row) => `<tr><td>${escapeHtml(row.soNumber)}</td><td>${escapeHtml(row.date)}</td><td>${escapeHtml(row.poNumber)}</td><td>${escapeHtml(row.customer)}</td><td>${escapeHtml(row.branch)}</td><td>${escapeHtml(row.status)}</td><td class="right">${escapeHtml(row.total)}</td><td class="right">${escapeHtml(row.profitLoss)}</td></tr>`).join('')
+    win.document.write(`<!DOCTYPE html><html><head><title>${asPdf ? 'Sales Orders PDF' : 'Sales Orders'}</title><style>body{font-family:Arial,sans-serif;margin:24px;color:#172033}h1{font-size:20px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#e2e8f0}.right{text-align:right}</style></head><body><h1>Sales Orders</h1><p>Generated on ${escapeHtml(formatDate(new Date().toISOString()))}</p><table><thead><tr><th>Sales Order No.</th><th>Date</th><th>Source Purchase Order</th><th>Customer</th><th>Branch</th><th>Status</th><th class="right">Total</th><th class="right">Profit/Loss</th></tr></thead><tbody>${tableRows}</tbody></table></body></html>`)
+    win.document.close()
+    win.focus()
+    setTimeout(() => win.print(), 300)
+    toast.success(asPdf ? t('Sales orders PDF is ready to save.') : t('Sales orders sent to print.'))
+  }
+
+  const printSalesOrder = async (order: SalesOrderDTO) => {
+    const win = window.open('', '_blank', 'width=1100,height=750')
+    if (!win) {
+      toast.error(t('Popup blocked. Please allow popups and try again.'))
+      return
+    }
+
+    let details: SalesOrderDTO
+    try {
+      details = await getSalesOrder(order.id)
+    } catch (error) {
+      win.close()
+      console.error('Failed to load Sales Order for printing.', error)
+      toast.error(error instanceof Error ? error.message : t('Unable to load Sales Order details.'))
+      return
+    }
+    const lineRows = details.lines.map((line, index) => `<tr><td>${index + 1}</td><td>${escapeHtml(line.itemName || line.itemId)}</td><td class="right">${escapeHtml(line.quantity)}</td><td class="right">${escapeHtml(line.discount)}</td><td class="right">${escapeHtml(line.actualQuantity)}</td><td class="right">${escapeHtml(formatAmount(Number(line.saleCost) || 0))}</td><td class="right">${escapeHtml(formatAmount(Number(line.saleAmount) || 0))}</td><td class="right">${escapeHtml(Number(line.pieces) || 0)}</td></tr>`).join('')
+    const branch = branches.find((item) => item.id === details.branchId)?.branch_name ?? details.branchId ?? '-'
+    const profitLoss = details.profitLossAmount == null ? '' : `<p><strong>Profit/Loss:</strong> ${escapeHtml(formatAmount(Number(details.profitLossAmount) || 0))}</p>`
+    win.document.write(`<!DOCTYPE html><html><head><title>Sales Order ${escapeHtml(details.soNumber)}</title><style>body{font-family:Arial,sans-serif;color:#111;margin:32px}h1{font-size:20px;margin:0 0 12px}.details{display:grid;grid-template-columns:1fr 1fr;gap:8px}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #ccc;padding:6px 8px;font-size:12px;text-align:left}th{background:#f3f4f6}.right{text-align:right}.total{font-weight:bold;font-size:14px}.sign{margin-top:40px;display:flex;justify-content:space-between}</style></head><body><h1>Sales Order</h1><div class="details"><div><strong>SO No:</strong> ${escapeHtml(details.soNumber)}</div><div><strong>Date:</strong> ${escapeHtml(formatDate(details.date))}</div><div><strong>Customer:</strong> ${escapeHtml(details.customerName || details.customerId)}</div><div><strong>Source Purchase Order:</strong> ${escapeHtml(details.poNumber || '-')}</div><div><strong>Branch:</strong> ${escapeHtml(branch)}</div><div><strong>Status:</strong> ${escapeHtml(details.status || 'Draft')}</div></div>${details.remarks ? `<p><strong>Remarks:</strong> ${escapeHtml(details.remarks)}</p>` : ''}<table><thead><tr><th>#</th><th>Item</th><th class="right">Quantity</th><th class="right">Discount</th><th class="right">Actual Quantity</th><th class="right">Sale Price</th><th class="right">Sale Amount</th><th class="right">Pieces</th></tr></thead><tbody>${lineRows}</tbody><tfoot><tr><td colspan="6" class="right">Total</td><td class="right total">${escapeHtml(formatAmount(Number(details.totalAmount) || 0))}</td><td></td></tr></tfoot></table>${profitLoss}<div class="sign"><div>Prepared By: ______________________</div><div>Authorized Signature: ______________________</div></div></body></html>`)
+    win.document.close()
+    win.focus()
+    setTimeout(() => win.print(), 300)
+  }
 
   const openEdit = async (order: SalesOrderDTO) => {
     if (order.status?.toLowerCase() !== 'draft' || !can('sales', 'edit')) return
@@ -134,6 +226,7 @@ const SalesOrderPage = () => {
         })
         toast.warning(t('Some selection lists could not be loaded; saved selections remain available.'))
       }
+      setEditingDate(formatDate(details.date))
       setEditing(details)
     } catch (error) {
       console.error('Failed to load Sales Order for editing.', error)
@@ -153,7 +246,8 @@ const SalesOrderPage = () => {
   const saveEdit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (savingEdit || !editing || editing.status?.toLowerCase() !== 'draft' || !can('sales', 'edit')) return
-    if (!editing.soNumber.trim() || !editing.date || !editing.customerId) {
+    const isoDate = parseDateInput(editingDate)
+    if (!editing.soNumber.trim() || !isoDate || !editing.customerId) {
       toast.error(t('Sales Order number, date, and customer are required.'))
       return
     }
@@ -171,7 +265,7 @@ const SalesOrderPage = () => {
         soNumber: editing.soNumber,
         organizationId: editing.organizationId,
         customerId: editing.customerId,
-        date: editing.date,
+        date: isoDate,
         remarks: editing.remarks,
         mode: editing.mode,
         status: 'Draft',
@@ -322,10 +416,28 @@ const SalesOrderPage = () => {
     { key: 'totalAmount', label: t('Total'), render: (order) => formatAmount(Number(order.totalAmount) || 0) },
   ]
 
+  const editTotalAmount = editing?.lines.reduce(
+    (total, line) => total + (Number(line.saleAmount) || 0),
+    0,
+  ) ?? 0
+  const editProfitLossAmount = editing
+    ? editing.purchaseTotalAmount !== null && editing.purchaseTotalAmount !== undefined
+      ? editTotalAmount - (Number(editing.purchaseTotalAmount) || 0)
+      : editing.profitLossAmount !== null && editing.profitLossAmount !== undefined
+        ? editTotalAmount - (Number(editing.totalAmount) || 0) + Number(editing.profitLossAmount)
+        : null
+    : null
+
   return (
     <div>
       <PageHeader title={t('Sales Orders')} breadcrumb={[t('Transactions'), t('Sales Orders')]} />
-      <Toolbar title={t('Sales Orders')} onRefresh={() => void refresh()} />
+      <Toolbar
+        title={t('Sales Orders')}
+        onExportExcel={can('sales', 'print') ? exportSalesOrdersToExcel : undefined}
+        onExportPdf={can('sales', 'print') ? () => printSalesOrderList(true) : undefined}
+        onPrint={can('sales', 'print') ? () => printSalesOrderList(false) : undefined}
+        onRefresh={() => { void refresh() }}
+      />
       <div className="mb-4 flex flex-wrap gap-2">
         <input
           aria-label={t('Search Sales Orders')}
@@ -334,27 +446,6 @@ const SalesOrderPage = () => {
           placeholder={t('Search Sales Order, PO, customer or branch')}
           className="min-w-[220px] flex-1 rounded-full border border-slate-200 bg-white px-3 py-2 text-sm"
         />
-        <select
-          aria-label={t('Filter Sales Order status')}
-          value={statusFilter}
-          onChange={(event) => setStatusFilter(event.target.value)}
-          className="rounded-full border border-slate-200 bg-white px-3 py-2 text-sm"
-        >
-          <option value="">{t('All statuses')}</option>
-          <option value="Draft">{t('Draft')}</option>
-          <option value="Approved">{t('Approved')}</option>
-        </select>
-        <select
-          aria-label={t('Filter Sales Order branch')}
-          value={branchFilter}
-          onChange={(event) => setBranchFilter(event.target.value)}
-          className="rounded-full border border-slate-200 bg-white px-3 py-2 text-sm"
-        >
-          <option value="">{t('All branches')}</option>
-          {branches.map((branch) => (
-            <option key={branch.id} value={branch.id}>{branch.branch_name}</option>
-          ))}
-        </select>
       </div>
       <DataGrid
         data={pageOrders}
@@ -363,6 +454,7 @@ const SalesOrderPage = () => {
         loading={loading}
         onView={can('sales', 'read') ? (order) => void openView(order) : undefined}
         onEdit={can('sales', 'edit') ? (order) => void openEdit(order) : undefined}
+        onPrint={can('sales', 'print') ? (order) => void printSalesOrder(order) : undefined}
         onApprove={can('sales', 'approve') ? (order) => setActionOrder({ type: 'approve', order }) : undefined}
         onDelete={can('sales', 'delete') ? (order) => setActionOrder({ type: 'delete', order }) : undefined}
         isRowApproved={(order) => (order.status ?? 'Draft').toLowerCase() !== 'draft'}
@@ -377,33 +469,33 @@ const SalesOrderPage = () => {
         contentMaxHeight="75vh"
       >
         {viewing ? (
-          <div className="space-y-4">
+          <div className="space-y-4 rounded-2xl border border-[#8bc53f]/50 bg-[#fff8e8] p-4 shadow-inner">
             <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
-              <div><dt className="text-slate-500">{t('Date')}</dt><dd>{formatDate(viewing.date)}</dd></div>
-              <div><dt className="text-slate-500">{t('Status')}</dt><dd>{viewing.status ?? 'Draft'}</dd></div>
-              <div><dt className="text-slate-500">{t('Customer')}</dt><dd>{viewing.customerName || viewing.customerId || '-'}</dd></div>
-              <div><dt className="text-slate-500">{t('Source Purchase Order')}</dt><dd>{viewing.poNumber || '-'}</dd></div>
-              <div><dt className="text-slate-500">{t('Branch')}</dt><dd>{branches.find((branch) => branch.id === viewing.branchId)?.branch_name ?? viewing.branchId ?? '-'}</dd></div>
-              <div><dt className="text-slate-500">{t('Quantity Mode')}</dt><dd>{viewing.mode === 'lessing' ? t('Lessing') : viewing.mode === 'tonagePercentage' ? t('Tonnage percentage') : t('Tonnage')}</dd></div>
-              <div><dt className="text-slate-500">{t('Total')}</dt><dd>{formatAmount(Number(viewing.totalAmount) || 0)}</dd></div>
+              <div><dt className="text-[#00534f]/70">{t('Date')}</dt><dd className="text-slate-900">{formatDate(viewing.date)}</dd></div>
+              <div><dt className="text-[#00534f]/70">{t('Status')}</dt><dd className="text-slate-900">{viewing.status ?? 'Draft'}</dd></div>
+              <div><dt className="text-[#00534f]/70">{t('Customer')}</dt><dd className="text-slate-900">{viewing.customerName || viewing.customerId || '-'}</dd></div>
+              <div><dt className="text-[#00534f]/70">{t('Source Purchase Order')}</dt><dd className="text-slate-900">{viewing.poNumber || '-'}</dd></div>
+              <div><dt className="text-[#00534f]/70">{t('Branch')}</dt><dd className="text-slate-900">{branches.find((branch) => branch.id === viewing.branchId)?.branch_name ?? viewing.branchId ?? '-'}</dd></div>
+              <div><dt className="text-[#00534f]/70">{t('Quantity Mode')}</dt><dd className="text-slate-900">{viewing.mode === 'lessing' ? t('Lessing') : viewing.mode === 'tonagePercentage' ? t('Tonnage percentage') : t('Tonnage')}</dd></div>
+              <div><dt className="text-[#00534f]/70">{t('Total')}</dt><dd className="text-slate-900">{formatAmount(Number(viewing.totalAmount) || 0)}</dd></div>
               {viewing.purchaseTotalAmount !== null && viewing.purchaseTotalAmount !== undefined ? (
-                <div><dt className="text-slate-500">{t('Source Purchase Amount')}</dt><dd>{formatAmount(Number(viewing.purchaseTotalAmount) || 0)}</dd></div>
+                <div><dt className="text-[#00534f]/70">{t('Source Purchase Amount')}</dt><dd className="text-slate-900">{formatAmount(Number(viewing.purchaseTotalAmount) || 0)}</dd></div>
               ) : null}
               {viewing.profitLossAmount !== null && viewing.profitLossAmount !== undefined ? (
                 <div>
-                  <dt className="text-slate-500">{t('Profit/Loss Amount')}</dt>
-                  <dd className={Number(viewing.profitLossAmount) < 0 ? 'text-red-700' : 'text-emerald-700'}>
+                  <dt className="text-[#00534f]/70">{t('Profit/Loss Amount')}</dt>
+                  <dd className={Number(viewing.profitLossAmount) < 0 ? 'font-medium text-red-700' : 'font-medium text-emerald-700'}>
                     {formatAmount(Number(viewing.profitLossAmount) || 0)}
                   </dd>
                 </div>
               ) : null}
-              {viewing.approvedBy ? <div><dt className="text-slate-500">{t('Approved by')}</dt><dd>{viewing.approvedBy}</dd></div> : null}
-              {viewing.approvedAt ? <div><dt className="text-slate-500">{t('Approved at')}</dt><dd>{formatDate(viewing.approvedAt)}</dd></div> : null}
-              <div className="sm:col-span-2 lg:col-span-3"><dt className="text-slate-500">{t('Remarks')}</dt><dd>{viewing.remarks || '-'}</dd></div>
+              {viewing.approvedBy ? <div><dt className="text-[#00534f]/70">{t('Approved by')}</dt><dd className="text-slate-900">{viewing.approvedBy}</dd></div> : null}
+              {viewing.approvedAt ? <div><dt className="text-[#00534f]/70">{t('Approved at')}</dt><dd className="text-slate-900">{formatDate(viewing.approvedAt)}</dd></div> : null}
+              <div className="sm:col-span-2 lg:col-span-3"><dt className="text-[#00534f]/70">{t('Remarks')}</dt><dd className="text-slate-900">{viewing.remarks || '-'}</dd></div>
             </dl>
-            <div className="overflow-x-auto rounded-xl border border-slate-100">
+            <div className="overflow-x-auto rounded-xl border border-[#8bc53f]/30 bg-white">
               <table className="min-w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-600">
+                <thead className="bg-[#e8f4c8] text-[#00534f]">
                   <tr>
                     <th className="px-3 py-2">{t('Item')}</th>
                     <th className="px-3 py-2">{t('Quantity')}</th>
@@ -417,7 +509,7 @@ const SalesOrderPage = () => {
                     <th className="px-3 py-2">{t('Amount')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-[#8bc53f]/20 text-slate-900">
                   {viewing.lines.map((line) => (
                     <tr key={line.id ?? `${viewing.id}-${line.itemId}`}>
                       <td className="px-3 py-2">{line.itemName || line.itemId}</td>
@@ -446,23 +538,23 @@ const SalesOrderPage = () => {
         open={editing !== null}
         title={editing ? `${t('Edit Sales Order')} ${editing.soNumber}` : t('Edit Sales Order')}
         onClose={() => setEditing(null)}
-        maxWidth="max-w-5xl"
+        maxWidth="max-w-7xl"
         contentMaxHeight="80vh"
       >
         {editing ? (
-          <form onSubmit={saveEdit} className="space-y-4">
+          <form onSubmit={saveEdit} className="space-y-4 rounded-2xl border border-[#8bc53f]/50 bg-[#fff8e8] p-4 shadow-inner">
             <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
               <label className="space-y-1">
                 <span>{t('Sales Order No.')}</span>
-                <input required readOnly value={editing.soNumber} className="w-full rounded-lg border bg-slate-50 px-3 py-2" />
+                <input required readOnly value={editing.soNumber} className="w-full rounded-lg border border-[#8bc53f]/30 bg-[#e8f4c8] px-3 py-2" />
               </label>
               <label className="space-y-1">
                 <span>{t('Date')}</span>
-                <input required type="date" value={editing.date?.slice(0, 10) ?? ''} onChange={(event) => setEditing({ ...editing, date: event.target.value })} className="w-full rounded-lg border px-3 py-2" />
+                <input required type="text" inputMode="numeric" placeholder="DD/MM/YYYY" value={editingDate} onChange={(event) => setEditingDate(event.target.value)} className="w-full rounded-lg border border-[#8bc53f]/30 bg-white px-3 py-2" />
               </label>
               <label className="space-y-1">
                 <span>{t('Customer')}</span>
-                <select required value={editing.customerId} onChange={(event) => setEditing({ ...editing, customerId: event.target.value })} className="w-full rounded-lg border px-3 py-2">
+                <select required value={editing.customerId} onChange={(event) => setEditing({ ...editing, customerId: event.target.value })} className="w-full rounded-lg border border-[#8bc53f]/30 bg-white px-3 py-2">
                   <option value="">{t('Select customer')}</option>
                   {editing.customerId && !customers.some((customer) => customer.id === editing.customerId) ? (
                     <option value={editing.customerId}>{editing.customerName || editing.customerId}</option>
@@ -470,14 +562,20 @@ const SalesOrderPage = () => {
                   {customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
                 </select>
               </label>
-              <div><span className="block">{t('Source Purchase Order')}</span><span>{editing.poNumber || editing.sourcePOId || '-'}</span></div>
-              <div><span className="block">{t('Branch')}</span><span>{branches.find((branch) => branch.id === editing.branchId)?.branch_name ?? editing.branchId ?? '-'}</span></div>
+              <label className="space-y-1">
+                <span>{t('Source Purchase Order')}</span>
+                <input readOnly value={editing.poNumber || editing.sourcePOId || '-'} className="w-full rounded-lg border border-[#8bc53f]/30 bg-[#e8f4c8] px-3 py-2" />
+              </label>
+              <label className="space-y-1">
+                <span>{t('Branch')}</span>
+                <input readOnly value={branches.find((branch) => branch.id === editing.branchId)?.branch_name ?? editing.branchId ?? '-'} className="w-full rounded-lg border border-[#8bc53f]/30 bg-[#e8f4c8] px-3 py-2" />
+              </label>
               <label className="space-y-1 sm:col-span-2 lg:col-span-3">
                 <span>{t('Remarks')}</span>
-                <input value={editing.remarks ?? ''} onChange={(event) => setEditing({ ...editing, remarks: event.target.value })} className="w-full rounded-lg border px-3 py-2" />
+                <input value={editing.remarks ?? ''} onChange={(event) => setEditing({ ...editing, remarks: event.target.value })} className="w-full rounded-lg border border-[#8bc53f]/30 bg-white px-3 py-2" />
               </label>
             </div>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2 text-sm">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-[#8bc53f]/30 bg-white px-3 py-2 text-sm">
               <span className="font-semibold text-slate-700">{t('Quantity Mode')}</span>
               <label className="inline-flex items-center gap-2">
                 <input type="radio" name="sales-order-edit-mode" checked={editing.mode !== 'lessing'} onChange={() => updateEditingMode('tonage')} />
@@ -494,23 +592,23 @@ const SalesOrderPage = () => {
                 </label>
               ) : null}
             </div>
-            <div className="overflow-x-auto rounded-xl border">
+            <div className="overflow-x-auto rounded-xl border border-[#8bc53f]/30">
               <table className="min-w-full text-left text-xs">
-                <thead className="bg-slate-50"><tr>
-                  {['Item', 'Quantity', 'Discount', 'Pieces %', 'Pieces', 'Actual quantity', 'Sale Price', 'Base Cost', 'Sale Amount', 'Amount'].map((label) => <th key={label} className="px-2 py-2">{t(label)}</th>)}
+                <thead className="bg-[#e8f4c8] text-[#00534f]"><tr>
+                  {['Item', 'Quantity', 'Discount', ...(editing.mode === 'tonagePercentage' ? ['Pieces %'] : []), 'Pieces', 'Actual quantity', 'Sale Price', 'Base Cost', 'Sale Amount', 'Amount'].map((label) => <th key={label} className="px-2 py-2">{t(label)}</th>)}
                   <th className="px-2 py-2">{t('Actions')}</th>
                 </tr></thead>
                 <tbody>
                   {editing.lines.map((line, index) => (
-                    <tr key={line.id ?? `${editing.id}-${index}`} className="border-t">
+                    <tr key={line.id ?? `${editing.id}-${index}`} className="border-t border-[#8bc53f]/20">
                       <td className="px-2 py-2">
-                        <select required value={line.itemId} onChange={(event) => updateEditingLine(index, 'itemId', event.target.value)} className="min-w-36 rounded border px-2 py-1">
+                        <select required value={line.itemId} onChange={(event) => updateEditingLine(index, 'itemId', event.target.value)} className="min-w-36 rounded border border-[#8bc53f]/30 bg-white px-2 py-1">
                           <option value="">{t('Select item')}</option>
                           {line.itemId && !items.some((item) => item.id === line.itemId) ? <option value={line.itemId}>{line.itemName || line.itemId}</option> : null}
                           {items.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                         </select>
                       </td>
-                      {(['quantity', 'discount', 'piecesPercentage', 'pieces', 'actualQuantity', 'saleCost', 'baseCost', 'saleAmount', 'amount'] as const).map((field) => (
+                      {(['quantity', 'discount', ...(editing.mode === 'tonagePercentage' ? ['piecesPercentage' as const] : []), 'pieces', 'actualQuantity', 'saleCost', 'baseCost', 'saleAmount', 'amount'] as const).map((field) => (
                         <td key={field} className="px-2 py-2">
                           <input
                             type="number"
@@ -518,7 +616,7 @@ const SalesOrderPage = () => {
                             readOnly={field === 'actualQuantity' || field === 'baseCost' || field === 'saleAmount' || field === 'amount'}
                             value={line[field] ?? 0}
                             onChange={(event) => updateEditingLine(index, field, event.target.value)}
-                            className="w-24 rounded border px-2 py-1 read-only:bg-slate-50"
+                            className="w-24 rounded border border-[#8bc53f]/30 bg-white px-2 py-1 read-only:bg-[#e8f4c8]"
                           />
                         </td>
                       ))}
@@ -527,14 +625,19 @@ const SalesOrderPage = () => {
                       </td>
                     </tr>
                   ))}
-                  {editing.lines.length === 0 ? <tr><td className="px-3 py-4 text-center text-slate-500" colSpan={11}>{t('No line items.')}</td></tr> : null}
+                  {editing.lines.length === 0 ? <tr><td className="px-3 py-4 text-center text-slate-500" colSpan={editing.mode === 'tonagePercentage' ? 11 : 10}>{t('No line items.')}</td></tr> : null}
                 </tbody>
               </table>
             </div>
-            <div className="flex items-center justify-between border-t pt-3">
-              <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#8bc53f]/30 pt-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <button type="button" onClick={addEditingLine} className="rounded border px-3 py-2">{t('Add item')}</button>
-                <span>{t('Status')}: {t('Draft')} · {t('Total')}: {formatAmount(editing.lines.reduce((total, line) => total + (Number(line.saleAmount) || 0), 0))}</span>
+                <span>{t('Status')}: {t('Draft')} · {t('Total')}: {formatAmount(editTotalAmount)}</span>
+                {editProfitLossAmount !== null ? (
+                  <span className={`font-semibold ${editProfitLossAmount < 0 ? 'text-red-700' : 'text-emerald-700'}`}>
+                    {t(editProfitLossAmount < 0 ? 'Loss Amount' : 'Profit Amount')}: {formatAmount(Math.abs(editProfitLossAmount))}
+                  </span>
+                ) : null}
               </div>
               <div className="flex gap-2">
                 <button type="button" onClick={() => setEditing(null)} className="rounded border px-4 py-2">{t('Cancel')}</button>

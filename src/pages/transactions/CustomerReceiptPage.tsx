@@ -26,6 +26,8 @@ interface CustomerReceiptRow {
   amount: number
   approved?: boolean
   remarks?: string | null
+  attachment_names?: string | null
+  attachment_files?: string | null
 }
 
 interface CustomerReceiptFormValues {
@@ -209,13 +211,20 @@ const CustomerReceiptPage: React.FC = () => {
   const [isDraggingAttachment, setIsDraggingAttachment] = useState(false)
   const [attachmentPreviewUrl, setAttachmentPreviewUrl] = useState<string | null>(null)
   const [attachmentFileInfo, setAttachmentFileInfo] = useState<{ name: string; type: string } | null>(null)
+  const [savedAttachments, setSavedAttachments] = useState<{ name: string; data: string }[]>([])
 
   const watchedCustomerId = watch('customer_id')
   const watchedInvoiceMode = watch('invoice_mode')
   const watchedInvoiceNo = watch('invoice_no')
   const watchedAmount = Number.isFinite(Number(watch('amount'))) ? Number(watch('amount')) : 0
   const watchedAttachment = watch('attachment')
-  const selectedAttachmentName = attachmentFileInfo ? attachmentFileInfo.name : (watchedAttachment && watchedAttachment.length > 0 ? watchedAttachment[0].name : 'No file chosen')
+  const selectedAttachmentName = attachmentFileInfo
+    ? attachmentFileInfo.name
+    : watchedAttachment && watchedAttachment.length > 0
+      ? watchedAttachment[0].name
+      : savedAttachments.length > 0
+        ? savedAttachments.map((file) => file.name).join(', ')
+        : 'No file chosen'
 
   const handleAttachmentSelection = (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) {
@@ -430,6 +439,7 @@ const CustomerReceiptPage: React.FC = () => {
       setViewing(false)
       setAttachmentPreviewUrl(null)
       setAttachmentFileInfo(null)
+      setSavedAttachments([])
       reset({
         receipt_no: nextNo,
         receipt_date: formatDisplayDate(new Date().toISOString()),
@@ -452,6 +462,18 @@ const CustomerReceiptPage: React.FC = () => {
     setViewing(false)
     setAttachmentPreviewUrl(null)
     setAttachmentFileInfo(null)
+    let attachmentNames: string[] = []
+    let attachmentFiles: string[] = []
+    try {
+      attachmentNames = row.attachment_names ? JSON.parse(row.attachment_names) : []
+      attachmentFiles = row.attachment_files ? JSON.parse(row.attachment_files) : []
+    } catch (error) {
+      console.error('Unable to read saved customer receipt attachments.', error)
+    }
+    setSavedAttachments(attachmentFiles.map((data, index) => ({
+      name: attachmentNames[index] ?? `Attachment ${index + 1}`,
+      data,
+    })))
     reset({
       receipt_no: normalizeReceiptNo(row.receipt_no),
       receipt_date: formatDisplayDate(row.receipt_date),
@@ -515,8 +537,12 @@ const CustomerReceiptPage: React.FC = () => {
       invoice_no: values.invoice_mode === 'Cumulative' ? null : (values.invoice_no || null),
       payment_mode: values.payment_mode,
       amount: Number(values.amount),
-      attachment_names: attachmentData.length > 0 ? JSON.stringify(attachmentData.map((item) => item.name)) : null,
-      attachment_files: attachmentData.length > 0 ? JSON.stringify(attachmentData.map((item) => item.data)) : null,
+      attachment_names: savedAttachments.length + attachmentData.length > 0
+        ? JSON.stringify([...savedAttachments.map((item) => item.name), ...attachmentData.map((item) => item.name)])
+        : null,
+      attachment_files: savedAttachments.length + attachmentData.length > 0
+        ? JSON.stringify([...savedAttachments.map((item) => item.data), ...attachmentData.map((item) => item.data)])
+        : null,
       remarks: values.remarks || null,
     }
 
@@ -928,6 +954,23 @@ const CustomerReceiptPage: React.FC = () => {
                           )
                         })}
                       </div>
+                    </div>
+                  ) : null}
+                  {savedAttachments.length > 0 ? (
+                    <div className="mt-3 space-y-2 rounded-xl border border-slate-200 bg-white p-2">
+                      {savedAttachments.map((file, index) => (
+                        <div key={`${file.name}-${index}`} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
+                          <span className="truncate text-[11px] text-slate-700">{file.name}</span>
+                          {!viewing ? (
+                            <div className="flex shrink-0 gap-1">
+                              <button type="button" onClick={(event) => { event.stopPropagation(); window.open(file.data, '_blank', 'noopener,noreferrer') }} className="rounded-full border border-slate-200 bg-white px-2 py-1 text-[10px]">{t('View')}</button>
+                              <button type="button" onClick={(event) => { event.stopPropagation(); setSavedAttachments((current) => current.filter((_, fileIndex) => fileIndex !== index)) }} className="rounded-full border border-rose-200 bg-rose-50 px-2 py-1 text-[10px] text-rose-700">{t('Delete')}</button>
+                            </div>
+                          ) : (
+                            <button type="button" onClick={(event) => { event.stopPropagation(); window.open(file.data, '_blank', 'noopener,noreferrer') }} className="rounded-full border border-slate-200 bg-white px-2 py-1 text-[10px]">{t('View')}</button>
+                          )}
+                        </div>
+                      ))}
                     </div>
                   ) : null}
 

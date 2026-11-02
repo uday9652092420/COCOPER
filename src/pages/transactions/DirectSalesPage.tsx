@@ -26,7 +26,7 @@ import { getBranches, type Branch } from '../../services/branchesservices/branch
 import { getItems, type ItemResponse } from '../../services/itemservices/item.service'
 import { getSalesOrders, type SalesOrderDTO } from '../../services/salesorderservices/salesOrder.service'
 import { getGunnyBags, type GunnyBagResponse } from '../../services/gunnybagservices/gunnybag.service'
-import { approveDirectSale, createDirectSale, deleteDirectSale, getDirectSales } from '../../services/directsalesservices/directSale.service'
+import { approveDirectSale, createDirectSale, deleteDirectSale, getDirectSales, updateDirectSale } from '../../services/directsalesservices/directSale.service'
 import { getCurrentOrganization } from '../../services/organizationservices/organization.service'
 import { useAuthStore } from '../../store/authStore'
 import { onScopeChange } from '../../utils/scopeEvents'
@@ -1002,7 +1002,7 @@ const DirectSalesPage: React.FC = () => {
       if (!editing) {
         invoice = await createDirectSale(invoice)
       } else {
-        invoice = { ...editing, ...invoice, id: editing.id }
+        invoice = await updateDirectSale(editing.id, { ...editing, ...invoice, id: editing.id })
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message: t('Failed to save direct sale'))

@@ -377,6 +377,308 @@ export async function createDirectSale(payload: SalePayload) {
   }
 }
 
+export async function updateDirectSale(id: string, payload: SalePayload) {
+  await ensureDirectSaleSchema()
+  if (!payload.organizationId || !payload.branchId) throw new Error('Organization and branch are required')
+  if (!payload.customerId || !payload.lines?.length) throw new Error('Customer and at least one item line are required')
+
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    const saleResult = await client.query(
+      `SELECT invoice_no AS "directSaleNo", sales_order_no AS "salesOrderNo",
+              branch_id AS "branchId", approved
+       FROM direct_sales
+       WHERE id = $1 AND organization_id = $2
+       FOR UPDATE`,
+      [id, payload.organizationId]
+    )
+    const existing = saleResult.rows[0]
+    if (!existing) throw new Error('Direct sale not found')
+    if (existing.approved) throw new Error('Approved direct sales cannot be edited')
+
+    const oldLines = await client.query(
+      `SELECT item_id AS "itemId", qty, pieces
+       FROM direct_sale_items WHERE direct_sale_id = $1`,
+      [id]
+    )
+    const oldBags = await client.query(
+      `SELECT gunny_bag_id AS "bagTypeId", bharthi_type_id AS "bharthiTypeId", quantity
+       FROM direct_sale_gunny_bags WHERE direct_sale_id = $1`,
+      [id]
+    )
+
+    await client.query(
+      "DELETE FROM item_stock_ledger WHERE source_id = $1 AND stock_type = 'Sales'",
+      [id]
+    )
+    for (const line of oldLines.rows) {
+      const quantity = Number(line.qty) || 0
+      const pieces = Number(line.pieces) || 0
+      if (pieces > 0) {
+        await client.query(
+          `UPDATE item_branch_stock SET pieces = pieces + $1, updated_at = NOW()
+           WHERE organization_id = $2 AND item_id = $3 AND branch_id = $4`,
+          [pieces, payload.organizationId, line.itemId, existing.branchId]
+        )
+      }
+      if (!existing.salesOrderNo) {
+        await client.query(
+          `UPDATE item_branch_stock SET stock = stock + $1, updated_at = NOW()
+           WHERE organization_id = $2 AND item_id = $3 AND branch_id = $4`,
+          [quantity, payload.organizationId, line.itemId, existing.branchId]
+        )
+        await client.query(
+          `UPDATE items SET branch_wise_stock = COALESCE(branch_wise_stock, 0) + $1
+           WHERE id = $2 AND (organization_id = $3 OR organization_id IS NULL)`,
+          [quantity, line.itemId, payload.organizationId]
+        )
+      }
+    }
+
+    if (!existing.salesOrderNo) {
+      for (const bag of oldBags.rows) {
+        const quantity = Number(bag.quantity) || 0
+        const bagStock = await client.query(
+          `SELECT gb.branch_id AS "branchId", gbbs.stock AS "branchStock"
+           FROM gunny_bags gb
+           LEFT JOIN gunny_bag_branch_stock gbbs
+             ON gbbs.gunny_bag_id = gb.id
+            AND gbbs.organization_id = $2 AND gbbs.branch_id = $3
+           WHERE gb.id = $1 AND gb.organization_id = $2
+           FOR UPDATE OF gb`,
+          [bag.bagTypeId, payload.organizationId, existing.branchId]
+        )
+        if (bagStock.rows[0]?.branchStock !== null && bagStock.rows[0]?.branchStock !== undefined) {
+          await client.query(
+            `UPDATE gunny_bag_branch_stock SET stock = stock + $1, updated_at = NOW()
+             WHERE gunny_bag_id = $2 AND organization_id = $3 AND branch_id = $4`,
+            [quantity, bag.bagTypeId, payload.organizationId, existing.branchId]
+          )
+        } else if (bagStock.rows[0]?.branchId === existing.branchId) {
+          await client.query(
+            `UPDATE gunny_bags SET opening_stock = opening_stock + $1
+             WHERE id = $2 AND organization_id = $3 AND branch_id = $4`,
+            [quantity, bag.bagTypeId, payload.organizationId, existing.branchId]
+          )
+        }
+        if (bag.bharthiTypeId) {
+          await client.query(
+            `UPDATE gunny_bag_bharthi_types SET stock = stock + $1
+             WHERE id = $2 AND gunny_bag_id = $3`,
+            [quantity, bag.bharthiTypeId, bag.bagTypeId]
+          )
+        }
+      }
+    }
+
+    await client.query('DELETE FROM direct_sale_items WHERE direct_sale_id = $1', [id])
+    await client.query('DELETE FROM direct_sale_gunny_bags WHERE direct_sale_id = $1', [id])
+    await client.query(
+      `UPDATE direct_sales
+       SET sales_order_no = $1, branch_id = $2, customer_id = $3, sale_date = $4,
+           total_amount = $5, gunny_bags_total = $6, transportation_charges = $7,
+           loading_charges = $8, mode = $9
+       WHERE id = $10 AND organization_id = $11`,
+      [
+        payload.salesOrderNo || null,
+        payload.branchId,
+        payload.customerId,
+        parseDate(payload.invoiceDate),
+        payload.invoiceTotal ?? 0,
+        payload.charges?.gunnyBags ?? 0,
+        payload.charges?.transportation ?? 0,
+        payload.charges?.loadingCharges ?? 0,
+        payload.mode ?? 'tonage',
+        id,
+        payload.organizationId,
+      ]
+    )
+
+    for (const [index, line] of payload.lines.entries()) {
+      const quantity = Number(line.quantity) || 0
+      const actualQuantity = Number(line.actualQuantity) || 0
+      if (!line.itemId || quantity <= 0) throw new Error('Each sale line must have a valid quantity')
+      const item = await client.query(
+        `SELECT id, code FROM items
+         WHERE id = $1 AND (organization_id = $2 OR organization_id IS NULL)
+         FOR UPDATE`,
+        [line.itemId, payload.organizationId]
+      )
+      if (!item.rows[0]) throw new Error(`Item not found: ${line.itemId}`)
+
+      const pieces = Number(line.pieces) || 0
+      if (pieces < 0) throw new Error('Pieces cannot be negative')
+      if (pieces > 0) {
+        const pieceStock = await client.query(
+          `SELECT pieces FROM item_branch_stock
+           WHERE organization_id = $1 AND item_id = $2 AND branch_id = $3
+           FOR UPDATE`,
+          [payload.organizationId, line.itemId, payload.branchId]
+        )
+        if (!pieceStock.rows[0] || Number(pieceStock.rows[0].pieces) < pieces) {
+          throw new Error(`Insufficient piece stock for item ${item.rows[0].code}`)
+        }
+        await client.query(
+          `UPDATE item_branch_stock SET pieces = pieces - $1, updated_at = NOW()
+           WHERE organization_id = $2 AND item_id = $3 AND branch_id = $4`,
+          [pieces, payload.organizationId, line.itemId, payload.branchId]
+        )
+      }
+      if (!payload.salesOrderNo) {
+        const branchStock = await client.query(
+          `SELECT stock FROM item_branch_stock
+           WHERE organization_id = $1 AND item_id = $2 AND branch_id = $3
+           FOR UPDATE`,
+          [payload.organizationId, line.itemId, payload.branchId]
+        )
+        if (!branchStock.rows[0] || Number(branchStock.rows[0].stock) < quantity) {
+          throw new Error(`Insufficient branch stock for item ${item.rows[0].code}`)
+        }
+        await client.query(
+          `UPDATE item_branch_stock SET stock = stock - $1, updated_at = NOW()
+           WHERE organization_id = $2 AND item_id = $3 AND branch_id = $4`,
+          [quantity, payload.organizationId, line.itemId, payload.branchId]
+        )
+        const itemStockUpdate = await client.query(
+          `UPDATE items SET branch_wise_stock = branch_wise_stock - $1
+           WHERE id = $2 AND branch_wise_stock >= $1`,
+          [quantity, line.itemId]
+        )
+        if (itemStockUpdate.rowCount !== 1) throw new Error(`Insufficient total stock for item ${item.rows[0].code}`)
+      }
+      await client.query(
+        `INSERT INTO direct_sale_items
+         (id, direct_sale_id, item_id, qty, discount, pieces_percentage, pieces, base_cost,
+          actual_quantity, rate, amount)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        [
+          line.id || `DSL-${Date.now()}-${index}`,
+          id,
+          line.itemId,
+          quantity,
+          line.discount,
+          line.piecesPercentage ?? 0,
+          pieces,
+          pieces > 0 ? Number((Number(line.salesAmount) / pieces).toFixed(2)) : 0,
+          actualQuantity,
+          line.salesPrice,
+          line.salesAmount,
+        ]
+      )
+    }
+
+    await writeSalesInvoiceLedger(
+      client,
+      id,
+      existing.directSaleNo,
+      payload.organizationId,
+      payload.branchId,
+      payload.invoiceDate,
+      payload.lines.map((line) => ({ itemId: line.itemId, quantity: line.quantity }))
+    )
+
+    if (existing.salesOrderNo && existing.salesOrderNo !== payload.salesOrderNo) {
+      await client.query(
+        `UPDATE sales_orders SET sales_invoice_status = FALSE
+         WHERE so_number = $1 AND (organization_id = $2 OR organization_id IS NULL)
+           AND NOT EXISTS (
+             SELECT 1 FROM direct_sales
+             WHERE sales_order_no = $1 AND organization_id = $2 AND id <> $3
+           )`,
+        [existing.salesOrderNo, payload.organizationId, id]
+      )
+    }
+    if (payload.salesOrderNo) {
+      await client.query(
+        `UPDATE sales_orders SET sales_invoice_status = TRUE
+         WHERE so_number = $1 AND (organization_id = $2 OR organization_id IS NULL)`,
+        [payload.salesOrderNo, payload.organizationId]
+      )
+    }
+
+    for (const [index, bag] of (payload.gunnyBags ?? []).entries()) {
+      if (!bag.bagTypeId || Number(bag.quantity) <= 0) continue
+      if (!payload.salesOrderNo) {
+        const bagQuantity = Number(bag.quantity)
+        const bagStock = await client.query(
+          `SELECT gb.id, gb.code, gb.branch_id, gb.opening_stock,
+                  gbbs.stock AS branch_stock
+           FROM gunny_bags gb
+           LEFT JOIN gunny_bag_branch_stock gbbs
+             ON gbbs.gunny_bag_id = gb.id AND gbbs.branch_id = $3
+           WHERE gb.id = $1 AND gb.organization_id = $2
+             AND COALESCE(gbbs.stock,
+                          CASE WHEN gb.branch_id = $3 THEN gb.opening_stock END,
+                          0) >= $4
+           FOR UPDATE OF gb`,
+          [bag.bagTypeId, payload.organizationId, payload.branchId, bagQuantity]
+        )
+        if (!bagStock.rows[0]) {
+          const bagDetails = await client.query(
+            `SELECT code FROM gunny_bags WHERE id = $1 AND organization_id = $2`,
+            [bag.bagTypeId, payload.organizationId]
+          )
+          throw new Error(`Insufficient gunny bag stock for ${bagDetails.rows[0]?.code ?? bag.bagTypeId}`)
+        }
+        if (bag.bharthiTypeId) {
+          const bharthiStock = await client.query(
+            `SELECT id FROM gunny_bag_bharthi_types
+             WHERE id = $1 AND gunny_bag_id = $2 AND stock >= $3 FOR UPDATE`,
+            [bag.bharthiTypeId, bag.bagTypeId, bagQuantity]
+          )
+          if (!bharthiStock.rows[0]) throw new Error(`Insufficient bharthi stock for ${bag.bharthiTypeId}`)
+          await client.query(
+            `UPDATE gunny_bag_bharthi_types SET stock = stock - $1 WHERE id = $2`,
+            [bagQuantity, bag.bharthiTypeId]
+          )
+        }
+        if (bagStock.rows[0].branch_stock !== null) {
+          await client.query(
+            `UPDATE gunny_bag_branch_stock SET stock = stock - $1, updated_at = NOW()
+             WHERE gunny_bag_id = $2 AND organization_id = $3 AND branch_id = $4`,
+            [bagQuantity, bag.bagTypeId, payload.organizationId, payload.branchId]
+          )
+        } else {
+          await client.query(
+            `UPDATE gunny_bags SET opening_stock = opening_stock - $1
+             WHERE id = $2 AND organization_id = $3 AND branch_id = $4`,
+            [bagQuantity, bag.bagTypeId, payload.organizationId, payload.branchId]
+          )
+        }
+      }
+      await client.query(
+        `INSERT INTO direct_sale_gunny_bags
+         (id, direct_sale_id, gunny_bag_id, bag_bharthi, bharthi_type_id, quantity, rate, amount)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [
+          `DSGB-${Date.now()}-${index}`,
+          id,
+          bag.bagTypeId,
+          bag.bagBharthi ?? null,
+          bag.bharthiTypeId || null,
+          bag.quantity,
+          bag.rate,
+          bag.amount,
+        ]
+      )
+    }
+
+    await client.query('COMMIT')
+    return {
+      ...payload,
+      id,
+      directSaleNo: existing.directSaleNo,
+      approved: false,
+    }
+  } catch (error) {
+    await client.query('ROLLBACK')
+    throw error
+  } finally {
+    client.release()
+  }
+}
+
 export async function approveDirectSale(id: string, organizationId?: string | null) {
   const result = await pool.query(
     `UPDATE direct_sales

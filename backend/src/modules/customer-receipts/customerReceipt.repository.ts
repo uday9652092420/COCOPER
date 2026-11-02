@@ -89,6 +89,8 @@ export async function listCustomerReceiptsRepo(organizationId?: string | null): 
         cr.payment_mode,
         cr.remarks,
         cr.approved,
+        cr.attachment_names,
+        cr.attachment_files,
         cr.organization_id,
         TO_CHAR(cr.created_at, 'YYYY-MM-DD HH24:MI:SS') AS created_at
       FROM customer_receipts cr
@@ -147,6 +149,8 @@ export async function getCustomerReceiptsByCustomerRepo(customerId: string, orga
         cr.payment_mode,
         cr.remarks,
         cr.approved,
+        cr.attachment_names,
+        cr.attachment_files,
         cr.organization_id
       FROM customer_receipts cr
       LEFT JOIN customers c ON c.id = cr.customer_id

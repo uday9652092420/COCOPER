@@ -21,6 +21,17 @@ export async function createDirectSale(payload: DirectSales): Promise<DirectSale
   return data
 }
 
+export async function updateDirectSale(id: string, payload: DirectSales): Promise<DirectSales> {
+  const response = await fetch(`${API}/direct-sales/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getOrgHeader() },
+    body: JSON.stringify(payload),
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(data.message ?? 'Failed to update direct sale')
+  return data
+}
+
 export async function approveDirectSale(id: string): Promise<void> {
   const response = await fetch(`${API}/direct-sales/${id}/approve`, {
     method: 'POST',

@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response } from 'express'
 import { AppError } from '../../utils/AppError.js'
-import { approveDirectSale, createDirectSale, deleteDirectSale, listDirectSales } from './directSale.repository.js'
+import { approveDirectSale, createDirectSale, deleteDirectSale, listDirectSales, updateDirectSale } from './directSale.repository.js'
 
 export async function listDirectSalesHandler(req: Request, res: Response, next: NextFunction) {
   try {
@@ -18,6 +18,16 @@ export async function createDirectSaleHandler(req: Request, res: Response, next:
     return res.status(201).json(sale)
   } catch (error) {
     return next(new AppError(error instanceof Error ? error.message : 'Failed to create direct sale', 400, { cause: error }))
+  }
+}
+
+export async function updateDirectSaleHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const organizationId = req.header('x-organization-id') || req.body.organizationId
+    const sale = await updateDirectSale(String(req.params.id), { ...req.body, organizationId })
+    return res.status(200).json(sale)
+  } catch (error) {
+    return next(new AppError(error instanceof Error ? error.message : 'Failed to update direct sale', 400, { cause: error }))
   }
 }
 

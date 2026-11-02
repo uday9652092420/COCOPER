@@ -25,7 +25,7 @@ import PaginationControls from '../../components/common/PaginationControls'
 import { getCustomers, type CustomerResponse } from '../../services/customerservices/customer.service'
 import { getBranches, type Branch } from '../../services/branchesservices/branches.service'
 import { getItems, type ItemResponse } from '../../services/itemservices/item.service'
-import { deleteLoadingDispatch, getLoadingDispatches, saveLoadingDispatch, updateLoadingDispatchStatus } from '../../services/loadingdispatch.service'
+import { deleteLoadingDispatch, getLoadingDispatches, getNextLoadingDispatchNumber, saveLoadingDispatch, updateLoadingDispatchStatus } from '../../services/loadingdispatch.service'
 import { onScopeChange } from '../../utils/scopeEvents'
 import { useAuthStore } from '../../store/authStore'
 import { CalendarDays } from 'lucide-react'
@@ -62,12 +62,13 @@ const LoadingDispatchModal: React.FC<{
   customers: CustomerResponse[]
   branches: Branch[]
   items: ItemResponse[]
-}> = ({ open, initial, onClose, onSave, onSaveDraft, customers, branches, items: masterItems, readOnly = false, viewOnly = false, onDispatch }) => {
+  generatedDispatchNumber?: string
+}> = ({ open, initial, onClose, onSave, onSaveDraft, customers, branches, items: masterItems, generatedDispatchNumber, readOnly = false, viewOnly = false, onDispatch }) => {
   const { t } = useTranslation()
   const dateInputRefs = useRef<Record<string, HTMLInputElement | null>>({})
   const [header, setHeader] = useState({
     id: initial?.id ?? `D-${Date.now()}`,
-    dispatchNumber: initial?.dispatchNumber ?? `DISP-${Date.now() % 10000}`,
+    dispatchNumber: initial?.dispatchNumber ?? generatedDispatchNumber ?? '',
     customerId: initial?.customerId ?? '',
     lorryNumber: initial?.lorryNumber ?? '',
     driverName: initial?.driverName ?? '',
@@ -97,7 +98,7 @@ const LoadingDispatchModal: React.FC<{
     if (open) {
       setHeader({
         id: initial?.id ?? `D-${Date.now()}`,
-        dispatchNumber: initial?.dispatchNumber ?? `DISP-${Date.now() % 10000}`,
+        dispatchNumber: initial?.dispatchNumber ?? generatedDispatchNumber ?? '',
         customerId: initial?.customerId ?? '',
         lorryNumber: initial?.lorryNumber ?? '',
         driverName: initial?.driverName ?? '',
@@ -124,7 +125,7 @@ const LoadingDispatchModal: React.FC<{
       )
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initial])
+  }, [open, initial, generatedDispatchNumber])
 
   /**
    * @function save
@@ -209,6 +210,10 @@ const LoadingDispatchModal: React.FC<{
           <section className="rounded-2xl border border-slate-100 bg-slate-50/40 p-4">
             <h3 className="mb-2 text-sm font-semibold text-slate-800">{t('Dispatch Header')}</h3>
             <div className="grid gap-3 md:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] text-slate-700">{t('Dispatch No')}</label>
+                <input readOnly value={header.dispatchNumber} className="w-full rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs" />
+              </div>
               <div>
                 <label className="mb-1 block text-[11px] text-slate-700">{t('Customer')}</label>
                 <select
@@ -475,6 +480,7 @@ const LoadingDispatchPage: React.FC = () => {
   const [itemOptions, setItemOptions] = useState<ItemResponse[]>([])
   const [selected, setSelected] = useState<Dispatch | null>(records[0] ?? null)
   const [modalOpen, setModalOpen] = useState(false)
+  const [generatedDispatchNumber, setGeneratedDispatchNumber] = useState('')
   const [editing, setEditing] = useState<Dispatch | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<Dispatch | null>(null)
   const [searchText, setSearchText] = useState('')
@@ -512,7 +518,13 @@ const LoadingDispatchPage: React.FC = () => {
    * @function openAdd
    * @description Open modal to create a new dispatch.
    */
-  const openAdd = () => {
+  const openAdd = async () => {
+    try {
+      setGeneratedDispatchNumber(await getNextLoadingDispatchNumber())
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('Unable to generate dispatch number.'))
+      return
+    }
     setEditing(null)
     setViewing(false)
     setModalOpen(true)
@@ -545,7 +557,12 @@ const LoadingDispatchPage: React.FC = () => {
    * @description Insert or update dispatch in the local records.
    */
   const handleSave = async (d: Dispatch) => {
-    await saveLoadingDispatch(d)
+    const isNew = !records.some((record) => record.id === d.id)
+    if (isNew) {
+      await saveLoadingDispatch({ ...d, id: undefined, dispatchNumber: '' })
+    } else {
+      await saveLoadingDispatch(d)
+    }
     await loadRecords()
   }
 
@@ -813,6 +830,7 @@ const LoadingDispatchPage: React.FC = () => {
       <LoadingDispatchModal
         open={modalOpen}
         initial={editing}
+        generatedDispatchNumber={generatedDispatchNumber}
         customers={customerOptions}
         branches={branchOptions}
         items={itemOptions}

@@ -422,10 +422,12 @@ const DirectSalesModal: React.FC<{
 
   const lineTotal = lines?.reduce((sum, l) => sum + Number(l.salesAmount || 0), 0) ?? 0
   const calculatedGunnyTotal = gunny?.reduce((sum, g) => sum + Number(g.amount || 0), 0) ?? 0
-  const gunnyTotal = calculatedGunnyTotal || Number(existing?.charges?.gunnyBags ?? 0)
+  const gunnyTotal = existing?.gunnyBags?.length
+    ? calculatedGunnyTotal
+    : Number(existing?.charges?.gunnyBags ?? calculatedGunnyTotal)
   const gunnyQuantityTotal = gunny?.reduce((sum, g) => sum + Number(g.quantity || 0), 0) ?? 0
   const calculatedInvoiceTotal = lineTotal + gunnyTotal + Number(loadingCharges || 0)
-  const invoiceTotal = existing ? Number(existing.invoiceTotal ?? calculatedInvoiceTotal) : calculatedInvoiceTotal
+  const invoiceTotal = calculatedInvoiceTotal
   const getItemName = (itemId: string) => items.find((it) => it.id === itemId)?.name ?? (itemId || 'Select item')
 
   return (

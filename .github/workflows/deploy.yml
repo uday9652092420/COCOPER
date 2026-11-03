@@ -25,8 +25,8 @@
 #
 #  GHCR AUTHENTICATION:
 #    The build job uses its repository-scoped GITHUB_TOKEN to push images.
-#    The server uses GHCR_READ_PAT (read:packages) to pull, falling back to
-#    GHCR_PAT if the read-only token is not configured.
+#    The deploy job passes its short-lived GITHUB_TOKEN (packages: read) to the
+#    server to pull. The repository must have access to both GHCR packages.
 #    A missing server-side login shows up as
 #      Image ghcr.io/.../cocoper-backend:uat Error error from registry: unauthorized
 #    in the deploy step, NOT in the build step - the push already succeeded.
@@ -170,14 +170,13 @@ jobs:
       #     not authorised to make.
       #
       # The images therefore stay PRIVATE, and the deploy job below logs the
-      # server into GHCR with a read-scoped token before pulling. That is both
-      # guaranteed to work and better security: the images are not world-readable.
+      # server into GHCR with its read-scoped GITHUB_TOKEN before pulling. That
+      # avoids a long-lived PAT on the server and keeps the images private.
       #
       # If you would rather have anonymous pulls, flip visibility ONCE by hand at
       # https://github.com/maiprosoft/cocoper-frontend/settings and .../cocoper-backend/settings
       # (Package settings -> Danger Zone -> Change visibility -> Public), then
-      # delete the GHCR_READ_PAT secret. The deploy script skips login when no
-      # read token is configured, so it keeps working either way.
+      # anonymous pulls work too; the per-run login below is harmless.
       # ---------------------------------------------------------------------
 
   # ---------------------------------------------------------------------------
@@ -185,6 +184,9 @@ jobs:
     name: Deploy to server
     needs: [resolve, build]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
     # Declaring the environment is what scopes vars.* and secrets.* below.
     environment:
       name: ${{ needs.resolve.outputs.environment }}
@@ -299,31 +301,26 @@ jobs:
           script: |
             set -eu
             ENV_NAME="${{ needs.resolve.outputs.env_name }}"
-            GHCR_USER="${{ vars.GHCR_USERNAME || github.repository_owner }}"
-            GHCR_TOKEN="${{ secrets.GHCR_READ_PAT || secrets.GHCR_PAT }}"
+            GHCR_USER="${{ github.actor }}"
+            GHCR_TOKEN="${{ github.token }}"
 
             cd "/opt/cocoper/${ENV_NAME}"
             mv -f app.env .env
             chmod +x deploy.sh rollback.sh db/migrate/run-migrations.sh
 
-            # The packages are private, so the server has to authenticate before
-            # `docker compose pull`. Without this the deploy dies with
-            # "error from registry: unauthorized".
-            #
-            # --password-stdin keeps the token out of the process list. docker
-            # persists it to ~/.docker/config.json, so manual pulls on the box
-            # work afterwards too.
-            #
-            # A READ-only token is preferred here: if the server is compromised,
-            # an attacker should not be able to PUSH an image that the next
-            # deploy would happily roll out to production. Set GHCR_READ_PAT with
-            # only read:packages and it is used in preference to the write-scoped
-            # GHCR_PAT.
-            if [ -n "$GHCR_TOKEN" ]; then
-              echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-            else
-              echo "No GHCR_READ_PAT or GHCR_PAT configured - assuming the packages are public."
+            # The packages are private. Authenticate with this deploy job's
+            # short-lived, read-only GITHUB_TOKEN before pulling.
+            if [ -z "$GHCR_TOKEN" ]; then
+              echo "ERROR: GitHub did not provide a GHCR token for this deploy." >&2
+              exit 1
             fi
+            printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+            cleanup_ghcr_login() {
+              if ! docker logout ghcr.io; then
+                echo "WARNING: Could not remove the temporary GHCR login from the server." >&2
+              fi
+            }
+            trap cleanup_ghcr_login EXIT
 
             bash deploy.sh
 

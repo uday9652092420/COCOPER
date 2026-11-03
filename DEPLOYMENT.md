@@ -88,25 +88,18 @@ Everything below is entered once in the repository's
 | `SERVER_HOST` | `212.47.74.95` |
 | `SERVER_USER` | `root` (currently) or `deploy` |
 | `SERVER_SSH_PORT` | `22` |
-| `GHCR_USERNAME` | *(optional)* the GitHub login that **owns the server pull PAT**. Defaults to `maiprosoft` if unset. |
-
-Set `GHCR_USERNAME` only if `maiprosoft` is an **organisation** and the server
-pull PAT belongs to one of its members — in that case it must be the member's
-personal login, because GHCR authenticates a token against a user account, not
-an org. The build job uses the automatically provided `GITHUB_TOKEN` and
-`github.actor`; it does not depend on this variable.
 
 ### 2.2 Repository secrets
 
 | Name | Scope needed | Used by |
 |---|---|---|
 | `SERVER_SSH_KEY` | — | scp + ssh in the `deploy` job |
-| `GHCR_READ_PAT` | `read:packages` only | `deploy` job — the server's `docker login` before `docker compose pull` |
-| `GHCR_PAT` | `read:packages` | Optional fallback for server pulls when `GHCR_READ_PAT` is not set |
 
-The build job pushes with `GITHUB_TOKEN` and `packages: write`; no personal
-write token is needed. The server still needs a repository-scoped read token
-because it pulls the private images outside the GitHub Actions runner.
+Both image build and deployment authenticate with the workflow's automatically
+provided `GITHUB_TOKEN`: the build job has `packages: write`, and the deploy job
+has `packages: read`. No GHCR personal access token is required. The deploy job
+passes its short-lived read-only token to the server for the duration of the
+image pull.
 
 Generate the SSH pair with:
 
@@ -115,21 +108,11 @@ ssh-keygen -t ed25519 -f cocoper_deploy -N '' -C "github-actions@cocoper"
 ssh-copy-id -i cocoper_deploy.pub deploy@212.47.74.95   # append to authorized_keys
 ```
 
-Create the server pull PAT at **Settings → Developer settings → Personal access
-tokens → Tokens (classic)** with `read:packages`:
-
-> Keep the server token read-only. `GHCR_READ_PAT` is written into
-> `~/.docker/config.json` on your server
-> (base64, not encrypted). If the server is compromised and that file holds a
-> *write* token, an attacker can push a malicious image to
-> `ghcr.io/maiprosoft/cocoper-backend:prod` and your next deploy ships it to live
-> clients. A read-only token caps the damage at reading your images.
-
 The package settings must grant this repository Actions access with write
 permission for the build job. If these packages were created outside this
 repository, open each package's **Package settings → Manage Actions access** and
 grant `maiprosoft/cocoper` access. The workflow scopes `packages: write` to the
-build job only.
+build job and `packages: read` to the deploy job only.
 
 > The old `github-actions-variables` file in the repository root listed a
 > different, partly obsolete set of names (`DB_CONTAINER_NAME`,
@@ -220,7 +203,7 @@ API after each push. That step could never work and has been removed:
   the first deploy always raced an API call it was not authorised to make.
 
 Keeping them private is also the better outcome: the images are not
-world-readable, and the pull credential is scoped to read-only.
+world-readable, and the deploy credential is short-lived and scoped to read-only.
 
 **Troubleshooting `denied` during build login/push.** The build job uses the
 repository's automatically provided `GITHUB_TOKEN`, so no PAT is involved.
@@ -228,39 +211,25 @@ Check that the repository Actions setting allows read and write permissions,
 and that each private package grants this repository Actions access with write
 permission under **Package settings → Manage Actions access**.
 
-**Troubleshooting `unauthorized` on pull.** The failure looks like this, in the
+**Troubleshooting `denied` or `unauthorized` on pull.** The failure appears in the
 `Deploy over SSH` step — *not* in the build step, because the push already
 succeeded:
 
 ```
- Image ghcr.io/maiprosoft/cocoper-backend:uat Pulling
- Image ghcr.io/maiprosoft/cocoper-backend:uat Error error from registry: unauthorized
-Error response from daemon: error from registry: unauthorized
+Error response from daemon: Get "https://ghcr.io/v2/": denied: denied
 ```
 
-Work through these in order:
+Check these settings:
 
 | Check | How |
 |---|---|
-| `GHCR_READ_PAT` (or optional `GHCR_PAT`) is set as a **repository** secret, not an environment secret | The deploy script reads it before the environment matters. Environment-scoped secrets are invisible to it. |
-| The token has `read:packages` | A token with only `repo` or `write:packages` still needs `read:packages` to pull. |
-| The token is not expired | Classic PATs expire; an expired token gives exactly this error. |
-| `GHCR_USERNAME` matches the token owner | Defaults to `maiprosoft`. Wrong username = `unauthorized`, not "user not found". |
-| The username owns or has been granted access to the packages | Package settings → Manage Actions access / Manage roles. |
+| Deploy job permissions | `.github/workflows/deploy.yml` must grant `packages: read` to the `deploy` job. |
+| Package Actions access | Each package must grant `maiprosoft/cocoper` Actions access. The build job needs write access and the deploy job needs read access under **Package settings → Manage Actions access**. |
+| Package owner/repository | `IMAGE_PREFIX` must point to the same GHCR owner and package namespace that the workflow token can access. |
 
-Reproduce it by hand on the server to isolate CI from the problem:
-
-```bash
-echo "$GHCR_READ_PAT" | docker login ghcr.io -u maiprosoft --password-stdin
-docker pull ghcr.io/maiprosoft/cocoper-backend:uat
-cat ~/.docker/config.json      # confirms the login persisted
-```
-
-If you would genuinely prefer anonymous pulls, change visibility **once by hand**
-at `https://github.com/maiprosoft?tab=packages` → each package →
-**Package settings → Danger Zone → Change visibility → Public**, then delete the
-`GHCR_READ_PAT` secret. The deploy script skips `docker login` when no read token
-is configured, so it keeps working either way.
+The workflow logs in to GHCR over SSH immediately before running the deploy
+script, using the job's short-lived `GITHUB_TOKEN`; no server-side PAT or manual
+server login is needed.
 
 ---
 

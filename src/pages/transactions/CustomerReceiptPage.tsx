@@ -426,12 +426,16 @@ const CustomerReceiptPage: React.FC = () => {
     }
   }, [customerInvoiceBalances, directSales, watchedCustomerId])
 
-  const outstandingAfter = useMemo(() => Math.max(0, outstandingBefore - watchedAmount), [outstandingBefore, watchedAmount])
+  const outstandingAfter = useMemo(
+    () => viewing ? outstandingBefore : Math.max(0, outstandingBefore - watchedAmount),
+    [outstandingBefore, viewing, watchedAmount]
+  )
 
   const cumulativeOutstandingAfter = useMemo(() => {
     if (!watchedCustomerId) return cumulativeCustomerSummary.outstanding
+    if (viewing) return cumulativeCustomerSummary.outstanding
     return Math.max(0, cumulativeCustomerSummary.outstanding - watchedAmount)
-  }, [cumulativeCustomerSummary.outstanding, watchedCustomerId, watchedAmount])
+  }, [cumulativeCustomerSummary.outstanding, viewing, watchedCustomerId, watchedAmount])
 
   const openAdd = async () => {
     try {

@@ -602,8 +602,10 @@ const SupplierPaymentPage: React.FC = () => {
   const outstandingBefore = selectedInvoiceBalance?.outstanding ?? 0
 
   const outstandingAfter = useMemo(() => {
-    return Math.max(0, outstandingBefore - Number(watchedAmount || 0))
-  }, [outstandingBefore, watchedAmount])
+    return viewing
+      ? outstandingBefore
+      : Math.max(0, outstandingBefore - Number(watchedAmount || 0))
+  }, [outstandingBefore, viewing, watchedAmount])
 
   const cumulativeSupplierSummary = useMemo(() => {
     if (!watchedSupplierId) return { total: 0, paid: 0, outstanding: 0 }
@@ -615,8 +617,10 @@ const SupplierPaymentPage: React.FC = () => {
   }, [supplierInvoiceBalances, watchedSupplierId])
 
   const cumulativeOutstandingAfter = useMemo(() => {
-    return Math.max(0, cumulativeSupplierSummary.outstanding - Number(watchedAmount || 0))
-  }, [cumulativeSupplierSummary.outstanding, watchedAmount])
+    return viewing
+      ? cumulativeSupplierSummary.outstanding
+      : Math.max(0, cumulativeSupplierSummary.outstanding - Number(watchedAmount || 0))
+  }, [cumulativeSupplierSummary.outstanding, viewing, watchedAmount])
 
   return (
     <div>

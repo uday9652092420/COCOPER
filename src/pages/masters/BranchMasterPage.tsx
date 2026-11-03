@@ -248,7 +248,7 @@ const BranchMasterPage: React.FC = () => {
       width: '180px',
       render: (row: Branch) => (
         <div className='flex items-center gap-2'>
-          {can('branches', 'edit') ? (
+          {can('branch-master', 'edit') ? (
             <button
               type='button'
               onClick={() => { setEditing(row); setModalOpen(true) }}
@@ -258,7 +258,7 @@ const BranchMasterPage: React.FC = () => {
               Edit
             </button>
           ) : null}
-          {can('branches', 'delete') ? (
+          {can('branch-master', 'delete') ? (
             <button
               type="button"
               onClick={() => setConfirmDelete(row)}
@@ -276,7 +276,7 @@ const BranchMasterPage: React.FC = () => {
   return (
     <div>
       <PageHeader title={t('Branch Master')} breadcrumb={[t('Masters'), t('Branch Master')]} />
-      <Toolbar title={t('Branch Master')} onAdd={can('branches', 'create') ? handleAdd : undefined} />
+      <Toolbar title={t('Branch Master')} onAdd={can('branch-master', 'create') ? handleAdd : undefined} />
       <SearchFilterPanel onSearch={setSearch} onClear={() => setSearch('')} />
       <DataGrid columns={columns} data={filtered} rowKey={(b: Branch) => b.id} loading={loading} />
       <MasterFormModal<BranchFormValues>

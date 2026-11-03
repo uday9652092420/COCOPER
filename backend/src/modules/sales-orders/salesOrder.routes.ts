@@ -15,19 +15,19 @@ import {
 
 const router = express.Router();
 
-router.get("/", requireModulePermission("sales", "read"), listSalesOrdersHandler);
-router.get("/:id", requireModulePermission("sales", "read"), getSalesOrderHandler);
-router.post("/", requireModulePermission("sales", "create"), createSalesOrderHandler);
+router.get("/", requireModulePermission("sales-order", "read"), listSalesOrdersHandler);
+router.get("/:id", requireModulePermission("sales-order", "read"), getSalesOrderHandler);
+router.post("/", requireModulePermission("sales-order", "create"), createSalesOrderHandler);
 router.put(
   "/:id",
   requireModulePermissionForBody(
-    "sales",
+    "sales-order",
     (req) => String(req.body?.status ?? "").trim().toUpperCase() === "APPROVED"
       ? "approve"
       : "edit",
   ),
   updateSalesOrderHandler,
 );
-router.delete("/:id", requireModulePermission("sales", "delete"), deleteSalesOrderHandler);
+router.delete("/:id", requireModulePermission("sales-order", "delete"), deleteSalesOrderHandler);
 
 export default router;

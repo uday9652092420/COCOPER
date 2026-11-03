@@ -34,6 +34,7 @@ export const PERMISSION_MODULES: PermissionModule[] = [
   { code: 'branch-master', name: 'Branch Master' },
   { code: 'purchase-order', name: 'Purchase Order' },
   { code: 'purchase-invoice', name: 'Purchase Invoice' },
+  { code: 'sales-order', name: 'Sales Order' },
   { code: 'sales', name: 'Sales' },
   { code: 'loading-dispatch', name: 'Loading & Dispatch' },
   { code: 'customer-receipt', name: 'Customer Receipt' },

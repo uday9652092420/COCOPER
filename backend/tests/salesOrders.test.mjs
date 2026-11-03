@@ -695,6 +695,17 @@ test('Sales Order routes require authentication and action-specific permissions'
     assert.equal(crossOrganization.status, 403);
 
     allowedPermissions = new Set(['sales.create']);
+    const legacyPermissionCreate = await fetch(`${authorizedApi.baseUrl}/sales-orders`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${salesToken}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ soNumber: 'SO-LEGACY-PERMISSION' }),
+    });
+    assert.equal(legacyPermissionCreate.status, 403);
+
+    allowedPermissions = new Set(['sales-order.create']);
     const crossOrganizationCreate = await fetch(`${authorizedApi.baseUrl}/sales-orders`, {
       method: 'POST',
       headers: {
@@ -746,13 +757,13 @@ test('Sales Order routes require authentication and action-specific permissions'
     assert.equal(conflict.code, 'PURCHASE_ORDER_ALREADY_CONVERTED');
     assert.equal(conflict.details.salesOrder.soNumber, 'SO-WEB-API');
 
-    allowedPermissions = new Set(['sales.read']);
+    allowedPermissions = new Set(['sales-order.read']);
     const detail = await fetch(`${authorizedApi.baseUrl}/sales-orders/${body.id}`, {
       headers: { authorization: `Bearer ${salesToken}` },
     });
     assert.equal(detail.status, 200);
 
-    allowedPermissions = new Set(['sales.edit']);
+    allowedPermissions = new Set(['sales-order.edit']);
     const crossOrganizationUpdate = await fetch(`${authorizedApi.baseUrl}/sales-orders/${body.id}`, {
       method: 'PUT',
       headers: {
@@ -796,7 +807,7 @@ test('Sales Order routes require authentication and action-specific permissions'
     });
     assert.equal(editOnlyApproval.status, 403);
 
-    allowedPermissions = new Set(['sales.approve']);
+    allowedPermissions = new Set(['sales-order.approve']);
     const approved = await fetch(`${authorizedApi.baseUrl}/sales-orders/${body.id}`, {
       method: 'PUT',
       headers: {
@@ -821,7 +832,7 @@ test('Sales Order routes require authentication and action-specific permissions'
     });
     assert.equal(approvedAgain.status, 409);
 
-    allowedPermissions = new Set(['sales.edit']);
+    allowedPermissions = new Set(['sales-order.edit']);
     const editApproved = await fetch(`${authorizedApi.baseUrl}/sales-orders/${body.id}`, {
       method: 'PUT',
       headers: {
@@ -832,14 +843,14 @@ test('Sales Order routes require authentication and action-specific permissions'
     });
     assert.equal(editApproved.status, 409);
 
-    allowedPermissions = new Set(['sales.delete']);
+    allowedPermissions = new Set(['sales-order.delete']);
     const convertedDelete = await fetch(`${authorizedApi.baseUrl}/sales-orders/${body.id}`, {
       method: 'DELETE',
       headers: { authorization: `Bearer ${salesToken}` },
     });
     assert.equal(convertedDelete.status, 409);
 
-    allowedPermissions = new Set(['sales.create']);
+    allowedPermissions = new Set(['sales-order.create']);
     const plainOrder = await fetch(`${authorizedApi.baseUrl}/sales-orders`, {
       method: 'POST',
       headers: {
@@ -856,7 +867,7 @@ test('Sales Order routes require authentication and action-specific permissions'
     assert.equal(plainOrder.status, 201);
     const plainOrderBody = await plainOrder.json();
 
-    allowedPermissions = new Set(['sales.delete']);
+    allowedPermissions = new Set(['sales-order.delete']);
     const deleted = await fetch(`${authorizedApi.baseUrl}/sales-orders/${plainOrderBody.id}`, {
       method: 'DELETE',
       headers: { authorization: `Bearer ${salesToken}` },

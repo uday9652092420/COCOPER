@@ -46,6 +46,8 @@ following files in dependency order:
     update audit columns
 16. `migrate/36_supplier_code_organization_scope.sql` removes the legacy global
     supplier-code constraint while retaining organization-scoped uniqueness
+17. `migrate/37_direct_sale_item_stock_posting.sql` tracks whether direct-sale
+    item stock has been deducted
 
 ## Optional / legacy files
 
@@ -144,6 +146,11 @@ following files in dependency order:
   the change and preserves all supplier records. Fresh deployments receive it
   through `deploy_fresh.sql`; existing databases apply it through the numbered
   migration runner.
+- `migrate/37_direct_sale_item_stock_posting.sql` adds the direct-sale stock
+  posting marker used to safely reverse stock on edits and deletes. Existing
+  unlinked direct sales are marked as already posted; linked Sales Order
+  invoices remain unposted. Fresh deployments receive it through
+  `deploy_fresh.sql`; existing databases apply it through the migration runner.
 - `17_labour_loading_amounts.sql` is a legacy script that drops
   `labours.loading_amount`. Do not run it against existing databases. Migration
   28 preserves that column and blocks on conflicting values for manual review.

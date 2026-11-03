@@ -19,6 +19,7 @@ async function hasModulePermission(
   moduleCode: string,
   action: string,
   organizationId: string | null,
+  additionalModuleCodes: string[] = [],
 ): Promise<boolean> {
   if (moduleCode === 'mobile-app' && action === 'labour-attendance') {
     if (!organizationId) return false;
@@ -26,7 +27,14 @@ async function hasModulePermission(
     return permissions.mobile_app_labour_attendance;
   }
 
-  const permissions = [`${moduleCode}.${action}`];
+  const permissions = [
+    `${moduleCode}.${action}`,
+    ...additionalModuleCodes.map((code) => `${code}.${action}`),
+  ];
+  if (moduleCode === 'sales-order' && action === 'read') {
+    // Direct Sales uses the Sales Order list to populate its linked-order selector.
+    permissions.push('sales.read');
+  }
   if (action === 'read' && LEGACY_REPORT_MODULES.has(moduleCode)) {
     permissions.push('reports.read');
   }
@@ -38,7 +46,11 @@ async function hasModulePermission(
   return Boolean(result.rowCount);
 }
 
-export function requireModulePermission(moduleCode: string, action: string) {
+export function requireModulePermission(
+  moduleCode: string,
+  action: string,
+  additionalModuleCodes: string[] = [],
+) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const mobileAttendance = moduleCode === 'mobile-app' && action === 'labour-attendance';
     const deny = (status: number, code: string, message: string) => {
@@ -75,7 +87,7 @@ export function requireModulePermission(moduleCode: string, action: string) {
     }
 
     try {
-      if (await hasModulePermission(claims.sub, moduleCode, action, claims.organizationId)) {
+      if (await hasModulePermission(claims.sub, moduleCode, action, claims.organizationId, additionalModuleCodes)) {
         next();
         return;
       }

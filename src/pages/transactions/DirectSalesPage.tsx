@@ -186,7 +186,7 @@ const DirectSalesModal: React.FC<{
   const availableSalesOrders = salesOrders.filter(
     (order) =>
       Boolean(order.sourcePOId) &&
-      order.salesInvoiceStatus !== true &&
+      (order.salesInvoiceStatus !== true || order.soNumber === existing?.salesOrderNo) &&
       Boolean(customerId) &&
       order.customerId === customerId
   )

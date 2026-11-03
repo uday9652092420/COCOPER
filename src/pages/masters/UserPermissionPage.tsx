@@ -47,6 +47,7 @@ const permissionSections: { title: string; codes: string[] }[] = [
     codes: [
       'purchase-order',
       'purchase-invoice',
+      'sales-order',
       'sales',
       'loading-dispatch',
       'customer-receipt',

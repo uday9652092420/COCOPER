@@ -47,3 +47,4 @@
 \ir migrate/35_sales_order_approval_audit.sql
 \ir migrate/36_supplier_code_organization_scope.sql
 \ir migrate/37_direct_sale_item_stock_posting.sql
+\ir migrate/38_customer_code_organization_scope.sql

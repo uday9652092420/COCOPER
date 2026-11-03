@@ -23,11 +23,10 @@
 #  cannot read production secrets even by accident. Everything else is derived
 #  from the branch name; see DEPLOYMENT.md for the full list.
 #
-#  GHCR AUTHENTICATION (this is the part that is easy to get wrong):
-#    The packages are PRIVATE, so credentials are needed at BOTH ends.
-#      build job  -> GHCR_PAT       (write:packages) to push
-#      server     -> GHCR_READ_PAT  (read:packages)  to pull, falling back to
-#                  GHCR_PAT if the read-only token is not configured
+#  GHCR AUTHENTICATION:
+#    The build job uses its repository-scoped GITHUB_TOKEN to push images.
+#    The server uses GHCR_READ_PAT (read:packages) to pull, falling back to
+#    GHCR_PAT if the read-only token is not configured.
 #    A missing server-side login shows up as
 #      Image ghcr.io/.../cocoper-backend:uat Error error from registry: unauthorized
 #    in the deploy step, NOT in the build step - the push already succeeded.
@@ -41,9 +40,6 @@ on:
   workflow_dispatch:
 
 permissions:
-  # Least privilege. GITHUB_TOKEN is only used by actions/checkout to fetch the
-  # repository. All GHCR traffic uses the GHCR_PAT / GHCR_READ_PAT secrets, so
-  # packages: write is deliberately NOT requested here.
   contents: read
 
 # One deploy per environment at a time. A second push queues rather than
@@ -101,32 +97,20 @@ jobs:
     name: Build and push images
     needs: resolve
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v5
 
       - uses: docker/setup-buildx-action@v3
 
-      # GHCR push credentials. A classic PAT with write:packages is used rather
-      # than GITHUB_TOKEN so that the pushed package is owned by a real account.
-      #
-      # The username MUST be the GitHub login that owns the PAT - not necessarily
-      # whoever triggered the run. github.actor breaks the moment a teammate
-      # pushes, because their login does not match your token. Set the
-      # GHCR_USERNAME repository variable if the owner is not the repo owner
-      # (e.g. the repo lives under an org but the PAT belongs to a member).
-      - name: Check GHCR credentials are configured
-        run: |
-          if [ -z "${{ secrets.GHCR_PAT }}" ]; then
-            echo "::error::GHCR_PAT is not set. Add it under Settings -> Secrets and variables -> Actions -> Secrets, with the write:packages scope."
-            exit 1
-          fi
-
       - name: Log in to GHCR
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
-          username: ${{ vars.GHCR_USERNAME || github.repository_owner }}
-          password: ${{ secrets.GHCR_PAT }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Compute image tags
         id: tags

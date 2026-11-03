@@ -88,24 +88,25 @@ Everything below is entered once in the repository's
 | `SERVER_HOST` | `212.47.74.95` |
 | `SERVER_USER` | `root` (currently) or `deploy` |
 | `SERVER_SSH_PORT` | `22` |
-| `GHCR_USERNAME` | *(optional)* the GitHub login that **owns the PAT**. Defaults to `maiprosoft` (the repo owner) if unset. |
+| `GHCR_USERNAME` | *(optional)* the GitHub login that **owns the server pull PAT**. Defaults to `maiprosoft` if unset. |
 
-Set `GHCR_USERNAME` only if `maiprosoft` is an **organisation** and the PAT
-belongs to one of its members — in that case it must be the member's personal
-login, because GHCR authenticates a token against a user account, not an org.
+Set `GHCR_USERNAME` only if `maiprosoft` is an **organisation** and the server
+pull PAT belongs to one of its members — in that case it must be the member's
+personal login, because GHCR authenticates a token against a user account, not
+an org. The build job uses the automatically provided `GITHUB_TOKEN` and
+`github.actor`; it does not depend on this variable.
 
 ### 2.2 Repository secrets
 
 | Name | Scope needed | Used by |
 |---|---|---|
 | `SERVER_SSH_KEY` | — | scp + ssh in the `deploy` job |
-| `GHCR_PAT` | `write:packages` | `build` job — pushes images to GHCR |
 | `GHCR_READ_PAT` | `read:packages` only | `deploy` job — the server's `docker login` before `docker compose pull` |
+| `GHCR_PAT` | `read:packages` | Optional fallback for server pulls when `GHCR_READ_PAT` is not set |
 
-**Both GHCR tokens are required**, because the packages are private and
-credentials are needed at each end separately. If `GHCR_READ_PAT` is absent the
-workflow falls back to `GHCR_PAT`, so a single token works — but see the security
-note below.
+The build job pushes with `GITHUB_TOKEN` and `packages: write`; no personal
+write token is needed. The server still needs a repository-scoped read token
+because it pulls the private images outside the GitHub Actions runner.
 
 Generate the SSH pair with:
 
@@ -114,19 +115,21 @@ ssh-keygen -t ed25519 -f cocoper_deploy -N '' -C "github-actions@cocoper"
 ssh-copy-id -i cocoper_deploy.pub deploy@212.47.74.95   # append to authorized_keys
 ```
 
-Create the PATs at **Settings → Developer settings → Personal access tokens →
-Tokens (classic)**. Two separate tokens, not one:
+Create the server pull PAT at **Settings → Developer settings → Personal access
+tokens → Tokens (classic)** with `read:packages`:
 
-> **Why split read from write.** `GHCR_PAT` is only ever handled by GitHub's
-> runner. `GHCR_READ_PAT` is written into `~/.docker/config.json` on your server
+> Keep the server token read-only. `GHCR_READ_PAT` is written into
+> `~/.docker/config.json` on your server
 > (base64, not encrypted). If the server is compromised and that file holds a
 > *write* token, an attacker can push a malicious image to
 > `ghcr.io/maiprosoft/cocoper-backend:prod` and your next deploy ships it to live
 > clients. A read-only token caps the damage at reading your images.
 
-`GITHUB_TOKEN` is supplied automatically and now only needs `contents: read` for
-`actions/checkout` — the workflow no longer asks for `packages: write`, since all
-registry traffic goes through the PATs.
+The package settings must grant this repository Actions access with write
+permission for the build job. If these packages were created outside this
+repository, open each package's **Package settings → Manage Actions access** and
+grant `maiprosoft/cocoper` access. The workflow scopes `packages: write` to the
+build job only.
 
 > The old `github-actions-variables` file in the repository root listed a
 > different, partly obsolete set of names (`DB_CONTAINER_NAME`,
@@ -219,6 +222,12 @@ API after each push. That step could never work and has been removed:
 Keeping them private is also the better outcome: the images are not
 world-readable, and the pull credential is scoped to read-only.
 
+**Troubleshooting `denied` during build login/push.** The build job uses the
+repository's automatically provided `GITHUB_TOKEN`, so no PAT is involved.
+Check that the repository Actions setting allows read and write permissions,
+and that each private package grants this repository Actions access with write
+permission under **Package settings → Manage Actions access**.
+
 **Troubleshooting `unauthorized` on pull.** The failure looks like this, in the
 `Deploy over SSH` step — *not* in the build step, because the push already
 succeeded:
@@ -233,7 +242,7 @@ Work through these in order:
 
 | Check | How |
 |---|---|
-| `GHCR_READ_PAT` (or `GHCR_PAT`) is set as a **repository** secret, not an environment secret | The deploy script reads it before the environment matters. Environment-scoped secrets are invisible to it. |
+| `GHCR_READ_PAT` (or optional `GHCR_PAT`) is set as a **repository** secret, not an environment secret | The deploy script reads it before the environment matters. Environment-scoped secrets are invisible to it. |
 | The token has `read:packages` | A token with only `repo` or `write:packages` still needs `read:packages` to pull. |
 | The token is not expired | Classic PATs expire; an expired token gives exactly this error. |
 | `GHCR_USERNAME` matches the token owner | Defaults to `maiprosoft`. Wrong username = `unauthorized`, not "user not found". |
@@ -305,7 +314,8 @@ with `db/migrate/27_branch_attendance_geofence.sql` and
 `db/migrate/34_customer_receipt_number_organization_scope.sql` and
 `db/migrate/35_sales_order_approval_audit.sql` and
 `db/migrate/36_supplier_code_organization_scope.sql` and
-`db/migrate/37_direct_sale_item_stock_posting.sql`. The migration
+`db/migrate/37_direct_sale_item_stock_posting.sql` and
+`db/migrate/38_customer_code_organization_scope.sql`. The migration
 runner applies these files in lexical order, records each filename in `schema_migrations`, and
 skips them on subsequent deployments. The workflow stages each runner file and
 its shared SQL definition at `db/27_branch_attendance_geofence.sql` and

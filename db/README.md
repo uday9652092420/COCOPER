@@ -48,6 +48,8 @@ following files in dependency order:
     supplier-code constraint while retaining organization-scoped uniqueness
 17. `migrate/37_direct_sale_item_stock_posting.sql` tracks whether direct-sale
     item stock has been deducted
+18. `migrate/38_customer_code_organization_scope.sql` removes the legacy global
+    customer-code constraint while retaining organization-scoped uniqueness
 
 ## Optional / legacy files
 
@@ -151,6 +153,12 @@ following files in dependency order:
   unlinked direct sales are marked as already posted; linked Sales Order
   invoices remain unposted. Fresh deployments receive it through
   `deploy_fresh.sql`; existing databases apply it through the migration runner.
+- `migrate/38_customer_code_organization_scope.sql` removes the legacy global
+  customer-code constraint, matching the organization's code-generation scope.
+  It checks for duplicate customer codes within an organization before applying
+  the change and preserves all customer records. Fresh deployments receive it
+  through `deploy_fresh.sql`; existing databases apply it through the numbered
+  migration runner.
 - `17_labour_loading_amounts.sql` is a legacy script that drops
   `labours.loading_amount`. Do not run it against existing databases. Migration
   28 preserves that column and blocks on conflicting values for manual review.

@@ -104,6 +104,56 @@ export async function listCustomerReceiptsRepo(organizationId?: string | null): 
   return rows as CustomerReceipt[];
 }
 
+export async function getCumulativeCustomerReceiptSummaryRepo(
+  customerId: string,
+  organizationId: string,
+  excludeReceiptId?: string | null,
+): Promise<{ customerId: string; totalInvoices: number; paid: number; outstanding: number }> {
+  const [salesResult, receiptsResult] = await Promise.all([
+    pool.query(
+      `SELECT id, invoice_no, total_amount, sale_date, created_at
+       FROM direct_sales
+       WHERE customer_id = $1 AND organization_id = $2 AND approved = TRUE
+       ORDER BY sale_date ASC, created_at ASC, id ASC`,
+      [customerId, organizationId]
+    ),
+    pool.query(
+      `SELECT invoice_no, amount, invoice_mode
+       FROM customer_receipts
+       WHERE customer_id = $1 AND organization_id = $2
+         AND ($3::text IS NULL OR id <> $3)`,
+      [customerId, organizationId, excludeReceiptId ?? null]
+    ),
+  ]);
+
+  const sales = salesResult.rows;
+  const receipts = receiptsResult.rows;
+  let remainingCumulative = receipts
+    .filter((receipt) => receipt.invoice_mode === 'Cumulative')
+    .reduce((sum, receipt) => sum + Math.max(0, Number(receipt.amount ?? 0)), 0);
+
+  let totalInvoices = 0;
+  let paid = 0;
+  for (const sale of sales) {
+    const total = Math.max(0, Number(sale.total_amount ?? 0));
+    const directPaid = receipts
+      .filter((receipt) => receipt.invoice_no && (receipt.invoice_no === sale.invoice_no || receipt.invoice_no === sale.id))
+      .reduce((sum, receipt) => sum + Math.max(0, Number(receipt.amount ?? 0)), 0);
+    const outstandingBeforeCumulative = Math.max(0, total - directPaid);
+    const cumulativeApplied = Math.min(remainingCumulative, outstandingBeforeCumulative);
+    totalInvoices += total;
+    paid += Math.min(total, directPaid + cumulativeApplied);
+    remainingCumulative = Math.max(0, remainingCumulative - cumulativeApplied);
+  }
+
+  return {
+    customerId,
+    totalInvoices,
+    paid,
+    outstanding: Math.max(0, totalInvoices - paid),
+  };
+}
+
 function formatNextReceiptNo(nextNumber: unknown): string {
   const nextNo = Number(nextNumber ?? 1);
   return `RCP-${String(nextNo).padStart(2, '0')}`;

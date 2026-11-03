@@ -1,5 +1,5 @@
 import { pool } from '../../config/db.js';
-import { approveCustomerReceiptRepo, createCustomerReceiptRepo, deleteCustomerReceiptRepo, getCustomerReceiptsByCustomerRepo, getNextReceiptNoRepo, listCustomerReceiptsRepo, updateCustomerReceiptRepo } from './customerReceipt.repository.js';
+import { approveCustomerReceiptRepo, createCustomerReceiptRepo, deleteCustomerReceiptRepo, getCumulativeCustomerReceiptSummaryRepo, getCustomerReceiptsByCustomerRepo, getNextReceiptNoRepo, listCustomerReceiptsRepo, updateCustomerReceiptRepo } from './customerReceipt.repository.js';
 import type { CreateCustomerReceiptInput, CustomerReceipt, UpdateCustomerReceiptInput } from './customerReceipt.types.js';
 
 function requireOrganizationId(req: any): string {
@@ -130,4 +130,14 @@ export async function approveCustomerReceiptService(req: any): Promise<CustomerR
 export async function getCustomerReceiptsByCustomerService(customerId: string, req: any): Promise<CustomerReceipt[]> {
   const organizationId = requireOrganizationId(req);
   return getCustomerReceiptsByCustomerRepo(customerId, organizationId);
+}
+
+export async function getCumulativeCustomerReceiptSummaryService(
+  customerId: string,
+  req: any,
+  excludeReceiptId?: string | null,
+): Promise<{ customerId: string; totalInvoices: number; paid: number; outstanding: number }> {
+  const organizationId = requireOrganizationId(req);
+  if (!customerId.trim()) throw new Error('Customer is required.');
+  return getCumulativeCustomerReceiptSummaryRepo(customerId, organizationId, excludeReceiptId);
 }

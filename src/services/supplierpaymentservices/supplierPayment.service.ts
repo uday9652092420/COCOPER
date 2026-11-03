@@ -19,6 +19,13 @@ export interface SupplierPaymentResponse {
   createdAt?: string
 }
 
+export interface SupplierCumulativeSummary {
+  supplierId: string
+  totalInvoices: number
+  paid: number
+  outstanding: number
+}
+
 export type SupplierPaymentPayload = Omit<SupplierPaymentResponse, 'id' | 'approved' | 'organizationId' | 'createdAt' | 'supplierName'> & {
   id?: string
   supplierName?: string | null
@@ -36,6 +43,20 @@ export async function getNextSupplierPaymentNo(): Promise<string> {
 
 export async function getSupplierPayments(): Promise<SupplierPaymentResponse[]> {
   return parseResponse<SupplierPaymentResponse[]>(await fetch(`${API}/supplier-payments`, { headers: getOrgHeader() }))
+}
+
+export async function getSupplierCumulativeSummary(
+  supplierId: string,
+  excludePaymentId?: string,
+  signal?: AbortSignal,
+): Promise<SupplierCumulativeSummary> {
+  const query = new URLSearchParams()
+  if (excludePaymentId) query.set('excludePaymentId', excludePaymentId)
+  const suffix = query.size ? `?${query.toString()}` : ''
+  return parseResponse<SupplierCumulativeSummary>(await fetch(
+    `${API}/supplier-payments/cumulative/${encodeURIComponent(supplierId)}${suffix}`,
+    { headers: getOrgHeader(), signal },
+  ))
 }
 
 export async function createSupplierPayment(payload: SupplierPaymentPayload): Promise<SupplierPaymentResponse> {

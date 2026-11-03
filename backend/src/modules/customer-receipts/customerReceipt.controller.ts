@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { approveCustomerReceiptService, createCustomerReceiptService, deleteCustomerReceiptService, getCustomerReceiptsByCustomerService, getCustomerReceiptsService, getNextCustomerReceiptNoService, updateCustomerReceiptService } from './customerReceipt.service.js';
+import { approveCustomerReceiptService, createCustomerReceiptService, deleteCustomerReceiptService, getCumulativeCustomerReceiptSummaryService, getCustomerReceiptsByCustomerService, getCustomerReceiptsService, getNextCustomerReceiptNoService, updateCustomerReceiptService } from './customerReceipt.service.js';
 import { AppError } from '../../utils/AppError.js';
 
 function handleReceiptError(
@@ -77,5 +77,16 @@ export async function getCustomerReceiptsByCustomerHandler(req: Request, res: Re
     res.json({ success: true, data });
   } catch (error: unknown) {
     handleReceiptError(res, error, 'Unable to load customer receipts.');
+  }
+}
+
+export async function getCumulativeCustomerReceiptSummaryHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const customerId = String(req.params.customerId ?? '');
+    const excludeReceiptId = String(req.query.excludeReceiptId ?? '').trim() || null;
+    const data = await getCumulativeCustomerReceiptSummaryService(customerId, req, excludeReceiptId);
+    res.json({ success: true, data });
+  } catch (error: unknown) {
+    handleReceiptError(res, error, 'Unable to load cumulative customer receipt summary.');
   }
 }

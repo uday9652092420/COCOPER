@@ -116,6 +116,75 @@ export async function listSupplierPaymentsHandler(req: Request, res: Response, n
   }
 }
 
+export async function getCumulativeSupplierPaymentSummaryHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const orgId = await organizationId(req);
+    const supplierId = String(req.params.supplierId ?? '').trim();
+    if (!supplierId) throw new AppError('Supplier is required.', 400);
+    const excludePaymentId = String(req.query.excludePaymentId ?? '').trim() || null;
+
+    const [invoiceResult, paymentResult] = await Promise.all([
+      pool.query(
+        `SELECT id, grand_total AS "grandTotal"
+         FROM purchase_invoices
+         WHERE supplier_id = $1 AND organization_id = $2 AND status = 'Approved'
+         ORDER BY invoice_date ASC, created_at ASC, id ASC`,
+        [supplierId, orgId]
+      ),
+      pool.query(
+        `SELECT id, purchase_invoice_id AS "purchaseInvoiceId", amount,
+                invoice_mode AS "invoiceMode"
+         FROM supplier_payments
+         WHERE supplier_id = $1 AND organization_id = $2
+           AND ($3::text IS NULL OR id <> $3)`,
+        [supplierId, orgId, excludePaymentId]
+      ),
+    ]);
+
+    const invoices = invoiceResult.rows;
+    const invoiceIds = new Set(invoices.map((invoice) => String(invoice.id)));
+    const paidByInvoice = new Map<string, number>();
+    let remainingCumulative = 0;
+
+    for (const payment of paymentResult.rows) {
+      const amount = Math.max(0, Number(payment.amount ?? 0));
+      const invoiceId = payment.purchaseInvoiceId ? String(payment.purchaseInvoiceId) : null;
+      if (invoiceId && invoiceIds.has(invoiceId)) {
+        paidByInvoice.set(invoiceId, (paidByInvoice.get(invoiceId) ?? 0) + amount);
+      } else if (payment.invoiceMode === 'Cumulative') {
+        remainingCumulative += amount;
+      }
+    }
+
+    let totalInvoices = 0;
+    let paid = 0;
+    for (const invoice of invoices) {
+      const total = Math.max(0, Number(invoice.grandTotal ?? 0));
+      const directPaid = Math.max(0, paidByInvoice.get(String(invoice.id)) ?? 0);
+      const cumulativeApplied = Math.min(remainingCumulative, Math.max(0, total - directPaid));
+      totalInvoices += total;
+      paid += Math.min(total, directPaid + cumulativeApplied);
+      remainingCumulative = Math.max(0, remainingCumulative - cumulativeApplied);
+    }
+
+    res.json({
+      success: true,
+      data: {
+        supplierId,
+        totalInvoices,
+        paid,
+        outstanding: Math.max(0, totalInvoices - paid),
+      },
+    });
+  } catch (error) {
+    handleError(error, 'Unable to load cumulative supplier payment summary.', next);
+  }
+}
+
 export async function getNextSupplierPaymentNoHandler(req: Request, res: Response, next: NextFunction) {
   try {
     const orgId = await organizationId(req);

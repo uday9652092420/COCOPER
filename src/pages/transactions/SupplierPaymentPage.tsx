@@ -23,9 +23,11 @@ import {
   approveSupplierPayment,
   createSupplierPayment,
   deleteSupplierPayment,
+  getSupplierCumulativeSummary,
   getNextSupplierPaymentNo,
   getSupplierPayments,
   updateSupplierPayment,
+  type SupplierCumulativeSummary,
 } from '../../services/supplierpaymentservices/supplierPayment.service'
 import { useAuthStore } from '../../store/authStore'
 import { usePermissions } from '../../hooks/usePermissions'
@@ -139,6 +141,7 @@ const SupplierPaymentPage: React.FC = () => {
   const [confirmDelete, setConfirmDelete] = useState<SupplierPayment | null>(null)
   const [supplierOptions, setSupplierOptions] = useState<SupplierResponse[]>([])
   const [purchaseInvoiceOptions, setPurchaseInvoiceOptions] = useState<PurchaseInvoiceDTO[]>([])
+  const [cumulativeSupplierSummary, setCumulativeSupplierSummary] = useState<SupplierCumulativeSummary | null>(null)
   const [attachments, setAttachments] = useState<SupplierPaymentAttachment[]>([])
   const attachmentInputRef = useRef<HTMLInputElement | null>(null)
   const dateInputRef = useRef<HTMLInputElement | null>(null)
@@ -607,20 +610,32 @@ const SupplierPaymentPage: React.FC = () => {
       : Math.max(0, outstandingBefore - Number(watchedAmount || 0))
   }, [outstandingBefore, viewing, watchedAmount])
 
-  const cumulativeSupplierSummary = useMemo(() => {
-    if (!watchedSupplierId) return { total: 0, paid: 0, outstanding: 0 }
+  useEffect(() => {
+    if (!watchedSupplierId || watchedInvoiceMode !== 'Cumulative') {
+      setCumulativeSupplierSummary(null)
+      return
+    }
 
-    const total = supplierInvoiceBalances.reduce((sum, entry) => sum + entry.total, 0)
-    const paid = Math.min(total, supplierInvoiceBalances.reduce((sum, entry) => sum + entry.paid, 0))
+    const controller = new AbortController()
+    const excludePaymentId = editing && !viewing ? editing.id : undefined
+    setCumulativeSupplierSummary(null)
+    void getSupplierCumulativeSummary(watchedSupplierId, excludePaymentId, controller.signal)
+      .then(setCumulativeSupplierSummary)
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        console.error(error)
+        toast.error(error instanceof Error ? error.message : t('Unable to load cumulative supplier payment summary.'))
+      })
 
-    return { total, paid, outstanding: Math.max(0, total - paid) }
-  }, [supplierInvoiceBalances, watchedSupplierId])
+    return () => controller.abort()
+  }, [editing, records, t, viewing, watchedInvoiceMode, watchedSupplierId])
 
   const cumulativeOutstandingAfter = useMemo(() => {
+    if (!cumulativeSupplierSummary) return null
     return viewing
       ? cumulativeSupplierSummary.outstanding
       : Math.max(0, cumulativeSupplierSummary.outstanding - Number(watchedAmount || 0))
-  }, [cumulativeSupplierSummary.outstanding, viewing, watchedAmount])
+  }, [cumulativeSupplierSummary, viewing, watchedAmount])
 
   return (
     <div>
@@ -770,9 +785,9 @@ const SupplierPaymentPage: React.FC = () => {
                     <option value="Invoice by Invoice">{t('Invoice by Invoice')}</option>
                     <option value="Cumulative">{t('Cumulative')}</option>
                   </select>
-                  {watchedInvoiceMode === 'Cumulative' && watchedSupplierId ? (
+                  {watchedInvoiceMode === 'Cumulative' && cumulativeSupplierSummary ? (
                     <p className="mt-1 text-[11px] text-slate-600">
-                      {t('Total Invoices:')} <span className="font-medium">{formatRoundedCurrency(cumulativeSupplierSummary.total)}</span>
+                      {t('Total Invoices:')} <span className="font-medium">{formatRoundedCurrency(cumulativeSupplierSummary.totalInvoices)}</span>
                       {' • '}
                       Paid: <span className="font-medium text-slate-700">{formatRoundedCurrency(cumulativeSupplierSummary.paid)}</span>
                       {' • '}
@@ -860,7 +875,7 @@ const SupplierPaymentPage: React.FC = () => {
                       </span>
                     </p>
                   ) : null}
-                  {watchedInvoiceMode === 'Cumulative' && watchedSupplierId ? (
+                  {watchedInvoiceMode === 'Cumulative' && cumulativeOutstandingAfter !== null ? (
                     <p className="mt-1 text-[11px] text-slate-600">
                       Outstanding after this payment:{' '}
                       <span className="font-semibold text-emerald-700">

@@ -3,6 +3,7 @@ import { requireModulePermission } from '../../middleware/modulePermission.js';
 import {
   createCustomerReceiptHandler,
   deleteCustomerReceiptHandler,
+  getCumulativeCustomerReceiptSummaryHandler,
   getCustomerReceiptsByCustomerHandler,
   getNextCustomerReceiptNoHandler,
   listCustomerReceiptsHandler,
@@ -14,6 +15,7 @@ const router = Router();
 
 router.get('/', requireModulePermission('customer-receipt', 'read'), listCustomerReceiptsHandler);
 router.get('/next-no', requireModulePermission('customer-receipt', 'read'), getNextCustomerReceiptNoHandler);
+router.get('/cumulative/:customerId', requireModulePermission('customer-receipt', 'read'), getCumulativeCustomerReceiptSummaryHandler);
 router.get('/customer/:customerId', requireModulePermission('customer-receipt', 'read'), getCustomerReceiptsByCustomerHandler);
 router.post('/', requireModulePermission('customer-receipt', 'create'), createCustomerReceiptHandler);
 router.put('/:id', requireModulePermission('customer-receipt', 'edit'), updateCustomerReceiptHandler);

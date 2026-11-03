@@ -4,6 +4,7 @@ import {
   approveSupplierPaymentHandler,
   createSupplierPaymentHandler,
   deleteSupplierPaymentHandler,
+  getCumulativeSupplierPaymentSummaryHandler,
   getNextSupplierPaymentNoHandler,
   listSupplierPaymentsHandler,
   updateSupplierPaymentHandler,
@@ -13,6 +14,7 @@ const router = Router();
 
 router.get('/', requireModulePermission('supplier-payment', 'read'), listSupplierPaymentsHandler);
 router.get('/next-no', requireModulePermission('supplier-payment', 'read'), getNextSupplierPaymentNoHandler);
+router.get('/cumulative/:supplierId', requireModulePermission('supplier-payment', 'read'), getCumulativeSupplierPaymentSummaryHandler);
 router.post('/', requireModulePermission('supplier-payment', 'create'), createSupplierPaymentHandler);
 router.put('/:id', requireModulePermission('supplier-payment', 'edit'), updateSupplierPaymentHandler);
 router.post('/:id/approve', requireModulePermission('supplier-payment', 'approve'), approveSupplierPaymentHandler);

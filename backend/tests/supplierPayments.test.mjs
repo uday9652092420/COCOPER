@@ -22,6 +22,7 @@ const [
 
 const originalQuery = pool.query;
 let payments;
+let invoices;
 let forceUniqueViolation;
 
 const orgAToken = generateAuthToken({
@@ -62,11 +63,35 @@ function paymentFromValues(values) {
 
 function configurePaymentStore() {
   payments = [];
+  invoices = [];
   forceUniqueViolation = false;
   pool.query = async (query, values = []) => {
     const sql = typeof query === 'string' ? query : query.text;
     if (sql.includes('FROM auth_sessions')) return { rows: [{}], rowCount: 1 };
-    if (sql.includes('FROM purchase_invoices')) return { rows: [], rowCount: 0 };
+    if (sql.includes('FROM purchase_invoices')) {
+      const rows = invoices.filter((invoice) => invoice.supplierId === values[0]
+        && invoice.organizationId === values[1]);
+      return { rows, rowCount: rows.length };
+    }
+
+    if (
+      sql.includes('FROM supplier_payments')
+      && sql.includes('supplier_id = $1')
+      && sql.includes('organization_id = $2')
+      && sql.includes('invoice_mode')
+    ) {
+      const rows = payments
+        .filter((payment) => payment.supplierId === values[0]
+          && payment.organizationId === values[1]
+          && (!values[2] || payment.id !== values[2]))
+        .map((payment) => ({
+          id: payment.id,
+          purchaseInvoiceId: payment.purchaseInvoiceId,
+          amount: payment.amount,
+          invoiceMode: payment.invoiceMode,
+        }));
+      return { rows, rowCount: rows.length };
+    }
 
     if (
       sql.includes('FROM supplier_payments')
@@ -305,6 +330,48 @@ test('preserves create, list, edit, and approval workflows within organization s
     });
     assert.equal(approved.status, 200);
     assert.equal((await approved.json()).data.approved, true);
+  } finally {
+    await api.close();
+  }
+});
+
+test('returns organization-scoped cumulative invoice, paid, and outstanding totals', async () => {
+  invoices = [
+    { id: 'invoice-1', supplierId: 'supplier-a', organizationId: 'org-a', grandTotal: 1000 },
+    { id: 'invoice-2', supplierId: 'supplier-a', organizationId: 'org-a', grandTotal: 500 },
+    { id: 'foreign-invoice', supplierId: 'supplier-a', organizationId: 'org-b', grandTotal: 9000 },
+  ];
+  payments = [
+    { id: 'direct', supplierId: 'supplier-a', organizationId: 'org-a', purchaseInvoiceId: 'invoice-1', amount: 200, invoiceMode: 'Invoice by Invoice' },
+    { id: 'cumulative', supplierId: 'supplier-a', organizationId: 'org-a', purchaseInvoiceId: null, amount: 300, invoiceMode: 'Cumulative' },
+    { id: 'current', supplierId: 'supplier-a', organizationId: 'org-a', purchaseInvoiceId: null, amount: 100, invoiceMode: 'Cumulative' },
+    { id: 'foreign-payment', supplierId: 'supplier-a', organizationId: 'org-b', purchaseInvoiceId: null, amount: 8000, invoiceMode: 'Cumulative' },
+  ];
+
+  const api = await startSupplierPaymentApi();
+  try {
+    const response = await fetch(`${api.baseUrl}/cumulative/supplier-a`, {
+      headers: headers(orgAToken, 'org-a'),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).data, {
+      supplierId: 'supplier-a',
+      totalInvoices: 1500,
+      paid: 600,
+      outstanding: 900,
+    });
+
+    const excludingCurrent = await fetch(
+      `${api.baseUrl}/cumulative/supplier-a?excludePaymentId=current`,
+      { headers: headers(orgAToken, 'org-a') },
+    );
+    assert.equal(excludingCurrent.status, 200);
+    assert.deepEqual((await excludingCurrent.json()).data, {
+      supplierId: 'supplier-a',
+      totalInvoices: 1500,
+      paid: 500,
+      outstanding: 1000,
+    });
   } finally {
     await api.close();
   }

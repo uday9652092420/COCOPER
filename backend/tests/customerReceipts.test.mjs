@@ -45,6 +45,31 @@ function createReceiptDatabase({
 
   pool.query = async (query, values = []) => {
     const sql = typeof query === 'string' ? query : query.text;
+    if (sql.includes('SELECT id, invoice_no, total_amount, sale_date, created_at')) {
+      const rows = directSales
+        .filter((sale) => sale.customer_id === values[0]
+          && sale.organization_id === values[1]
+          && sale.approved === true)
+        .map(({ id, invoice_no, total_amount, sale_date, created_at }) => ({
+          id,
+          invoice_no,
+          total_amount,
+          sale_date,
+          created_at,
+        }));
+      return { rows, rowCount: rows.length };
+    }
+    if (
+      sql.includes('SELECT invoice_no, amount, invoice_mode')
+      && sql.includes('id <> $3')
+    ) {
+      const rows = receipts
+        .filter((receipt) => receipt.customer_id === values[0]
+          && receipt.organization_id === values[1]
+          && (!values[2] || receipt.id !== values[2]))
+        .map(({ invoice_no, amount, invoice_mode }) => ({ invoice_no, amount, invoice_mode }));
+      return { rows, rowCount: rows.length };
+    }
     if (sql.includes('FROM direct_sales') && sql.includes('invoice_no = $1')) {
       const sale = directSales.find((candidate) =>
         candidate.invoice_no === values[0] &&
@@ -361,6 +386,46 @@ test('receipt creation updates invoice outstanding balance and remains visible t
   assert.equal(database.directSales[0].outstanding_amount, 5000);
   assert.deepEqual(database.customerUpdates, [{ id: 'sale-a', outstanding: 5000, paid: false }]);
   assert.deepEqual(listed, [created]);
+});
+
+test('cumulative customer receipt summary is organization-scoped and supports excluding an edited receipt', async () => {
+  createReceiptDatabase({
+    directSales: [
+      { id: 'sale-1', invoice_no: 'SO-01', customer_id: 'customer-a', organization_id: 'org-a', approved: true, total_amount: 1000, sale_date: '2026-10-20' },
+      { id: 'sale-2', invoice_no: 'SO-02', customer_id: 'customer-a', organization_id: 'org-a', approved: true, total_amount: 500, sale_date: '2026-10-21' },
+      { id: 'foreign-sale', invoice_no: 'SO-03', customer_id: 'customer-a', organization_id: 'org-b', approved: true, total_amount: 9000, sale_date: '2026-10-22' },
+      { id: 'draft-sale', invoice_no: 'SO-04', customer_id: 'customer-a', organization_id: 'org-a', approved: false, total_amount: 8000, sale_date: '2026-10-23' },
+    ],
+    receipts: [
+      { id: 'direct', customer_id: 'customer-a', organization_id: 'org-a', invoice_no: 'SO-01', invoice_mode: 'Invoice by Invoice', amount: 200 },
+      { id: 'cumulative', customer_id: 'customer-a', organization_id: 'org-a', invoice_no: null, invoice_mode: 'Cumulative', amount: 300 },
+      { id: 'current', customer_id: 'customer-a', organization_id: 'org-a', invoice_no: null, invoice_mode: 'Cumulative', amount: 100 },
+      { id: 'foreign-receipt', customer_id: 'customer-a', organization_id: 'org-b', invoice_no: null, invoice_mode: 'Cumulative', amount: 8000 },
+    ],
+  });
+
+  const summary = await receiptService.getCumulativeCustomerReceiptSummaryService(
+    'customer-a',
+    requestFor('org-a'),
+  );
+  const editSummary = await receiptService.getCumulativeCustomerReceiptSummaryService(
+    'customer-a',
+    requestFor('org-a'),
+    'current',
+  );
+
+  assert.deepEqual(summary, {
+    customerId: 'customer-a',
+    totalInvoices: 1500,
+    paid: 600,
+    outstanding: 900,
+  });
+  assert.deepEqual(editSummary, {
+    customerId: 'customer-a',
+    totalInvoices: 1500,
+    paid: 500,
+    outstanding: 1000,
+  });
 });
 
 test('forward migration guards scoped duplicates and replaces only the legacy global constraint', async () => {

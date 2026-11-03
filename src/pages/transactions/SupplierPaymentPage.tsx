@@ -356,7 +356,7 @@ const SupplierPaymentPage: React.FC = () => {
    */
   const openEdit = (row: SupplierPayment & { attachmentNames?: string | null; attachmentFiles?: string | null }, readOnly = false) => {
     setEditing(row)
-    setViewing(readOnly)
+    setViewing(readOnly || row.approved === true)
     let names: string[] = []
     let files: string[] = []
     try { names = row.attachmentNames ? JSON.parse(row.attachmentNames) : [] } catch { names = [] }
@@ -480,10 +480,15 @@ const SupplierPaymentPage: React.FC = () => {
     setAttachments((current) => [...current, ...encodedFiles])
   }
 
-  const handleApprove = async (row: SupplierPayment) => {
+  const handleApprove = async (row: SupplierPayment, makeReadOnlyOnSuccess = false) => {
     try {
       await approveSupplierPayment(row.id)
-      setRecords(records.map((payment) => payment.id === row.id ? { ...payment, approved: true } : payment))
+      const approvedPayment = { ...row, approved: true }
+      setRecords((current) => current.map((payment) => payment.id === row.id ? approvedPayment : payment))
+      if (makeReadOnlyOnSuccess) {
+        setEditing(approvedPayment)
+        setViewing(true)
+      }
       toast.success(t('Supplier payment {{paymentNumber}} approved.', { paymentNumber: row.paymentNumber }))
     } catch (error) {
       toast.error(error instanceof Error ? error.message: t('Unable to approve supplier payment.'))
@@ -513,6 +518,13 @@ const SupplierPaymentPage: React.FC = () => {
     [purchaseInvoiceOptions, watchedSupplierId]
   )
 
+  const paymentsForBalance = useMemo(
+    () => editing && !viewing
+      ? records.filter((payment) => payment.id !== editing.id)
+      : records,
+    [editing, records, viewing]
+  )
+
   const supplierInvoiceBalances = useMemo(() => {
     if (!watchedSupplierId) return []
 
@@ -523,7 +535,7 @@ const SupplierPaymentPage: React.FC = () => {
     const paidByInvoice = new Map<string, number>()
     let cumulativePaid = 0
 
-    records
+    paymentsForBalance
       .filter((payment) => payment.supplierId === watchedSupplierId)
       .forEach((payment) => {
         const amount = toCents(payment.amount)
@@ -544,7 +556,7 @@ const SupplierPaymentPage: React.FC = () => {
       const outstanding = Math.max(0, total - paid)
       return { invoice, total: fromCents(total), paid: fromCents(paid), outstanding: fromCents(outstanding) }
     })
-  }, [approvedInvoicesForSupplier, records, watchedSupplierId])
+  }, [approvedInvoicesForSupplier, paymentsForBalance, watchedSupplierId])
 
   /**
    * @description Show approved invoices that still have an outstanding balance.
@@ -600,7 +612,7 @@ const SupplierPaymentPage: React.FC = () => {
     const paid = Math.min(total, supplierInvoiceBalances.reduce((sum, entry) => sum + entry.paid, 0))
 
     return { total, paid, outstanding: Math.max(0, total - paid) }
-  }, [records, supplierInvoiceBalances, watchedSupplierId])
+  }, [supplierInvoiceBalances, watchedSupplierId])
 
   const cumulativeOutstandingAfter = useMemo(() => {
     return Math.max(0, cumulativeSupplierSummary.outstanding - Number(watchedAmount || 0))
@@ -771,6 +783,7 @@ const SupplierPaymentPage: React.FC = () => {
                     {t('Purchase Invoice (optional)')}
                   </label>
                   <select
+                    disabled={viewing}
                     className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs"
                     {...register('purchaseInvoiceId')}
                   >
@@ -801,6 +814,7 @@ const SupplierPaymentPage: React.FC = () => {
                     {t('Payment Mode')}
                   </label>
                   <select
+                    disabled={viewing}
                     className="w-full rounded-full border border-slate-200 px-3 py-1.5"
                     {...register('paymentMode', { required: true })}
                   >
@@ -864,7 +878,7 @@ const SupplierPaymentPage: React.FC = () => {
                   onDragOver={(event) => event.preventDefault()}
                   onDrop={(event) => {
                     event.preventDefault()
-                    handleAttachmentSelection(event.dataTransfer.files)
+                    if (!viewing) handleAttachmentSelection(event.dataTransfer.files)
                   }}
                   className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-2"
                 >
@@ -905,11 +919,16 @@ const SupplierPaymentPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="mt-3 flex justify-end border-t border-slate-100 pt-3 text-xs">
+              <div className="mt-3 flex justify-end gap-2 border-t border-slate-100 pt-3 text-xs">
+                {!viewing && editing && canApprove ? <button
+                  type="button"
+                  onClick={() => { void handleApprove(editing, true) }}
+                  className="rounded-full bg-emerald-600 px-4 py-1.5 font-semibold text-white shadow-sm hover:bg-emerald-700"
+                >{t('Approve')}</button> : null}
                 {!viewing ? <button
                   type="submit"
                   className="rounded-full bg-[#2E7D32] px-4 py-1.5 font-semibold text-white shadow-sm hover:bg-[#256427]"
-                >{t('Save')}</button> : null}
+                >{editing ? t('Save Changes') : t('Save')}</button> : null}
               </div>
             </form>
           </div>

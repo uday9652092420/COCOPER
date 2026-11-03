@@ -371,8 +371,11 @@ const CustomerReceiptPage: React.FC = () => {
 
   const customerInvoiceBalances = useMemo(() => {
     if (!watchedCustomerId) return []
-    return resolveCustomerInvoiceBalances(watchedCustomerId, directSales, records)
-  }, [directSales, records, watchedCustomerId])
+    const receiptsForBalance = editing && !viewing
+      ? records.filter((receipt) => receipt.id !== editing.id)
+      : records
+    return resolveCustomerInvoiceBalances(watchedCustomerId, directSales, receiptsForBalance)
+  }, [directSales, editing, records, viewing, watchedCustomerId])
 
   const invoicesForCustomer = useMemo(() => {
     if (!watchedCustomerId) return []
@@ -459,7 +462,7 @@ const CustomerReceiptPage: React.FC = () => {
 
   const openEdit = (row: CustomerReceiptRow) => {
     setEditing(row)
-    setViewing(false)
+    setViewing(row.approved === true)
     setAttachmentPreviewUrl(null)
     setAttachmentFileInfo(null)
     let attachmentNames: string[] = []
@@ -596,7 +599,7 @@ const CustomerReceiptPage: React.FC = () => {
     }
   }
 
-  const handleApprove = async (row: CustomerReceiptRow) => {
+  const handleApprove = async (row: CustomerReceiptRow, makeReadOnlyOnSuccess = false) => {
     try {
       const response = await fetch(`${API}/customer-receipts/${row.id}/approve`, {
         method: 'POST',
@@ -604,8 +607,13 @@ const CustomerReceiptPage: React.FC = () => {
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.message ?? 'Unable to approve receipt')
+      const approvedReceipt = { ...row, approved: true }
+      setRecords((current) => current.map((receipt) => receipt.id === row.id ? approvedReceipt : receipt))
+      if (makeReadOnlyOnSuccess) {
+        setEditing(approvedReceipt)
+        setViewing(true)
+      }
       toast.success(t('Receipt {{receiptNumber}} approved.', { receiptNumber: row.receipt_no }))
-      await loadData()
     } catch (error) {
       toast.error(error instanceof Error ? error.message: t('Unable to approve receipt.'))
     }
@@ -887,7 +895,7 @@ const CustomerReceiptPage: React.FC = () => {
               <div>
                 <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Payment Screenshot')}</label>
                 <div
-                  onClick={() => attachmentInputRef.current?.click()}
+                  onClick={() => { if (!viewing) attachmentInputRef.current?.click() }}
                   onDragOver={(event) => {
                     event.preventDefault()
                     setIsDraggingAttachment(true)
@@ -896,7 +904,7 @@ const CustomerReceiptPage: React.FC = () => {
                   onDrop={(event) => {
                     event.preventDefault()
                     setIsDraggingAttachment(false)
-                    handleAttachmentSelection(event.dataTransfer.files)
+                    if (!viewing) handleAttachmentSelection(event.dataTransfer.files)
                   }}
                   className={`cursor-pointer rounded-full border border-slate-200 bg-slate-50 px-3 py-2 ${isDraggingAttachment ? 'border-green-400 bg-green-50' : ''}`}
                 >
@@ -999,8 +1007,13 @@ const CustomerReceiptPage: React.FC = () => {
                 <input className="w-full rounded-full border border-slate-200 px-3 py-1.5" {...register('remarks')} />
               </div>
 
-              <div className="mt-3 flex items-center justify-end border-t border-slate-100 pt-3 text-xs">
-                {!viewing ? <button type="submit" className="rounded-full bg-green-600 px-4 py-1.5 font-semibold text-white shadow-sm hover:bg-green-700">{editing ? 'Save Changes' : 'Save'}</button> : null}
+              <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-100 pt-3 text-xs">
+                {!viewing && editing && canApprove ? <button
+                  type="button"
+                  onClick={() => { void handleApprove(editing, true) }}
+                  className="rounded-full bg-emerald-600 px-4 py-1.5 font-semibold text-white shadow-sm hover:bg-emerald-700"
+                >{t('Approve')}</button> : null}
+                {!viewing ? <button type="submit" className="rounded-full bg-green-600 px-4 py-1.5 font-semibold text-white shadow-sm hover:bg-green-700">{editing ? t('Save Changes') : t('Save')}</button> : null}
               </div>
               </fieldset>
             </form>

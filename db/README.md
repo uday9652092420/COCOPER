@@ -44,6 +44,8 @@ following files in dependency order:
     organization-scoped customer-receipt number uniqueness
 15. `migrate/35_sales_order_approval_audit.sql` for Sales Order approval and
     update audit columns
+16. `migrate/36_supplier_code_organization_scope.sql` removes the legacy global
+    supplier-code constraint while retaining organization-scoped uniqueness
 
 ## Optional / legacy files
 
@@ -136,6 +138,12 @@ following files in dependency order:
   through `deploy_fresh.sql`; existing databases must apply it through
   `migrate/run-migrations.sh` before starting the updated backend. The migration
   uses `ADD COLUMN IF NOT EXISTS` and does not change existing Sales Order rows.
+- `migrate/36_supplier_code_organization_scope.sql` removes the legacy global
+  supplier-code constraint, matching the organization's code-generation scope.
+  It checks for duplicate supplier codes within an organization before applying
+  the change and preserves all supplier records. Fresh deployments receive it
+  through `deploy_fresh.sql`; existing databases apply it through the numbered
+  migration runner.
 - `17_labour_loading_amounts.sql` is a legacy script that drops
   `labours.loading_amount`. Do not run it against existing databases. Migration
   28 preserves that column and blocks on conflicting values for manual review.

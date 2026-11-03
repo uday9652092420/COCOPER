@@ -303,7 +303,8 @@ with `db/migrate/27_branch_attendance_geofence.sql` and
 `db/migrate/30_startup_schema_compatibility.sql` and
 `db/migrate/33_supplier_payment_number_organization_scope.sql` and
 `db/migrate/34_customer_receipt_number_organization_scope.sql` and
-`db/migrate/35_sales_order_approval_audit.sql`. The migration
+`db/migrate/35_sales_order_approval_audit.sql` and
+`db/migrate/36_supplier_code_organization_scope.sql`. The migration
 runner applies these files in lexical order, records each filename in `schema_migrations`, and
 skips them on subsequent deployments. The workflow stages each runner file and
 its shared SQL definition at `db/27_branch_attendance_geofence.sql` and

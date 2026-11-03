@@ -45,3 +45,4 @@
 \ir migrate/33_supplier_payment_number_organization_scope.sql
 \ir migrate/34_customer_receipt_number_organization_scope.sql
 \ir migrate/35_sales_order_approval_audit.sql
+\ir migrate/36_supplier_code_organization_scope.sql

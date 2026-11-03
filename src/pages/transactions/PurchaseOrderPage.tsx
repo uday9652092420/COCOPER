@@ -101,6 +101,10 @@ const roundValue = (value: number, digits = 0): number => {
   return Math.round(value * factor) / factor
 }
 
+const isPurchaseOrderInvoiced = (order: PurchaseOrder): boolean =>
+  String(order.status) === 'Invoiced' ||
+  ('purchaseOrderInvoiceStatus' in order && order.purchaseOrderInvoiceStatus === true)
+
 const calculateBaseCost = (amount: number, pieces: number): number =>
   pieces > 0 ? roundValue(amount / pieces, 2) : 0
 
@@ -2219,13 +2223,11 @@ const PurchaseOrderPage: React.FC = () => {
         <RowActions
           row={row}
           onView={(r) => setViewing(r)}
-          onEdit={canEdit ? openEdit : undefined}
+          onEdit={canEdit && !isPurchaseOrderInvoiced(row) ? openEdit : undefined}
           onPrint={canPrint ? (row) => setPrintSelection(row) : undefined}
-          onApprove={canApprove ? approveOrder : undefined}
-          onDelete={((row as unknown) as { status: string; purchaseOrderInvoiceStatus?: boolean }).status !== 'Approved' &&
-          ((row as unknown) as { status: string; purchaseOrderInvoiceStatus?: boolean }).status !== 'Invoiced' &&
-          !((row as unknown) as { status: string; purchaseOrderInvoiceStatus?: boolean }).purchaseOrderInvoiceStatus
-            && canDelete ? (r) => setConfirmDelete(r)
+          onApprove={canApprove && !isPurchaseOrderInvoiced(row) ? approveOrder : undefined}
+          onDelete={row.status !== 'Approved' &&
+          !isPurchaseOrderInvoiced(row) && canDelete ? (r) => setConfirmDelete(r)
             : undefined}
         />
       ),

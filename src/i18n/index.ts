@@ -14,10 +14,10 @@ const catalogs = [
 
 export const supportedLanguages = ['en', 'te', 'ta', 'kn', 'hi'] as const
 
-export type AppLanguage = (typeof supportedLanguages)[number]
+export type AppLanguage = string
 
 const isSupportedLanguage = (value: string | null): value is AppLanguage =>
-  Boolean(value && supportedLanguages.includes(value as AppLanguage))
+  Boolean(value && /^[a-z]{2,3}([_-][a-zA-Z0-9]+)*$/.test(value))
 
 const storedLanguage =
   typeof localStorage === 'undefined'

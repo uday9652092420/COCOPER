@@ -5,6 +5,7 @@
 
 import { create } from 'zustand'
 import i18n, { type AppLanguage } from '../i18n'
+import { getResourceTranslations } from '../services/resourceservices/resources.service'
 
 /**
  * @description Supported language codes.
@@ -22,7 +23,7 @@ interface UIState {
 }
 
 const isLanguageCode = (value: string): value is LanguageCode =>
-  value === 'en' || value === 'te' || value === 'ta' || value === 'kn' || value === 'hi'
+  /^[a-z]{2,3}([_-][a-zA-Z0-9]+)*$/.test(value)
 
 /**
  * @description Zustand store for layout and language preferences.
@@ -42,6 +43,12 @@ export const useUIStore = create<UIState>((set) => ({
   })(),
   toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
   setLanguage: async (language: LanguageCode) => {
+    try {
+      const translations = await getResourceTranslations(language)
+      i18n.addResourceBundle(language, 'translation', translations, true, true)
+    } catch (error) {
+      console.warn('Unable to load organization language resources.', error)
+    }
     await i18n.changeLanguage(language)
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem('cocoper_language', language)

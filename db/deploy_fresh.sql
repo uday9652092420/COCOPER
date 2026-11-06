@@ -48,3 +48,6 @@
 \ir migrate/36_supplier_code_organization_scope.sql
 \ir migrate/37_direct_sale_item_stock_posting.sql
 \ir migrate/38_customer_code_organization_scope.sql
+\ir migrate/39_resource_labels.sql
+\ir migrate/40_admin_resource_permissions.sql
+\ir migrate/41_split_resources_and_metadata.sql

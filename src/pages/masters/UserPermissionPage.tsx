@@ -69,6 +69,10 @@ const permissionSections: { title: string; codes: string[] }[] = [
       'outstanding',
     ],
   },
+  {
+    title: 'SETTINGS',
+    codes: ['resources'],
+  },
 ]
 
 const UserPermissionPage: React.FC = () => {

@@ -36,6 +36,7 @@ import LabourAttendanceReportPage from './pages/reports/LabourAttendanceReportPa
 import PendingDispatchReportPage from './pages/reports/PendingDispatchReportPage'
 import ProfitLossStatementPage from './pages/reports/ProfitLossStatementPage'
 import OutstandingReportPage from './pages/reports/OutstandingReportPage'
+import ResourcesPage from './pages/settings/ResourcesPage'
 import BagPurchasePage from './pages/masters/BagPurchasePage'
 import OrganizationMasterPage from './pages/masters/OrganizationMasterPage'
 import RolesMasterPage from './pages/masters/RolesMasterPage'
@@ -122,6 +123,7 @@ export default function App() {
           <Route path="reports/pending-dispatch" element={<PermissionGuard module="pending-dispatch"><PendingDispatchReportPage /></PermissionGuard>} />
           <Route path="reports/profit-loss" element={<PermissionGuard module="profit-loss"><ProfitLossStatementPage /></PermissionGuard>} />
           <Route path="reports/outstanding" element={<PermissionGuard module="outstanding"><OutstandingReportPage /></PermissionGuard>} />
+          <Route path="settings/resources" element={<PermissionGuard module="resources"><ResourcesPage /></PermissionGuard>} />
         </Route>
 
         <Route path="*" element={<NotFoundPage />} />

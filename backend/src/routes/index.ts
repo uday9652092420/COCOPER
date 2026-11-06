@@ -25,6 +25,7 @@ import loadingDispatchRoutes from "../modules/loading-dispatch/loadingDispatch.r
 import cashBankExpenseRoutes from "../modules/cash-bank-expenses/cashBankExpense.routes.js";
 import profitLossRoutes from "../modules/profit-loss/profitLoss.routes.js";
 import mobileRoutes from "../modules/mobile/mobile.routes.js";
+import resourcesRoutes from "../modules/resources/resources.routes.js";
 import { requireMobileAppCapability } from '../middleware/mobileAppCapability.js';
 
 const router = Router();
@@ -90,4 +91,5 @@ router.use("/loading-dispatch", loadingDispatchRoutes);
 router.use("/cash-bank-expenses", cashBankExpenseRoutes);
 router.use("/profit-loss", profitLossRoutes);
 router.use("/mobile", mobileRoutes);
+router.use("/resources", resourcesRoutes);
 export default router;

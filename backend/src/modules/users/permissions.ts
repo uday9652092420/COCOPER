@@ -49,6 +49,7 @@ export const PERMISSION_MODULES: PermissionModule[] = [
   { code: 'pending-dispatch', name: 'Pending Dispatch' },
   { code: 'profit-loss', name: 'Profit & Loss Statement' },
   { code: 'outstanding', name: 'Outstanding' },
+  { code: 'resources', name: 'Resources' },
 ];
 
 export const PERMISSION_ACTIONS: PermissionAction[] = [

@@ -19,6 +19,8 @@ import {
   FileText,
   ClipboardList,
   BarChart3,
+  Settings,
+  Languages,
 } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
@@ -97,6 +99,10 @@ const reportItems: NavItem[] = [
   { to: '/reports/profit-loss', label: 'Profit & Loss Statement', icon: <BarChart3 className="h-4 w-4" />, module: 'profit-loss' },
 ]
 
+const settingItems: NavItem[] = [
+  { to: '/settings/resources', label: 'Resources', icon: <Languages className="h-4 w-4" />, module: 'resources' },
+]
+
 /**
  * @function isItemActive
  * @description Checks if a navigation item is active for the current path.
@@ -118,6 +124,7 @@ export const Sidebar: React.FC = () => {
   const visibleMasters = masterItems.filter((item) => can(item.module, 'read'))
   const visibleTransactions = transactionItems.filter((item) => can(item.module, 'read'))
   const visibleReports = reportItems.filter((item) => can(item.module, 'read'))
+  const visibleSettings = settingItems.filter((item) => can(item.module, 'read'))
 
   const baseItemClasses =
     'group flex items-center gap-2 rounded-full px-3 py-2 text-xs font-medium transition-colors'
@@ -144,12 +151,64 @@ export const Sidebar: React.FC = () => {
       </div> */}
 
       <nav className="flex-1 space-y-4 overflow-y-auto px-2">
+          {visibleSettings.length > 0 && (
+            <div className="space-y-1">
+              {!sidebarCollapsed && (
+                <p className="flex items-center gap-1 px-3 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                  <Settings className="h-3 w-3" />{t('Settings')}
+                </p>
+              )}
+              {visibleSettings.map((item) => {
+                const active = isItemActive(location.pathname, item.to)
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    className={`${baseItemClasses} ${
+                      active ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'
+                    }`}
+                    title={sidebarCollapsed ? t(item.label) : undefined}
+                  >
+                    <span className={`${baseIconClasses} ${
+                      active ? 'border-emerald-500/60 bg-emerald-50 text-emerald-700' : ''
+                    }`}>
+                      {item.icon}
+                    </span>
+                    {!sidebarCollapsed && <span>{t(item.label)}</span>}
+                  </Link>
+                )
+              })}
+            </div>
+          )}
+
         {/* Primary */}
         <div className="space-y-1">
           {!sidebarCollapsed && (
             <p className="px-3 text-[10px] font-semibold uppercase tracking-wide text-slate-400">{t('Main')}</p>
           )}
-          {visiblePrimary.map((item) => {
+          {visiblePrimary.filter((item) => item.module === 'dashboard').map((item) => {
+            const active = isItemActive(location.pathname, item.to)
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                className={`${baseItemClasses} ${
+                  active ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'
+                }`}
+                title={sidebarCollapsed ? t(item.label) : undefined}
+              >
+                <span
+                  className={`${baseIconClasses} ${
+                    active ? 'border-emerald-500/60 bg-emerald-50 text-emerald-700' : ''
+                  }`}
+                >
+                  {item.icon}
+                </span>
+                {!sidebarCollapsed && <span>{t(item.label)}</span>}
+              </Link>
+            )
+          })}
+          {visiblePrimary.filter((item) => item.module !== 'dashboard').map((item) => {
             const active = isItemActive(location.pathname, item.to)
             return (
               <Link
@@ -231,6 +290,7 @@ export const Sidebar: React.FC = () => {
           })}
         </div>
 
+
         {/* Reports */}
         {visibleReports.length > 0 && (
           <div className="space-y-1">
@@ -261,6 +321,7 @@ export const Sidebar: React.FC = () => {
             })}
           </div>
         )}
+
       </nav>
     </aside>
   )

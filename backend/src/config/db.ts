@@ -51,7 +51,20 @@ export async function initializeDatabase(): Promise<void> {
       ('sales_orders', 'approved_by'),
       ('sales_orders', 'approved_at'),
       ('sales_orders', 'updated_by'),
-      ('sales_orders', 'updated_at')
+      ('sales_orders', 'updated_at'),
+      ('resources', 'id'),
+      ('resources', 'org_id'),
+      ('resources', 'menu_id'),
+      ('resources', 'language_code'),
+      ('resources', 'resource_key'),
+      ('resources', 'resource_value'),
+      ('resources_meta', 'id'),
+      ('resources_meta', 'org_id'),
+      ('resources_meta', 'menu_id'),
+      ('resources_meta', 'language_code'),
+      ('resources_meta', 'resource_key'),
+      ('resources_meta', 'resource_value'),
+      ('resources_meta', 'display_name')
     ) AS expected(table_name, column_name)
     LEFT JOIN information_schema.columns actual
       ON actual.table_schema = current_schema()

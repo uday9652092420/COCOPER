@@ -22,16 +22,17 @@ import {
 } from '../../services/branchesservices/branches.service'
 import { notifyScopeChange } from '../../utils/scopeEvents'
 import { ProfileMenu } from './ProfileMenu'
+import { getResourceLanguages, type ResourceLanguage } from '../../services/resourceservices/resources.service'
 
 /**
  * @description Language option representation.
  */
-const languageOptions: { code: LanguageCode; label: string }[] = [
-  { code: 'en', label: 'English' },
-  { code: 'te', label: 'Telugu' },
-  { code: 'ta', label: 'Tamil' },
-  { code: 'kn', label: 'Kannada' },
-  { code: 'hi', label: 'Hindi' },
+const defaultLanguageOptions: { code: LanguageCode; name: string }[] = [
+  { code: 'en', name: 'English' },
+  { code: 'te', name: 'Telugu' },
+  { code: 'ta', name: 'Tamil' },
+  { code: 'kn', name: 'Kannada' },
+  { code: 'hi', name: 'Hindi' },
 ]
 
 /**
@@ -48,6 +49,7 @@ export const TopBar: React.FC = () => {
   } = useAuthStore()
 
   const { language, setLanguage } = useUIStore()
+  const [availableLanguages, setAvailableLanguages] = useState<ResourceLanguage[]>(defaultLanguageOptions)
 
   const [organizations, setOrganizations] = useState<
     OrganizationSummary[]
@@ -62,6 +64,22 @@ export const TopBar: React.FC = () => {
   const [selectedBranchId, setSelectedBranchId] = useState<string>(
     () => localStorage.getItem('cocoper_branch_id') ?? ''
   )
+
+  useEffect(() => {
+    if (!user) return
+    getResourceLanguages()
+      .then(setAvailableLanguages)
+      .catch(() => setAvailableLanguages(defaultLanguageOptions))
+    void setLanguage(language)
+  }, [user?.id, selectedOrganizationId])
+
+  useEffect(() => {
+    const refreshLanguages = () => {
+      getResourceLanguages().then(setAvailableLanguages).catch(() => undefined)
+    }
+    window.addEventListener('cocoper-resource-languages-changed', refreshLanguages)
+    return () => window.removeEventListener('cocoper-resource-languages-changed', refreshLanguages)
+  }, [])
 
   useEffect(() => {
     if (!user) return
@@ -182,9 +200,9 @@ export const TopBar: React.FC = () => {
           }}
           className="hidden rounded-full border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700 shadow-sm focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32] md:block"
         >
-          {languageOptions.map((option) => (
+          {availableLanguages.map((option) => (
             <option key={option.code} value={option.code}>
-              {option.label}
+              {option.name}
             </option>
           ))}
         </select>

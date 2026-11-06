@@ -5,7 +5,8 @@
  */
 
 import type React from 'react'
-import { Navigate } from 'react-router'
+import { ShieldAlert } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { usePermissions } from '../../hooks/usePermissions'
 
 export interface PermissionGuardProps {
@@ -19,9 +20,20 @@ export interface PermissionGuardProps {
  */
 export const PermissionGuard: React.FC<PermissionGuardProps> = ({ module, children }) => {
   const { can } = usePermissions()
+  const { t } = useTranslation()
 
   if (!can(module, 'read')) {
-    return <Navigate to="/dashboard" replace />
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center px-4 py-10">
+        <div className="max-w-md text-center">
+          <ShieldAlert className="mx-auto h-8 w-8 text-amber-600" aria-hidden="true" />
+          <h1 className="mt-3 text-base font-semibold text-slate-900">{t('Access denied')}</h1>
+          <p className="mt-1 text-sm text-slate-600">
+            {t('You do not have permission to view this module.')}
+          </p>
+        </div>
+      </div>
+    )
   }
 
   return <>{children}</>

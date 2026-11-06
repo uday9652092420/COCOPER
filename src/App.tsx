@@ -81,7 +81,7 @@ export default function App() {
           }
         >
           <Route index element={<Navigate to="/dashboard" replace />} />
-          <Route path="dashboard" element={<DashboardPage />} />
+          <Route path="dashboard" element={<PermissionGuard module="dashboard"><DashboardPage /></PermissionGuard>} />
           <Route path="organization-master" element={<PermissionGuard module="organization"><OrganizationMasterPage /></PermissionGuard>} />
           <Route path="masters/roles" element={<PermissionGuard module="roles"><RolesMasterPage /></PermissionGuard>} />
           <Route path="masters/users" element={<PermissionGuard module="users"><UserMasterPage /></PermissionGuard>} />
@@ -105,7 +105,7 @@ export default function App() {
           <Route path="transactions/purchase-order" element={<PermissionGuard module="purchase-order"><PurchaseOrderPage /></PermissionGuard>} />
           <Route path="transactions/purchase-invoice" element={<PermissionGuard module="purchase-invoice"><PurchaseInvoicePage /></PermissionGuard>} />
           <Route path="transactions/direct-sales" element={<PermissionGuard module="sales"><DirectSalesPage /></PermissionGuard>} />
-          <Route path="transactions/sales-orders" element={<PermissionGuard module="sales"><SalesOrderPage /></PermissionGuard>} />
+          <Route path="transactions/sales-orders" element={<PermissionGuard module="sales-order"><SalesOrderPage /></PermissionGuard>} />
           <Route path="transactions/indirect-sales" element={<PermissionGuard module="sales"><IndirectSalesPage /></PermissionGuard>} />
           <Route path="transactions/customer-receipt" element={<PermissionGuard module="customer-receipt"><CustomerReceiptPage /></PermissionGuard>} />
           <Route path="transactions/loading-dispatch" element={<PermissionGuard module="loading-dispatch"><LoadingDispatchPage /></PermissionGuard>} />

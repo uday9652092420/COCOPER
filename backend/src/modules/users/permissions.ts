@@ -11,6 +11,7 @@ export interface PermissionModule {
 export interface PermissionAction {
   code: string;
   name: string;
+  moduleCodes?: string[];
 }
 
 export interface PermissionCapability {
@@ -65,6 +66,7 @@ export const PERMISSION_ACTIONS: PermissionAction[] = [
   { code: 'edit', name: 'Edit' },
   { code: 'delete', name: 'Delete' },
   { code: 'approve', name: 'Approve' },
+  { code: 'post', name: 'Post', moduleCodes: ['finance-transactions'] },
   { code: 'print', name: 'Print' },
 ];
 
@@ -87,6 +89,7 @@ export function getAllPermissionCodes(): string[] {
 
   for (const module of PERMISSION_MODULES) {
     for (const action of PERMISSION_ACTIONS) {
+      if (action.moduleCodes && !action.moduleCodes.includes(module.code)) continue;
       codes.push(buildPermissionCode(module.code, action.code));
     }
   }

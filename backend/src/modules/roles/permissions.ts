@@ -25,15 +25,18 @@ const financePermissionActions = [
   { code: 'edit', name: 'Edit' },
   { code: 'delete', name: 'Delete' },
   { code: 'approve', name: 'Approve' },
+  { code: 'post', name: 'Post' },
   { code: 'print', name: 'Print' },
 ];
 
 const financePermissions: PermissionDef[] = financePermissionModules.flatMap((module) =>
-  financePermissionActions.map((action) => ({
-    module: module.module,
-    code: `${module.code}.${action.code}`,
-    name: action.name,
-  })),
+  financePermissionActions
+    .filter((action) => action.code !== 'post' || module.code === 'finance-transactions')
+    .map((action) => ({
+      module: module.module,
+      code: `${module.code}.${action.code}`,
+      name: action.name,
+    })),
 );
 
 export const AVAILABLE_PERMISSIONS: PermissionDef[] = [

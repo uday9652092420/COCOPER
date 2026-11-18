@@ -21,6 +21,7 @@ import { PageHeader } from '../../components/common/PageHeader'
 import { ResponsiveModal } from '../../components/common/ResponsiveModal'
 import { getBranches, getMyAssignedBranches, type Branch } from '../../services/branchesservices/branches.service'
 import { useAuthStore } from '../../store/authStore'
+import { usePermissions } from '../../hooks/usePermissions'
 import { onScopeChange } from '../../utils/scopeEvents'
 import {
   createFinanceAccount,
@@ -363,8 +364,10 @@ function FinanceTable({ columns, message, rows, loading, expandedRowId, onRowCli
 export default function FinanceModulePage() {
   const { pathname } = useLocation()
   const { t } = useTranslation()
+  const { can } = usePermissions()
   const user = useAuthStore((state) => state.user)
   const selectedOrganizationId = useAuthStore((state) => state.selectedOrganizationId)
+  const canPostJournal = can('finance-transactions', 'post')
   const screen = financeScreens[pathname] ?? {
     title: 'Finance module unavailable',
     breadcrumb: ['Finance'],
@@ -951,7 +954,7 @@ export default function FinanceModulePage() {
           <ListTree className="h-4 w-4" />{t(treeMode ? 'List View' : 'View Tree')}
         </button>
       )}
-      {screen.kind === 'entry' && selectedJournalId && (
+      {screen.kind === 'entry' && selectedJournalId && canPostJournal && (
         <button type="button" onClick={() => void postEntry()} className="rounded-md border border-emerald-700 px-3 py-2 text-sm font-medium text-emerald-700">{t('Post Saved Draft')}</button>
       )}
       {screen.actionLabel && (
@@ -1441,7 +1444,7 @@ export default function FinanceModulePage() {
     return (
       <>
         {toolbar}
-        {screen.kind === 'entry' && selectedJournalId && (
+        {screen.kind === 'entry' && selectedJournalId && canPostJournal && (
           <div className="mb-3 flex items-center justify-between rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
             <span>{t('Journal saved as draft. Post it only after review.')}</span>
             <button type="button" onClick={() => void postEntry()} className="rounded bg-emerald-700 px-3 py-1.5 text-white">{t('Post Journal')}</button>
@@ -1483,7 +1486,7 @@ export default function FinanceModulePage() {
                 sourceType: journal.sourceType ? String(journal.sourceType) : null,
                 voucherNumber: String(journal.voucherNumber ?? ''),
               }) && <button type="button" onClick={() => void openJournalEdit(String(journal.id))} className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-700">{t('Edit')}</button>}
-              {String(journal.status) === 'Draft' && <button type="button" onClick={() => void postJournalById(String(journal.id))} className="rounded border border-emerald-700 px-2 py-1 text-xs text-emerald-700">{t('Post')}</button>}
+              {String(journal.status) === 'Draft' && canPostJournal && <button type="button" onClick={() => void postJournalById(String(journal.id))} className="rounded border border-emerald-700 px-2 py-1 text-xs text-emerald-700">{t('Post')}</button>}
               {String(journal.status) === 'Posted' && pathname.endsWith('/journal-entry')
                 ? <button type="button" onClick={() => void openJournalView(String(journal.id))} className="inline-flex items-center gap-1 rounded border border-sky-600 px-2 py-1 text-xs text-sky-700"><Eye className="h-3.5 w-3.5" />{t('View')}</button>
                 : String(journal.status) === 'Posted' && <button type="button" onClick={() => void reverseJournalRow(String(journal.id))} className="rounded border border-amber-600 px-2 py-1 text-xs text-amber-700">{t('Reverse')}</button>}

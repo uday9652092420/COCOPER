@@ -31,6 +31,7 @@ test('finance screens expose the permission codes required by their routes and A
     ['finance-transactions', 'read'],
     ['finance-transactions', 'create'],
     ['finance-transactions', 'approve'],
+    ['finance-transactions', 'post'],
     ['finance-reports', 'read'],
     ['finance-settings', 'read'],
     ['finance-settings', 'edit'],
@@ -54,6 +55,49 @@ test('finance screens expose the permission codes required by their routes and A
     assert.ok(allCodes.has(`${module}.${action}`), `missing generated permission: ${module}.${action}`);
     assert.ok(rolePermissionCodes.includes(`${module}.${action}`), `missing role permission: ${module}.${action}`);
   }
+  assert.ok(!allCodes.has('finance-reports.post'), 'Post should only be available for Finance Transactions');
+  assert.ok(!rolePermissionCodes.includes('finance-settings.post'), 'Post should not be generated for Finance Settings');
+});
+
+test('journal posting requires the Finance Transactions Post permission, not Approve', async () => {
+  let grantedPermissions = new Set(['finance-transactions.post']);
+  let queriedPermissions = [];
+  pool.query = async (sql, values) => {
+    const text = typeof sql === 'string' ? sql : sql.text;
+    if (text.includes('FROM auth_sessions')) return { rows: [{}], rowCount: 1 };
+    queriedPermissions = values[1];
+    return {
+      rows: queriedPermissions.some((permission) => grantedPermissions.has(permission)) ? [{}] : [],
+      rowCount: queriedPermissions.some((permission) => grantedPermissions.has(permission)) ? 1 : 0,
+    };
+  };
+  const req = {
+    header: (name) => name.toLowerCase() === 'authorization' ? `Bearer ${userToken}` : undefined,
+  };
+  const allowedResponse = {
+    statusCode: 0,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+  let passed = false;
+
+  await requireModulePermission('finance-transactions', 'post')(req, allowedResponse, () => { passed = true; });
+
+  assert.equal(passed, true);
+  assert.deepEqual(queriedPermissions, ['finance-transactions.post']);
+
+  grantedPermissions = new Set(['finance-transactions.approve']);
+  const deniedResponse = {
+    statusCode: 0,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+  passed = false;
+
+  await requireModulePermission('finance-transactions', 'post')(req, deniedResponse, () => { passed = true; });
+
+  assert.equal(passed, false);
+  assert.equal(deniedResponse.statusCode, 403);
 });
 
 test('legacy payment read permission does not grant finance settings access', async () => {

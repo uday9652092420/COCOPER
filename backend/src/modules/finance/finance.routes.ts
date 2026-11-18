@@ -15,7 +15,7 @@ router.get('/journals', requireModulePermission('finance-transactions', 'read'),
 router.post('/journals', requireModulePermission('finance-transactions', 'create'), controller.createJournalHandler);
 router.get('/journals/:id', requireModulePermission('finance-transactions', 'read'), controller.getJournalHandler);
 router.put('/journals/:id', requireModulePermission('finance-transactions', 'edit'), controller.updateJournalHandler);
-router.post('/journals/:id/post', requireModulePermission('finance-transactions', 'approve'), controller.postJournalHandler);
+router.post('/journals/:id/post', requireModulePermission('finance-transactions', 'post'), controller.postJournalHandler);
 router.post('/journals/:id/reverse', requireModulePermission('finance-transactions', 'approve'), controller.reverseJournalHandler);
 router.get('/reports/:report', requireModulePermission('finance-reports', 'read'), controller.getFinanceReportHandler);
 router.get('/aging/:type', requireModulePermission('finance-reports', 'read', ['supplier-statement', 'customer-statement']), controller.getAgingReportHandler);

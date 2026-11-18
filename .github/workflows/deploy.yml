@@ -254,7 +254,10 @@ jobs:
           # The production dump. Bind-mounted into /docker-entrypoint-initdb.d,
           # never baked into an image.
           cp db/initial/backup.sql "${ROOT}/db/initial/"
-          cp db/migrate/*          "${ROOT}/db/migrate/"
+          # The migration runner processes top-level SQL files only. Avoid
+          # copying nested source directories (for example db/migrate/finance).
+          cp db/migrate/*.sql      "${ROOT}/db/migrate/"
+          cp db/migrate/run-migrations.sh "${ROOT}/db/migrate/"
           cp db/27_branch_attendance_geofence.sql "${ROOT}/db/"
           cp db/28_labour_loading_amount_columns.sql "${ROOT}/db/"
           cp db/29_labour_attendance_schema.sql "${ROOT}/db/"

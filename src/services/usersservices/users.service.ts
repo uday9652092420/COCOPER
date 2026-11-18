@@ -79,6 +79,7 @@ export interface PermissionModule {
 export interface PermissionAction {
   code: string;
   name: string;
+  moduleCodes?: string[];
 }
 
 export interface PermissionCapability {

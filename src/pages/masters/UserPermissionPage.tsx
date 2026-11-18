@@ -150,9 +150,9 @@ const UserPermissionPage: React.FC = () => {
   }
 
   const toggleModule = (moduleCode: string) => {
-    const codes = options.actions.map(
-      (a) => `${moduleCode}.${a.code}`
-    )
+    const codes = options.actions
+      .filter((action) => !action.moduleCodes || action.moduleCodes.includes(moduleCode))
+      .map((action) => `${moduleCode}.${action.code}`)
 
     setSelectedCodes((prev) => {
       const allChecked = codes.every((c) =>
@@ -168,9 +168,10 @@ const UserPermissionPage: React.FC = () => {
   }
 
   const toggleAction = (actionCode: string) => {
-    const codes = options.modules.map(
-      (m) => `${m.code}.${actionCode}`
-    )
+    const action = options.actions.find((item) => item.code === actionCode)
+    const codes = options.modules
+      .filter((module) => !action?.moduleCodes || action.moduleCodes.includes(module.code))
+      .map((module) => `${module.code}.${actionCode}`)
 
     setSelectedCodes((prev) => {
       const allChecked = codes.every((c) =>
@@ -186,9 +187,10 @@ const UserPermissionPage: React.FC = () => {
   }
 
   const renderModuleRow = (module: { code: string; name: string }) => {
-    const moduleCodes = options.actions.map(
-      (a) => `${module.code}.${a.code}`
+    const moduleActions = options.actions.filter(
+      (action) => !action.moduleCodes || action.moduleCodes.includes(module.code)
     )
+    const moduleCodes = moduleActions.map((action) => `${module.code}.${action.code}`)
     const allChecked = moduleCodes.every((c) =>
       selectedCodes.includes(c)
     )
@@ -213,6 +215,9 @@ const UserPermissionPage: React.FC = () => {
         </td>
 
         {options.actions.map((action) => {
+          if (action.moduleCodes && !action.moduleCodes.includes(module.code)) {
+            return <td key={`${module.code}.${action.code}`} className="px-3 py-3 text-center" />
+          }
           const code = `${module.code}.${action.code}`
           const checked = selectedCodes.includes(code)
 
@@ -366,9 +371,9 @@ const UserPermissionPage: React.FC = () => {
                 </th>
 
                 {options.actions.map((action) => {
-                  const actionCodes = options.modules.map(
-                    (m) => `${m.code}.${action.code}`
-                  )
+                  const actionCodes = options.modules
+                    .filter((module) => !action.moduleCodes || action.moduleCodes.includes(module.code))
+                    .map((module) => `${module.code}.${action.code}`)
                   const allChecked = actionCodes.every((c) =>
                     selectedCodes.includes(c)
                   )

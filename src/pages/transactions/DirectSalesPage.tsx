@@ -21,6 +21,7 @@ import RowActions from '../../components/common/RowActions'
 import { ConfirmDialog } from '../../components/common/ConfirmDialog'
 import PaginationControls from '../../components/common/PaginationControls'
 import { formatAmount, formatCurrency, formatDate } from '../../utils/format'
+import { parseDateToIso } from '@/utils/dateFormat'
 import { getCustomers, type CustomerResponse } from '../../services/customerservices/customer.service'
 import { getBranches, type Branch } from '../../services/branchesservices/branches.service'
 import { getItems, type ItemResponse } from '../../services/itemservices/item.service'
@@ -34,7 +35,7 @@ import { usePermissions } from '../../hooks/usePermissions'
 
 const todayDDMMYYYY = (): string => {
   const date = new Date()
-  return `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`
+  return `${String(date.getDate()).padStart(2, '0')}-${String(date.getMonth() + 1).padStart(2, '0')}-${date.getFullYear()}`
 }
 
 const DIRECT_SALES_PAGE_SIZE = 10
@@ -160,7 +161,7 @@ const DirectSalesModal: React.FC<{
     reset,
   } = useForm<DirectSalesFormValues>({
     defaultValues:
-      existing ??
+      (existing ? { ...existing, invoiceDate: formatDate(existing.invoiceDate) } : null) ??
       ({
         directSaleNo: generateDirectSaleNo(),
         customerId: '',
@@ -270,7 +271,7 @@ const DirectSalesModal: React.FC<{
         : 'tonage'
     setMode(orderMode === 'lessing' ? 'lessing' : 'tonage')
     setPiecesMode(orderMode === 'tonagePercentage' || order.lines.some((line) => Number(line.piecesPercentage ?? 0) > 0))
-    setValue('invoiceDate', order.date ? order.date.split('-').reverse().join('/') : todayDDMMYYYY())
+    setValue('invoiceDate', order.date ? order.date.split('-').reverse().join('-') : todayDDMMYYYY())
     linesField.replace(order.lines.map((line) => ({
       itemId: line.itemId,
       quantity: line.quantity,
@@ -365,6 +366,12 @@ const DirectSalesModal: React.FC<{
    * @description Assemble model and forward to parent on save.
    */
   const submit = (values: DirectSalesFormValues) => {
+    const invoiceDate = parseDateToIso(values.invoiceDate)
+    if (!invoiceDate) {
+      toast.error(t('Enter a valid date in dd-mm-yyyy format.'))
+      return
+    }
+
     const linesOut: DirectSalesLine[] = values.lines.map((l, idx) => ({
       id: existing?.lines?.[idx]?.id ?? `DSL-${Date.now()}-${idx}`,
       itemId: l.itemId,
@@ -394,7 +401,7 @@ const DirectSalesModal: React.FC<{
       customerType: (customer?.type as DirectSales['customerType']) ?? 'Local',
       directSaleNo: values.salesOrderNo ? undefined : values.directSaleNo,
       branchId: values.branchId,
-      invoiceDate: values.invoiceDate,
+      invoiceDate,
       salesOrderNo: values.salesOrderNo,
       lines: linesOut,
       mode,
@@ -453,8 +460,8 @@ const DirectSalesModal: React.FC<{
             <div>
               <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Invoice Date')}</label>
               <div className="relative">
-                <input placeholder={t('DD/MM/YYYY')} readOnly={isReadOnly} className="w-full rounded-full border border-slate-200 px-3 py-1.5 pr-10 text-xs disabled:bg-slate-100" {...register('invoiceDate', { required: true })} />
-                <input ref={invoiceDatePickerRef} type="date" className="absolute right-2 top-1/2 h-6 w-6 -translate-y-1/2 cursor-pointer opacity-0" onChange={(event) => setValue('invoiceDate', event.target.value.split('-').reverse().join('/'))} />
+                <input placeholder={t('dd-mm-yyyy')} readOnly={isReadOnly} className="w-full rounded-full border border-slate-200 px-3 py-1.5 pr-10 text-xs disabled:bg-slate-100" {...register('invoiceDate', { required: true })} />
+                <input ref={invoiceDatePickerRef} type="date" className="absolute right-2 top-1/2 h-6 w-6 -translate-y-1/2 cursor-pointer opacity-0" onChange={(event) => setValue('invoiceDate', event.target.value.split('-').reverse().join('-'))} />
                 <button type="button" onClick={() => invoiceDatePickerRef.current?.showPicker?.()} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-600" aria-label={t('Open invoice date picker')}>&#128197;</button>
               </div>
             </div>

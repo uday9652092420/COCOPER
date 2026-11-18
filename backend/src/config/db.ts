@@ -64,7 +64,9 @@ export async function initializeDatabase(): Promise<void> {
       ('resources_meta', 'language_code'),
       ('resources_meta', 'resource_key'),
       ('resources_meta', 'resource_value'),
-      ('resources_meta', 'display_name')
+      ('resources_meta', 'display_name'),
+      ('suppliers', 'account_id'),
+      ('customers', 'account_receivable_id')
     ) AS expected(table_name, column_name)
     LEFT JOIN information_schema.columns actual
       ON actual.table_schema = current_schema()
@@ -78,6 +80,88 @@ export async function initializeDatabase(): Promise<void> {
     throw new Error(
       `Database schema is missing required columns: ${missing}. Apply the pending versioned SQL migrations in db/migrate before starting the backend.`,
     );
+  }
+
+  const { rows: codeScopeSchema } = await pool.query<{
+    has_global_supplier_code_unique: boolean;
+    has_supplier_scoped_code_index: boolean;
+    has_global_customer_code_unique: boolean;
+    has_customer_scoped_code_index: boolean;
+    has_global_item_code_unique: boolean;
+    has_item_scoped_code_index: boolean;
+    has_item_global_code_index: boolean;
+  }>(`
+    WITH global_code_indexes AS (
+      SELECT table_meta.relname AS table_name
+      FROM pg_index index_meta
+      JOIN pg_class table_meta ON table_meta.oid = index_meta.indrelid
+      JOIN pg_namespace schema_meta ON schema_meta.oid = table_meta.relnamespace
+      JOIN pg_attribute code_column
+        ON code_column.attrelid = table_meta.oid
+       AND code_column.attname = 'code'
+      WHERE schema_meta.nspname = 'public'
+        AND table_meta.relname IN ('suppliers', 'customers', 'items')
+        AND index_meta.indisunique
+        AND index_meta.indnkeyatts = 1
+        AND index_meta.indkey[0] = code_column.attnum
+        AND index_meta.indpred IS NULL
+    )
+    SELECT
+      EXISTS (
+        SELECT 1 FROM global_code_indexes WHERE table_name = 'suppliers'
+      ) AS has_global_supplier_code_unique,
+      EXISTS (
+        SELECT 1
+        FROM pg_indexes
+        WHERE schemaname = 'public'
+          AND tablename = 'suppliers'
+          AND indexname = 'uq_suppliers_organization_code'
+      ) AS has_supplier_scoped_code_index,
+      EXISTS (
+        SELECT 1 FROM global_code_indexes WHERE table_name = 'customers'
+      ) AS has_global_customer_code_unique,
+      EXISTS (
+        SELECT 1
+        FROM pg_indexes
+        WHERE schemaname = 'public'
+          AND tablename = 'customers'
+          AND indexname = 'uq_customers_organization_code'
+      ) AS has_customer_scoped_code_index,
+      EXISTS (
+        SELECT 1 FROM global_code_indexes WHERE table_name = 'items'
+      ) AS has_global_item_code_unique,
+      EXISTS (
+        SELECT 1
+        FROM pg_indexes
+        WHERE schemaname = 'public'
+          AND tablename = 'items'
+          AND indexname = 'uq_items_organization_code'
+      ) AS has_item_scoped_code_index,
+      EXISTS (
+        SELECT 1
+        FROM pg_indexes
+        WHERE schemaname = 'public'
+          AND tablename = 'items'
+          AND indexname = 'uq_items_global_code'
+      ) AS has_item_global_code_index
+  `);
+
+  const schemaIssues: string[] = [];
+  if (codeScopeSchema[0]?.has_global_supplier_code_unique || !codeScopeSchema[0]?.has_supplier_scoped_code_index) {
+    schemaIssues.push('suppliers: db/migrate/56_supplier_code_constraint_repair.sql');
+  }
+  if (codeScopeSchema[0]?.has_global_customer_code_unique || !codeScopeSchema[0]?.has_customer_scoped_code_index) {
+    schemaIssues.push('customers: db/migrate/57_customer_code_constraint_repair.sql');
+  }
+  if (
+    codeScopeSchema[0]?.has_global_item_code_unique
+    || !codeScopeSchema[0]?.has_item_scoped_code_index
+    || !codeScopeSchema[0]?.has_item_global_code_index
+  ) {
+    schemaIssues.push('items: db/migrate/58_item_code_constraint_repair.sql');
+  }
+  if (schemaIssues.length > 0) {
+    throw new Error(`Organization-scoped master code constraints are invalid. Apply ${schemaIssues.join(' and ')} before starting the backend.`);
   }
 
   console.log("Database connected successfully.");

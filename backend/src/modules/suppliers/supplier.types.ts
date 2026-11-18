@@ -55,6 +55,8 @@ export type Supplier = {
 
   opening_balance?: number;
 
+  account_id?: string | null;
+
 
   status?:
     | "Active"

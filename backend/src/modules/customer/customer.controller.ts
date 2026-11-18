@@ -12,6 +12,7 @@ import {
   listCustomersService,
   getCustomerService,
   getNextCustomerCodeService,
+  listCustomerReceivableAccountsService,
 } from "./customer.service.js";
 
 /**
@@ -26,6 +27,12 @@ function resolveOrganizationId(req: Request): string | undefined {
     (req.query.organizationId as string | undefined) ||
     req.header("x-organization-id")
   );
+}
+
+function requireOrganizationId(req: Request): string {
+  const organizationId = resolveOrganizationId(req);
+  if (!organizationId) throw { status: 400, message: "Organization ID is required" };
+  return organizationId;
 }
 
 /**
@@ -52,6 +59,21 @@ export async function getNextCustomerCodeHandler(
       message:
         error.message ||
         "Failed to generate customer code",
+    });
+  }
+}
+
+export async function listCustomerReceivableAccountsHandler(
+  req: Request,
+  res: Response
+): Promise<Response> {
+  try {
+    const accounts = await listCustomerReceivableAccountsService(requireOrganizationId(req));
+    return res.status(200).json({ success: true, data: accounts });
+  } catch (error: any) {
+    return res.status(error.status || 500).json({
+      success: false,
+      message: error.message || "Failed to load Account Receivable accounts",
     });
   }
 }

@@ -174,7 +174,7 @@ const LabourMasterPage: React.FC = () => {
               : "bg-red-100 text-red-600"
           }`}
         >
-          {t(row.status === 'ACTIVE' || row.status === 'Active' ? 'Active' : 'Inactive')}
+          {t(row.status.toUpperCase() === 'ACTIVE' ? 'Active' : 'Inactive')}
         </span>
       ),
     },
@@ -396,7 +396,7 @@ const LabourMasterPage: React.FC = () => {
 
   const exportLabourToExcel = () => {
     const rows = getLabourListRows();
-    const tableRows = rows.map((row) => `<tr><td>${escapeHtml(row.name)}</td><td>${escapeHtml(row.gender)}</td><td>${escapeHtml(row.contact)}</td><td>${escapeHtml(row.address)}</td><td>${escapeHtml(t(row.status === 'ACTIVE' || row.status === 'Active' ? 'Active' : 'Inactive'))}</td></tr>`).join("");
+    const tableRows = rows.map((row) => `<tr><td>${escapeHtml(row.name)}</td><td>${escapeHtml(row.gender)}</td><td>${escapeHtml(row.contact)}</td><td>${escapeHtml(row.address)}</td><td>${escapeHtml(t(row.status.toUpperCase() === 'ACTIVE' ? 'Active' : 'Inactive'))}</td></tr>`).join("");
     const workbook = `<html><head><meta charset="UTF-8"></head><body><table border="1"><thead><tr><th>Labour Name</th><th>Gender</th><th>Contact Number</th><th>Address</th><th>Status</th></tr></thead><tbody>${tableRows}</tbody></table></body></html>`;
     const url = URL.createObjectURL(new Blob([workbook], { type: "application/vnd.ms-excel" }));
     const link = document.createElement("a");
@@ -418,7 +418,7 @@ const LabourMasterPage: React.FC = () => {
       toast.error(t('Popup blocked. Please allow popups and try again.'));
       return;
     }
-    const tableRows = rows.map((row) => `<tr><td>${escapeHtml(row.name)}</td><td>${escapeHtml(row.gender)}</td><td>${escapeHtml(row.contact)}</td><td>${escapeHtml(row.address)}</td><td>${escapeHtml(t(row.status === 'ACTIVE' || row.status === 'Active' ? 'Active' : 'Inactive'))}</td></tr>`).join("");
+    const tableRows = rows.map((row) => `<tr><td>${escapeHtml(row.name)}</td><td>${escapeHtml(row.gender)}</td><td>${escapeHtml(row.contact)}</td><td>${escapeHtml(row.address)}</td><td>${escapeHtml(t(row.status.toUpperCase() === 'ACTIVE' ? 'Active' : 'Inactive'))}</td></tr>`).join("");
     win.document.write(`<!DOCTYPE html><html><head><title>${asPdf ? "Labour Staff PDF" : "Labour Staff"}</title><style>body{font-family:Arial,sans-serif;margin:24px;color:#172033}h1{font-size:20px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#e2e8f0}</style></head><body><h1>Labour Staff</h1><p>Generated on ${escapeHtml(formatDate(new Date().toISOString()))}</p><table><thead><tr><th>Labour Name</th><th>Gender</th><th>Contact Number</th><th>Address</th><th>Status</th></tr></thead><tbody>${tableRows}</tbody></table></body></html>`);
     win.document.close();
     win.focus();

@@ -6,6 +6,7 @@
 
 import { pool } from "../../config/db.js";
 import { getNextScopedCode } from "../../utils/codeGenerator.js";
+import { listFinanceAccountHierarchyOptionsRepo } from "../finance/financeAccountOptions.repository.js";
 
 import {
   Supplier,
@@ -36,6 +37,15 @@ export async function getNextSupplierCodeRepo(organizationId?: string | null)
   });
 
 
+}
+
+export async function listSupplierPayableAccountsRepo(organizationId: string) {
+  return listFinanceAccountHierarchyOptionsRepo(
+    organizationId,
+    "Liabilities",
+    ["accounts payable", "account payable", "payables", "trade creditors"],
+    "suppliers",
+  );
 }
 
 
@@ -86,6 +96,7 @@ export async function createSupplierRepo(
       contact_no3,
       opening_balance,
       status,
+      account_id,
       organization_id,
       created_at
     )
@@ -94,6 +105,7 @@ export async function createSupplierRepo(
     (
       $1,$2,$3,$4,$5,$6,$7,$8,
       $9,$10,$11,$12,$13,$14,$15,$16,$17,$18,
+      $19,
       CURRENT_DATE
     )
 
@@ -134,6 +146,8 @@ export async function createSupplierRepo(
       payload.opening_balance ?? 0,
 
       payload.status ?? "Active",
+
+      payload.account_id ?? null,
 
       payload.organization_id ?? null
 
@@ -270,10 +284,12 @@ export async function updateSupplierRepo(
 
       opening_balance=$16,
 
-      status=$17
+      status=$17,
+
+      account_id=$18
 
 
-    WHERE id=$1 AND organization_id=$18
+    WHERE id=$1 AND organization_id=$19
 
 
     RETURNING *
@@ -314,6 +330,7 @@ export async function updateSupplierRepo(
       payload.opening_balance,
 
       payload.status,
+      payload.account_id ?? null,
       organizationId
 
     ]

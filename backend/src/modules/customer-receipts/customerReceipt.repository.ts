@@ -1,6 +1,7 @@
 import { pool } from '../../config/db.js';
 import type { CreateCustomerReceiptInput, CustomerReceipt, UpdateCustomerReceiptInput } from './customerReceipt.types.js';
 import { AppError } from '../../utils/AppError.js';
+import { decimalToUnits, unitsToDecimal } from '../finance/finance.validation.js';
 
 async function syncDirectSaleOutstandingAmounts(customerId: string, organizationId?: string | null): Promise<void> {
   const salesResult = await pool.query(
@@ -18,7 +19,7 @@ async function syncDirectSaleOutstandingAmounts(customerId: string, organization
   const sales = salesResult.rows.map((row) => ({
     id: row.id,
     invoiceNo: row.invoice_no,
-    totalAmount: Number(row.total_amount ?? 0),
+    totalAmount: decimalToUnits(row.total_amount ?? '0'),
   }));
 
   const receiptsResult = await pool.query(
@@ -29,39 +30,51 @@ async function syncDirectSaleOutstandingAmounts(customerId: string, organization
     `,
     [customerId, organizationId ?? null]
   );
+  const invoiceIds = sales.map((sale) => String(sale.id));
+  const allocationsResult = await pool.query(
+    `SELECT invoice_id AS "invoiceId", amount
+     FROM finance_invoice_allocations
+     WHERE organization_id = $1 AND account_type = 'AR' AND invoice_id = ANY($2::text[])`,
+    [organizationId, invoiceIds],
+  );
 
-  const paidByInvoice = new Map<string, number>();
-  let cumulativeReceipts = 0;
+  const paidByInvoice = new Map<string, bigint>();
+  let cumulativeReceipts = 0n;
 
   for (const row of receiptsResult.rows) {
-    const amount = Number(row.amount ?? 0)
+    const amount = decimalToUnits(row.amount ?? '0')
     if (row.invoice_no) {
-      paidByInvoice.set(row.invoice_no, (paidByInvoice.get(row.invoice_no) ?? 0) + amount)
+      const invoice = sales.find((sale) => sale.invoiceNo === row.invoice_no)
+      if (invoice) paidByInvoice.set(String(invoice.id), (paidByInvoice.get(String(invoice.id)) ?? 0n) + amount)
     } else if (row.invoice_mode === 'Cumulative') {
       cumulativeReceipts += amount
     }
+  }
+  for (const allocation of allocationsResult.rows) {
+    const invoiceId = String(allocation.invoiceId)
+    paidByInvoice.set(invoiceId, (paidByInvoice.get(invoiceId) ?? 0n) + decimalToUnits(allocation.amount ?? '0'))
   }
 
   let remainingCumulative = cumulativeReceipts
 
   for (const sale of sales) {
-    const invoicePaid = sale.invoiceNo ? Number(paidByInvoice.get(sale.invoiceNo) ?? 0) : 0
-    let outstandingAmount = Math.max(0, sale.totalAmount - invoicePaid)
+    const invoicePaid = paidByInvoice.get(String(sale.id)) ?? 0n
+    let outstandingAmount = sale.totalAmount > invoicePaid ? sale.totalAmount - invoicePaid : 0n
 
-    if (remainingCumulative > 0) {
-      const applied = Math.min(remainingCumulative, outstandingAmount)
-      outstandingAmount = Math.max(0, outstandingAmount - applied)
-      remainingCumulative = Math.max(0, remainingCumulative - applied)
+    if (remainingCumulative > 0n) {
+      const applied = remainingCumulative < outstandingAmount ? remainingCumulative : outstandingAmount
+      outstandingAmount -= applied
+      remainingCumulative -= applied
     }
 
-    const fullyPaid = outstandingAmount <= 0
+    const fullyPaid = outstandingAmount === 0n
 
     await pool.query(
       `UPDATE direct_sales
        SET outstanding_amount = $1,
            customer_receipt_status = $2
-       WHERE id = $3`,
-      [outstandingAmount, fullyPaid, sale.id]
+       WHERE id = $3 AND ($4::uuid IS NULL OR organization_id = $4)`,
+      [unitsToDecimal(outstandingAmount), fullyPaid, sale.id, organizationId ?? null]
     );
   }
 }

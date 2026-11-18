@@ -14,10 +14,12 @@ import {
  updateCustomer,
   deleteCustomer,
   getNextCustomerCode,
+  getCustomerReceivableAccounts,
 } from "../../services/customerservices/customer.service";
 
 import type {
   CustomerResponse,
+  CustomerReceivableAccount,
 } from "../../services/customerservices/customer.service";
 
 import { PageHeader } from '../../components/common/PageHeader'
@@ -43,6 +45,7 @@ interface CustomerFormValues {
   mobile: string
   whatsapp: string
   creditLimit?: number | string
+  accountReceivableId?: string
   status: string
   contactPerson1?: string
   contactNo1?: string
@@ -71,6 +74,8 @@ interface Customer {
   contactNo3: string;
 
   creditLimit: number;
+
+  accountReceivableId: string | null;
 
   status: "Active" | "Inactive";
 
@@ -114,6 +119,8 @@ const mapCustomer = (
 
   creditLimit: item.credit_limit ?? 0,
 
+  accountReceivableId: item.account_receivable_id ?? null,
+
   status: item.status,
 
   createdAt: item.created_at,
@@ -154,6 +161,7 @@ const CustomerMasterPage: React.FC = () => {
   const [editing, setEditing] = useState<Customer | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<Customer | null>(null)
   const [currentType, setCurrentType] = useState<CustomerType | ''>('')
+  const [receivableAccounts, setReceivableAccounts] = useState<CustomerReceivableAccount[]>([])
 
  const loadCustomers = async () => {
 
@@ -190,6 +198,27 @@ useEffect(() => {
   });
 }, [selectedOrganizationId]);
 
+useEffect(() => {
+  if (!modalOpen) return
+
+  let active = true
+  setReceivableAccounts([])
+
+  getCustomerReceivableAccounts()
+    .then((accounts) => {
+      if (active) setReceivableAccounts(accounts)
+    })
+    .catch((error: unknown) => {
+      if (active) {
+        toast.error(error instanceof Error ? error.message : 'Failed to load Account Receivable accounts')
+      }
+    })
+
+  return () => {
+    active = false
+  }
+}, [modalOpen, selectedOrganizationId])
+
   const filtered = useMemo(
     () => 
       records.filter((c) => {
@@ -218,7 +247,7 @@ useEffect(() => {
         <td>${escapeHtml(customer.mobile)}</td>
         <td>${escapeHtml(customer.whatsapp)}</td>
         <td>${escapeHtml(customer.creditLimit.toString())}</td>
-        <td>${escapeHtml(t(customer.status === 'ACTIVE' || customer.status === 'Active' ? 'Active' : 'Inactive'))}</td>
+        <td>${escapeHtml(t(customer.status.toUpperCase() === 'ACTIVE' ? 'Active' : 'Inactive'))}</td>
         <td>${escapeHtml(formatDate(customer.createdAt))}</td>
       </tr>`).join('')
     const sheet = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Customers</title></head><body>
@@ -251,7 +280,7 @@ useEffect(() => {
         <td>${escapeHtml(customer.state)}</td>
         <td>${escapeHtml(customer.mobile)}</td>
         <td>${escapeHtml(customer.creditLimit.toLocaleString('en-IN'))}</td>
-        <td>${escapeHtml(t(customer.status === 'ACTIVE' || customer.status === 'Active' ? 'Active' : 'Inactive'))}</td>
+        <td>${escapeHtml(t(customer.status.toUpperCase() === 'ACTIVE' ? 'Active' : 'Inactive'))}</td>
         <td>${escapeHtml(formatDate(customer.createdAt))}</td>
       </tr>`).join('')
     const printWindow = window.open('', '_blank')
@@ -300,7 +329,7 @@ useEffect(() => {
             row.status === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
           }`}
         >
-          {t(row.status === 'ACTIVE' || row.status === 'Active' ? 'Active' : 'Inactive')}
+          {t(row.status.toUpperCase() === 'ACTIVE' ? 'Active' : 'Inactive')}
         </span>
       ),
     },
@@ -378,6 +407,17 @@ useEffect(() => {
         { label: t('Inactive'), value: 'Inactive' },
       ],
     },
+    {
+      name: 'accountReceivableId',
+      label: t('Account Receivable'),
+      type: 'select',
+      required: false,
+      emptyOptionLabel: t('No accounts found'),
+      options: receivableAccounts.map((account) => ({
+        label: `${account.code} - ${account.name}`,
+        value: account.id,
+      })),
+    },
   ]
 
   /**
@@ -424,6 +464,8 @@ useEffect(() => {
       contactNo3: "",
 
       creditLimit: 0,
+
+      accountReceivableId: null,
 
       status: "Active",
 
@@ -504,6 +546,9 @@ useEffect(() => {
 
       credit_limit: values.type === "Red" ? 0 : Number(values.creditLimit || 0),
 
+      account_receivable_id:
+        values.accountReceivableId || null,
+
       status:
         values.status as
           | "Active"
@@ -580,6 +625,8 @@ useEffect(() => {
         contactNo3: "",
 
         creditLimit: 0,
+
+        accountReceivableId: null,
 
         status: "Active",
 
@@ -682,6 +729,7 @@ useEffect(() => {
                 mobile: editing.mobile,
                 whatsapp: editing.whatsapp,
                 creditLimit: editing.creditLimit,
+                accountReceivableId: editing.accountReceivableId ?? '',
                 status: editing.status,
               }
             : {
@@ -699,9 +747,11 @@ useEffect(() => {
                 mobile: '',
                 whatsapp: '',
                 creditLimit: 0,
+                accountReceivableId: '',
                 status: 'Active',
               }
         }
+        syncedValues={{ accountReceivableId: editing?.accountReceivableId ?? '' }}
         onClose={() => {
           setModalOpen(false)
           setEditing(null)

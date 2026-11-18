@@ -20,12 +20,14 @@ import purchaseInvoiceRoutes from "../modules/purchase-invoices/purchaseInvoice.
 import salesOrderRoutes from "../modules/sales-orders/salesOrder.routes.js";
 import directSaleRoutes from "../modules/direct-sales/directSale.routes.js";
 import supplierPaymentRoutes from "../modules/supplier-payments/supplierPayment.routes.js";
+import accountsPayablePaymentRoutes from "../modules/accounts-payable-payments/accountsPayablePayment.routes.js";
 import labourAttendanceRoutes from "../modules/labour-attendance/labourAttendance.routes.js";
 import loadingDispatchRoutes from "../modules/loading-dispatch/loadingDispatch.routes.js";
 import cashBankExpenseRoutes from "../modules/cash-bank-expenses/cashBankExpense.routes.js";
 import profitLossRoutes from "../modules/profit-loss/profitLoss.routes.js";
 import mobileRoutes from "../modules/mobile/mobile.routes.js";
 import resourcesRoutes from "../modules/resources/resources.routes.js";
+import financeRoutes from "../modules/finance/finance.routes.js";
 import { requireMobileAppCapability } from '../middleware/mobileAppCapability.js';
 
 const router = Router();
@@ -86,10 +88,12 @@ router.use(
 );
 router.use("/direct-sales", directSaleRoutes);
 router.use("/supplier-payments", supplierPaymentRoutes);
+router.use("/accounts-payable/payments", accountsPayablePaymentRoutes);
 router.use("/labour-attendance", labourAttendanceRoutes);
 router.use("/loading-dispatch", loadingDispatchRoutes);
 router.use("/cash-bank-expenses", cashBankExpenseRoutes);
 router.use("/profit-loss", profitLossRoutes);
 router.use("/mobile", mobileRoutes);
 router.use("/resources", resourcesRoutes);
+router.use("/finance", financeRoutes);
 export default router;

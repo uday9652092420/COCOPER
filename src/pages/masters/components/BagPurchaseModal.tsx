@@ -45,6 +45,7 @@ import {
   getBranches,
   type Branch,
 } from "../../../services/branchesservices/branches.service";
+import { parseDateToIso } from "../../../utils/dateFormat";
 
 /**
  * ============================================================
@@ -121,29 +122,22 @@ interface BagPurchaseFormValues {
 }
 
 const formatDateForDisplay = (value: string): string => {
-  const displayDateMatch = value.match(/^\d{2}\/\d{2}\/\d{4}$/);
+  const displayDateMatch = value.match(/^\d{2}[-/]\d{2}[-/]\d{4}$/);
   if (displayDateMatch) {
-    return value;
+    return value.replace(/\//g, '-');
   }
 
   const apiDateMatch = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
   return apiDateMatch
-    ? `${apiDateMatch[3]}/${apiDateMatch[2]}/${apiDateMatch[1]}`
+    ? `${apiDateMatch[3]}-${apiDateMatch[2]}-${apiDateMatch[1]}`
     : value;
-};
-
-const formatDateForApi = (value: string): string => {
-  const match = value.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  return match ? `${match[3]}-${match[2]}-${match[1]}` : value;
 };
 
 const todayAsDisplayDate = (): string =>
   formatDateForDisplay(new Date().toISOString().slice(0, 10));
 
 const formatDatePickerValue = (value: string): string =>
-  formatDateForApi(value).match(/^\d{4}-\d{2}-\d{2}$/)
-    ? formatDateForApi(value)
-    : "";
+  parseDateToIso(value);
 
 const formatAmount = (value: number): string =>
   `₹ ${Number(value || 0).toLocaleString("en-IN", {
@@ -1120,8 +1114,9 @@ const submit = async (
       return;
     }
 
-    if (!/^\d{2}\/\d{2}\/\d{4}$/.test(values.date)) {
-      toast.error(t('Purchase date must be in DD/MM/YYYY format.'));
+    const purchaseDate = parseDateToIso(values.date);
+    if (!purchaseDate) {
+      toast.error(t('Purchase date must be in DD-MM-YYYY format.'));
       return;
     }
 
@@ -1244,7 +1239,7 @@ const submit = async (
     const payload:
       BagPurchaseSavePayload = {
         purchase_date:
-          formatDateForApi(values.date),
+          purchaseDate,
 
         supplier_id:
           values.supplierId,
@@ -1417,7 +1412,7 @@ const submit = async (
             <div className="relative">
               <input
                 type="text"
-                placeholder={t('DD/MM/YYYY')}
+                placeholder={t('dd-mm-yyyy')}
                 maxLength={10}
                 className="w-full rounded-full border border-slate-200 px-3 py-1.5 pr-10"
                 {...register("date", { required: true })}
@@ -1431,8 +1426,8 @@ const submit = async (
                 &#128197;
               </button>
               <input
-                ref={datePickerRef}
                 type="date"
+                ref={datePickerRef}
                 value={formatDatePickerValue(watch("date"))}
                 onChange={(event) => setValue("date", formatDateForDisplay(event.target.value), { shouldDirty: true })}
                 className="pointer-events-none absolute right-3 top-1.5 h-5 w-5 opacity-0"

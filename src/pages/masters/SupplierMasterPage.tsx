@@ -18,11 +18,13 @@ import {
   createSupplier,
   updateSupplier,
   deleteSupplier,
-  getNextSupplierCode
+  getNextSupplierCode,
+  getSupplierPayableAccounts
 } from "../../services/supplierservices/supplier.service";
 
 import type {
-  SupplierResponse
+  SupplierResponse,
+  SupplierPayableAccount
 } from "../../services/supplierservices/supplier.service";
 
 
@@ -83,6 +85,7 @@ interface Supplier {
 
   openingBalance:number;
 
+  accountId?:string | null;
 
   status:
   | "Active"
@@ -139,6 +142,7 @@ contactNo3?:string;
 
 opening_balance:number;
 
+account_id?:string;
 
 status:
 | "Active"
@@ -157,6 +161,7 @@ const { can } = usePermissions();
 const [records,setRecords]=useState<Supplier[]>([]);
 
 const [loading,setLoading]=useState(false);
+const [payableAccounts,setPayableAccounts]=useState<SupplierPayableAccount[]>([]);
 
 
 const [search,setSearch]=useState("");
@@ -216,6 +221,7 @@ contactNo3:item.contact_no3 ?? "",
 
 openingBalance:item.opening_balance,
 
+accountId:item.account_id ?? null,
 
 status:item.status,
 
@@ -280,6 +286,27 @@ loadSuppliers();
 
 
 },[]);
+
+useEffect(() => {
+  if (!modalOpen) return
+
+  let active = true
+  setPayableAccounts([])
+
+  getSupplierPayableAccounts()
+    .then((accounts) => {
+      if (active) setPayableAccounts(accounts)
+    })
+    .catch((error: unknown) => {
+      if (active) {
+        toast.error(error instanceof Error ? error.message : 'Failed to load Account Payable accounts')
+      }
+    })
+
+  return () => {
+    active = false
+  }
+}, [modalOpen])
 
 
 
@@ -413,7 +440,7 @@ row.status==="Active"
 `}
 >
 
-{t(row.status === 'ACTIVE' || row.status === 'Active' ? 'Active' : 'Inactive')}
+{t(row.status.toUpperCase() === 'ACTIVE' ? 'Active' : 'Inactive')}
 
 </span>
 
@@ -646,15 +673,6 @@ required:false,
 
 
 {
-name:"opening_balance",
-label:t('Opening Balance'),
-type:"number",
-required:false
-},
-
-
-
-{
 name:"status",
 label:t('Status'),
 type:"select",
@@ -674,6 +692,19 @@ value:"Inactive"
 
 ]
 
+
+},
+
+{
+name:"account_id",
+label:t('Account Payable'),
+type:"select",
+required:false,
+emptyOptionLabel:t('No accounts found'),
+options:payableAccounts.map((account) => ({
+  label:`${account.code} - ${account.name}`,
+  value:account.id
+}))
 }
 
 
@@ -709,6 +740,7 @@ const openAdd = async () => {
   contactPerson3: "",
   contactNo3: "",
   openingBalance: 0,
+  accountId: "",
   status: "Active",
   createdAt: "",
 });
@@ -809,7 +841,10 @@ Number(values.opening_balance),
 
 
 status:
-values.status
+values.status,
+
+account_id:
+values.account_id || null
 
 
 };
@@ -866,6 +901,7 @@ else {
   contactPerson3: "",
   contactNo3: "",
   openingBalance: 0,
+  accountId: "",
   status: "Active",
   createdAt: "",
 });
@@ -1124,6 +1160,8 @@ editing.contactNo3 ?? "",
 opening_balance:
 editing.openingBalance,
 
+account_id:
+editing.accountId ?? "",
 
 status:
 editing.status
@@ -1169,6 +1207,8 @@ contactNo3:"",
 
 opening_balance:0,
 
+account_id:"",
+
 status:"Active"
 
 
@@ -1177,8 +1217,7 @@ status:"Active"
 
 
 }
-
-
+syncedValues={{ account_id: editing?.accountId ?? "" }}
 
 onClose={()=>{
 

@@ -2,10 +2,21 @@ import type { NextFunction, Request, Response } from 'express';
 import { pool } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
 import { resolveRequestOrganizationScope } from '../../utils/requestScope.js';
+import { decimalToUnits, unitsToDecimal } from '../finance/finance.validation.js';
 
 async function organizationId(req: Request, bodyOrganizationId?: unknown): Promise<string> {
   const { organizationId } = await resolveRequestOrganizationScope(req, bodyOrganizationId);
   return organizationId;
+}
+
+type SupplierPaymentInvoiceMode = 'Invoice by Invoice' | 'Cumulative' | 'Advance';
+
+function normalizeInvoiceMode(value: unknown): SupplierPaymentInvoiceMode {
+  const mode = value ?? 'Invoice by Invoice';
+  if (mode !== 'Invoice by Invoice' && mode !== 'Cumulative' && mode !== 'Advance') {
+    throw new AppError('Invoice mode must be Invoice by Invoice, Cumulative, or Advance.', 400);
+  }
+  return mode;
 }
 
 function handleError(error: unknown, message: string, next: NextFunction): void {
@@ -65,32 +76,42 @@ async function syncSupplierInvoiceOutstandingAmounts(supplierId: string, orgId: 
      WHERE supplier_id = $1 AND organization_id = $2`,
     [supplierId, orgId]
   );
+  const allocationsResult = await pool.query(
+    `SELECT invoice_id AS "invoiceId", amount
+     FROM finance_invoice_allocations
+     WHERE organization_id = $1 AND account_type = 'AP' AND invoice_id = ANY($2::text[])`,
+    [orgId, invoicesResult.rows.map((invoice) => String(invoice.id))],
+  );
 
-  const paidByInvoice = new Map<string, number>();
-  let remainingCumulative = 0;
+  const paidByInvoice = new Map<string, bigint>();
+  let remainingCumulative = 0n;
   for (const payment of paymentsResult.rows) {
-    const amount = Number(payment.amount ?? 0);
+    const amount = decimalToUnits(payment.amount ?? '0');
     if (payment.purchaseInvoiceId) {
-      paidByInvoice.set(payment.purchaseInvoiceId, (paidByInvoice.get(payment.purchaseInvoiceId) ?? 0) + amount);
+      paidByInvoice.set(payment.purchaseInvoiceId, (paidByInvoice.get(payment.purchaseInvoiceId) ?? 0n) + amount);
     } else if (payment.invoiceMode === 'Cumulative') {
       remainingCumulative += amount;
     }
   }
+  for (const allocation of allocationsResult.rows) {
+    const invoiceId = String(allocation.invoiceId);
+    paidByInvoice.set(invoiceId, (paidByInvoice.get(invoiceId) ?? 0n) + decimalToUnits(allocation.amount ?? '0'));
+  }
 
   for (const invoice of invoicesResult.rows) {
-    const total = Math.max(0, Number(invoice.grand_total ?? 0));
-    const directPaid = Math.max(0, Number(paidByInvoice.get(invoice.id) ?? 0));
-    const directOutstanding = Math.max(0, total - directPaid);
-    const cumulativeApplied = Math.min(remainingCumulative, directOutstanding);
-    const outstanding = Math.max(0, directOutstanding - cumulativeApplied);
-    remainingCumulative = Math.max(0, remainingCumulative - cumulativeApplied);
+    const total = decimalToUnits(invoice.grand_total ?? '0');
+    const directPaid = paidByInvoice.get(String(invoice.id)) ?? 0n;
+    const directOutstanding = total > directPaid ? total - directPaid : 0n;
+    const cumulativeApplied = remainingCumulative < directOutstanding ? remainingCumulative : directOutstanding;
+    const outstanding = directOutstanding - cumulativeApplied;
+    remainingCumulative -= cumulativeApplied;
 
     await pool.query(
       `UPDATE purchase_invoices
        SET outstanding_amount = $1,
            supplier_payment_receipt_status = $2
        WHERE id = $3 AND organization_id = $4`,
-      [outstanding, outstanding <= 0, invoice.id, orgId]
+      [unitsToDecimal(outstanding), outstanding === 0n, invoice.id, orgId]
     );
   }
 }
@@ -210,6 +231,8 @@ export async function createSupplierPaymentHandler(req: Request, res: Response, 
     if (typeof data.paymentNumber !== 'string' || !data.paymentNumber.trim()) {
       throw new AppError('Payment number is required.', 400);
     }
+    const invoiceMode = normalizeInvoiceMode(data.invoiceMode);
+    const purchaseInvoiceId = invoiceMode === 'Invoice by Invoice' ? data.purchaseInvoiceId ?? null : null;
     await ensurePaymentNumberAvailable(data.paymentNumber, orgId);
 
     const id = data.id ?? `SP-${Date.now()}`;
@@ -221,7 +244,7 @@ export async function createSupplierPaymentHandler(req: Request, res: Response, 
        RETURNING id, payment_number AS "paymentNumber", supplier_id AS "supplierId", supplier_name AS "supplierName",
          payment_date AS date, invoice_mode AS "invoiceMode", payment_mode AS "paymentMode", amount,
          purchase_invoice_id AS "purchaseInvoiceId", remarks, attachment_names AS "attachmentNames", attachment_files AS "attachmentFiles", approved, organization_id AS "organizationId", created_at AS "createdAt"`,
-      [id, data.paymentNumber, data.supplierId, data.supplierName ?? null, data.date ?? new Date(), data.invoiceMode ?? 'Invoice by Invoice', data.paymentMode ?? 'Cash', Number(data.amount), data.purchaseInvoiceId ?? null, data.remarks ?? null, data.attachmentNames ?? null, data.attachmentFiles ?? null, orgId]
+      [id, data.paymentNumber, data.supplierId, data.supplierName ?? null, data.date ?? new Date(), invoiceMode, data.paymentMode ?? 'Cash', Number(data.amount), purchaseInvoiceId, data.remarks ?? null, data.attachmentNames ?? null, data.attachmentFiles ?? null, orgId]
     );
     await syncSupplierInvoiceOutstandingAmounts(data.supplierId, orgId);
     res.status(201).json({ success: true, data: rows[0] });
@@ -236,6 +259,8 @@ export async function updateSupplierPaymentHandler(req: Request, res: Response, 
     const orgId = await organizationId(req, data.organizationId);
     const paymentId = String(req.params.id);
     if (Number(data.amount) <= 0) throw new AppError('Amount must be greater than zero.', 400);
+    const invoiceMode = normalizeInvoiceMode(data.invoiceMode);
+    const purchaseInvoiceId = invoiceMode === 'Invoice by Invoice' ? data.purchaseInvoiceId ?? null : null;
 
     const existing = await pool.query(
       `SELECT supplier_id AS "supplierId"
@@ -257,7 +282,7 @@ export async function updateSupplierPaymentHandler(req: Request, res: Response, 
        RETURNING id, payment_number AS "paymentNumber", supplier_id AS "supplierId", supplier_name AS "supplierName",
          payment_date AS date, invoice_mode AS "invoiceMode", payment_mode AS "paymentMode", amount,
          purchase_invoice_id AS "purchaseInvoiceId", remarks, attachment_names AS "attachmentNames", attachment_files AS "attachmentFiles", approved, organization_id AS "organizationId", created_at AS "createdAt"`,
-      [paymentId, data.paymentNumber, data.supplierId, data.supplierName ?? null, data.date, data.invoiceMode, data.paymentMode, Number(data.amount), data.purchaseInvoiceId ?? null, data.remarks ?? null, data.attachmentNames ?? null, data.attachmentFiles ?? null, orgId]
+      [paymentId, data.paymentNumber, data.supplierId, data.supplierName ?? null, data.date, invoiceMode, data.paymentMode, Number(data.amount), purchaseInvoiceId, data.remarks ?? null, data.attachmentNames ?? null, data.attachmentFiles ?? null, orgId]
     );
     if (!rows[0]) throw new AppError('Supplier payment not found.', 404);
     if (existing.rows[0].supplierId) {

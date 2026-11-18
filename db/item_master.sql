@@ -32,6 +32,10 @@ CREATE TABLE IF NOT EXISTS items (
   created_at DATE DEFAULT CURRENT_DATE
 );
 
+ALTER TABLE public.items
+  DROP CONSTRAINT IF EXISTS items_code_key;
+DROP INDEX IF EXISTS public.items_code_key;
+
 -- Helpful indexes
 CREATE INDEX IF NOT EXISTS idx_items_code ON items(code);
 CREATE INDEX IF NOT EXISTS idx_items_category ON items(category);

@@ -1,3 +1,4 @@
+import DateInput from '@/components/common/DateInput'
 import { useTranslation } from 'react-i18next'
 /**
  * @file PurchaseRegisterPage.tsx
@@ -150,9 +151,9 @@ const PurchaseRegisterPage: React.FC = () => {
         <label className="font-medium text-slate-700">{t('Branch')}</label>
         <select value={branchId} onChange={(event) => setBranchId(event.target.value)} className="min-w-[180px] rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs"><option value="">{t('All Branches')}</option>{branchOptions.map((branch) => <option key={branch.id} value={branch.id}>{branch.branch_name}</option>)}</select>
         <label className="font-medium text-slate-700">{t('From Date')}</label>
-        <input type="date" value={fromDate} max={toDate || undefined} onChange={(event) => setFromDate(event.target.value)} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs" />
+        <DateInput value={fromDate} max={toDate || undefined} onChange={(event) => setFromDate(event.target.value)} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs" />
         <label className="font-medium text-slate-700">{t('To Date')}</label>
-        <input type="date" value={toDate} min={fromDate || undefined} onChange={(event) => setToDate(event.target.value)} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs" />
+        <DateInput value={toDate} min={fromDate || undefined} onChange={(event) => setToDate(event.target.value)} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs" />
       </div>
       <div className="overflow-x-auto rounded-xl border border-slate-100 bg-white shadow-sm">
         <table className="min-w-full divide-y divide-slate-100 text-sm">

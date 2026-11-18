@@ -43,18 +43,19 @@ function escapeHtml(value: unknown): string {
 
 function toDisplayDate(value?: string | null): string {
   if (!value) return ''
-  if (/^\d{2}\/\d{2}\/\d{4}$/.test(value)) return value
+  const displayMatch = /^(\d{2})[-/](\d{2})[-/](\d{4})$/.exec(value)
+  if (displayMatch) return `${displayMatch[1]}-${displayMatch[2]}-${displayMatch[3]}`
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
-  return match ? `${match[3]}/${match[2]}/${match[1]}` : value
+  return match ? `${match[3]}-${match[2]}-${match[1]}` : value
 }
 
 function toApiDate(value?: string | null): string {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value ?? '')
+  const match = /^(\d{2})[-/](\d{2})[-/](\d{4})$/.exec(value ?? '')
   return match ? `${match[3]}-${match[2]}-${match[1]}` : value ?? ''
 }
 
 function toInvoiceSortTime(value?: string | null): number {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value ?? '')
+  const match = /^(\d{2})[-/](\d{2})[-/](\d{4})$/.exec(value ?? '')
   if (match) return new Date(`${match[3]}-${match[2]}-${match[1]}`).getTime()
   const time = new Date(value ?? '').getTime()
   return Number.isNaN(time) ? Number.MAX_SAFE_INTEGER : time
@@ -63,8 +64,8 @@ function toInvoiceSortTime(value?: string | null): number {
 function formatDateInputText(value: string): string {
   const digits = value.replace(/\D/g, '').slice(0, 8)
   if (digits.length <= 2) return digits
-  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`
-  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`
+  if (digits.length <= 4) return `${digits.slice(0, 2)}-${digits.slice(2)}`
+  return `${digits.slice(0, 2)}-${digits.slice(2, 4)}-${digits.slice(4)}`
 }
 
 function formatAmountInputText(value: string | number): string {
@@ -102,7 +103,7 @@ const SUPPLIER_PAYMENT_PAGE_SIZE = 10
 interface SupplierPaymentFormValues {
   paymentNumber: string
   supplierId: string
-  invoiceMode: 'Invoice by Invoice' | 'Cumulative'
+  invoiceMode: 'Invoice by Invoice' | 'Cumulative' | 'Advance'
   date: string
   paymentMode: 'Cash' | 'Bank' | 'UPI'
   amount: number
@@ -406,7 +407,7 @@ const SupplierPaymentPage: React.FC = () => {
       paymentMode: values.paymentMode,
       amount: toNumericAmount(values.amount),
       remarks: values.remarks || null,
-      purchaseInvoiceId: values.purchaseInvoiceId || null,
+      purchaseInvoiceId: values.invoiceMode === 'Invoice by Invoice' ? values.purchaseInvoiceId || null : null,
       attachmentNames: JSON.stringify(attachments.map((file) => file.name)),
       attachmentFiles: JSON.stringify(attachments.map((file) => file.data)),
     }
@@ -715,7 +716,7 @@ const SupplierPaymentPage: React.FC = () => {
                       type="text"
                       inputMode="numeric"
                       disabled={viewing}
-                      placeholder={t('dd/mm/yyyy')}
+                      placeholder={t('dd-mm-yyyy')}
                       className="w-full rounded-full border border-slate-200 px-3 py-1.5 pr-9"
                       {...register('date', {
                         required: true,
@@ -725,8 +726,8 @@ const SupplierPaymentPage: React.FC = () => {
                       })}
                     />
                     <input
-                      ref={dateInputRef}
                       type="date"
+                      ref={dateInputRef}
                       className="sr-only"
                       value={toApiDate(watch('date'))}
                       onChange={(event) => setValue('date', toDisplayDate(event.target.value), { shouldDirty: true })}
@@ -776,7 +777,7 @@ const SupplierPaymentPage: React.FC = () => {
                     {...register('invoiceMode', {
                       required: true,
                       onChange: (event) => {
-                        if (event.target.value === 'Cumulative') {
+                        if (event.target.value !== 'Invoice by Invoice') {
                           setValue('purchaseInvoiceId', undefined, { shouldDirty: true })
                         }
                       },
@@ -784,6 +785,7 @@ const SupplierPaymentPage: React.FC = () => {
                   >
                     <option value="Invoice by Invoice">{t('Invoice by Invoice')}</option>
                     <option value="Cumulative">{t('Cumulative')}</option>
+                    <option value="Advance">{t('Advance')}</option>
                   </select>
                   {watchedInvoiceMode === 'Cumulative' && cumulativeSupplierSummary ? (
                     <p className="mt-1 text-[11px] text-slate-600">
@@ -867,7 +869,7 @@ const SupplierPaymentPage: React.FC = () => {
                       />
                     )}
                   />
-                  {selectedInvoice ? (
+                  {watchedInvoiceMode === 'Invoice by Invoice' && selectedInvoice ? (
                     <p className="mt-1 text-[11px] text-slate-600">
                       Outstanding after this payment:{' '}
                       <span className="font-semibold text-emerald-700">

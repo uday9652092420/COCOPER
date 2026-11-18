@@ -20,6 +20,7 @@ import {
   getSupplierService,
 
   getNextSupplierCodeService,
+  listSupplierPayableAccountsService,
 
 } from "./supplier.service.js";
 
@@ -102,6 +103,21 @@ export async function getNextSupplierCodeHandler(
 
   }
 
+}
+
+export async function listSupplierPayableAccountsHandler(
+  req: Request,
+  res: Response
+): Promise<Response> {
+  try {
+    const accounts = await listSupplierPayableAccountsService(requireOrganizationId(req));
+    return res.status(200).json({ success: true, data: accounts });
+  } catch (error: any) {
+    return res.status(error.status || 500).json({
+      success: false,
+      message: error.message || "Failed to load Account Payable accounts",
+    });
+  }
 }
 
 

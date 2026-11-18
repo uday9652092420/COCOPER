@@ -38,6 +38,8 @@ export interface SupplierResponse {
 
   opening_balance: number;
 
+  account_id?: string | null;
+
   organization_id?: string | null;
 
   status:
@@ -45,6 +47,28 @@ export interface SupplierResponse {
     | "Inactive";
 
   created_at: string;
+}
+
+export interface SupplierPayableAccount {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export async function getSupplierPayableAccounts(): Promise<SupplierPayableAccount[]> {
+  const response = await fetch(`${API}/suppliers/payable-accounts`, {
+    headers: getOrgHeader(),
+  });
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw data;
+  }
+  if (!Array.isArray(data.data)) {
+    throw new Error("Invalid Account Payable accounts response");
+  }
+
+  return data.data;
 }
 
 
@@ -84,6 +108,8 @@ export async function createSupplier(
     contact_no3?: string;
 
     opening_balance:number;
+
+    account_id?: string | null;
 
     status:
       | "Active"
@@ -153,12 +179,14 @@ export async function getNextSupplierCode()
 /**
  * Get All Suppliers
  */
-export async function getSuppliers()
+export async function getSuppliers(organizationId?: string)
 :Promise<SupplierResponse[]>{
 
-
+  const query = organizationId
+    ? `?organizationId=${encodeURIComponent(organizationId)}`
+    : ''
   const response = await fetch(
-    `${API}/suppliers`,
+    `${API}/suppliers${query}`,
     { headers: getOrgHeader() }
   );
 
@@ -241,6 +269,8 @@ export async function updateSupplier(
 
     contact_no3?: string;
     opening_balance:number;
+
+    account_id?: string | null;
 
     status:
     | "Active"

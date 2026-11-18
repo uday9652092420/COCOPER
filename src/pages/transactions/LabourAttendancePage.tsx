@@ -6,6 +6,7 @@
  *              labour names. Record-level Edit modal edits OT breakdown and recomputes totals.
  */
 
+import DateInput from '@/components/common/DateInput'
 import React, { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useForm, useFieldArray } from 'react-hook-form'
@@ -104,10 +105,7 @@ const createPaymentGroupId = (): string =>
 
 const LABOUR_PAYMENT_PAGE_SIZE = 15
 
-const formatDDMMYYYY = (value: string): string => {
-  const [year, month, day] = value.slice(0, 10).split('-')
-  return year && month && day ? `${day}/${month}/${year}` : value
-}
+const formatDDMMYYYY = (value: string): string => formatDate(value)
 
 /**
  * @component LabourAttendancePage
@@ -878,7 +876,7 @@ const LabourAttendancePage: React.FC = () => {
             </div>
             <div>
               <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Attendance Date')}</label>
-              <input type="date" className="w-full rounded-full border border-slate-200 px-3 py-1.5" {...registerEdit('attendanceDate')} />
+              <DateInput value={watchEdit('attendanceDate') || ''} className="w-full rounded-full border border-slate-200 px-3 py-1.5" {...registerEdit('attendanceDate')} />
             </div>
           </div>
 

@@ -12,6 +12,10 @@ import {
   listPurchaseInvoices,
   getPurchaseInvoiceById,
 } from "./purchaseInvoice.service.js";
+import {
+  getPurchaseInvoiceVoucher,
+  postPurchaseInvoiceVoucher,
+} from "../finance/finance.service.js";
 
 function resolveOrganizationId(req: Request): string | undefined {
   return (
@@ -76,7 +80,36 @@ export async function updatePurchaseInvoiceHandler(
     const updated = await updatePurchaseInvoice(String(req.params.id), req.body, organizationId);
     return res.status(200).json(updated);
   } catch (error) {
+    if (error instanceof AppError) return next(error);
     return next(new AppError("Failed to update purchase invoice", 500, { cause: error }));
+  }
+}
+
+export async function postPurchaseInvoiceHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const posted = await postPurchaseInvoiceVoucher(req);
+    return res.status(200).json(posted);
+  } catch (error) {
+    if (error instanceof AppError) return next(error);
+    return next(new AppError("Failed to post purchase invoice", 500, { cause: error }));
+  }
+}
+
+export async function getPurchaseInvoiceVoucherHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const voucher = await getPurchaseInvoiceVoucher(req);
+    return res.status(200).json(voucher);
+  } catch (error) {
+    if (error instanceof AppError) return next(error);
+    return next(new AppError("Failed to load purchase invoice voucher", 500, { cause: error }));
   }
 }
 
@@ -90,6 +123,7 @@ export async function deletePurchaseInvoiceHandler(
     await deletePurchaseInvoice(String(req.params.id), organizationId);
     return res.status(200).json({ success: true });
   } catch (error) {
+    if (error instanceof AppError) return next(error);
     return next(new AppError("Failed to delete purchase invoice", 500, { cause: error }));
   }
 }

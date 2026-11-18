@@ -167,7 +167,7 @@ export interface PurchaseInvoice {
   grandTotal: number
   outstandingAmount?: number
   organizationId?: string | null
-  status?: 'Draft' | 'Approved'
+  status?: 'Draft' | 'Approved' | 'Posted'
   supplierPaymentReceiptStatus?: boolean
   mode?: 'tonage' | 'tonagePercentage' | 'lessing'
   loadingCost?: number
@@ -294,7 +294,7 @@ export interface SupplierPayment {
   organizationId?: string | null
   paymentNumber: string
   supplierId: string
-  invoiceMode?: 'Invoice by Invoice' | 'Cumulative'
+  invoiceMode?: 'Invoice by Invoice' | 'Cumulative' | 'Advance'
   date: string
   paymentMode: 'Cash' | 'Bank' | 'UPI'
   amount: number

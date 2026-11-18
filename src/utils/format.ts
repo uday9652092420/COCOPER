@@ -2,6 +2,7 @@
  * @file format.ts
  * @description Utility helpers for formatting currency, dates and generic display values.
  */
+import { formatDateDDMMYYYY } from './dateFormat'
 
 /**
  * @description Format number as INR currency with grouping.
@@ -20,34 +21,13 @@ export const formatAmount = (value: number): string =>
   `₹${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Math.round(value || 0))}/-`
 
 /**
- * @description Format ISO date string into short human-readable format.
+ * @description Format a date as dd-mm-yyyy while preserving date-only values.
  */
 export const formatDate = (value: string): string => {
   if (!value) return ''
 
   const trimmed = value.trim()
-
-  const ddmmyyyy = /^([0-9]{2})\/([0-9]{2})\/([0-9]{4})$/.exec(trimmed)
-  if (ddmmyyyy) {
-    const [, day, month, year] = ddmmyyyy
-    const date = new Date(Number(year), Number(month) - 1, Number(day))
-    if (!Number.isNaN(date.getTime())) {
-      return date.toLocaleDateString('en-IN', {
-        year: 'numeric',
-        month: 'short',
-        day: '2-digit',
-      })
-    }
-  }
-
-  const parsed = new Date(trimmed)
-  if (Number.isNaN(parsed.getTime())) return trimmed
-
-  return parsed.toLocaleDateString('en-IN', {
-    year: 'numeric',
-    month: 'short',
-    day: '2-digit',
-  })
+  return formatDateDDMMYYYY(trimmed) || trimmed
 }
 
 /**

@@ -48,7 +48,7 @@ const formatDateForDisplay = (value: string): string => {
   if (!value) return '-'
   const [year, month, day] = value.split('-')
   if (!year || !month || !day) return value
-  return `${day}/${month}/${year}`
+  return `${day}-${month}-${year}`
 }
 
 const formatCurrency = (value: number): string =>
@@ -67,7 +67,7 @@ const formatDateInput = (value: string): string => {
   if (!value) return ''
   const [year, month, day] = value.split('-')
   if (!year || !month || !day) return ''
-  return `${day}/${month}/${year}`
+  return `${day}-${month}-${year}`
 }
 
 const CASH_BANK_EXPENSE_PAGE_SIZE = 15
@@ -380,7 +380,7 @@ const CashBankExpensePage: React.FC = () => {
                   readOnly
                   value={dateLabel}
                   className="w-full rounded-full border border-slate-200 bg-white px-3 py-2 pr-10 text-sm text-slate-700 outline-none focus:border-emerald-500"
-                  placeholder={t('dd/mm/yyyy')}
+                  placeholder={t('dd-mm-yyyy')}
                 />
                 <input
                   type="date"

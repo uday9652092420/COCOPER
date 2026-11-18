@@ -7,7 +7,7 @@ export interface SupplierPaymentResponse {
   supplierId: string
   supplierName?: string | null
   date: string
-  invoiceMode: 'Invoice by Invoice' | 'Cumulative'
+  invoiceMode: 'Invoice by Invoice' | 'Cumulative' | 'Advance'
   paymentMode: 'Cash' | 'Bank' | 'UPI'
   amount: number
   purchaseInvoiceId?: string | null

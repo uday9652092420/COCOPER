@@ -49,6 +49,8 @@ export interface Customer {
 
   credit_limit?: number;
 
+  account_receivable_id?: string | null;
+
   status: CustomerStatus;
 
   created_at: string;
@@ -92,6 +94,8 @@ export interface CreateCustomerInput {
 
   credit_limit?: number;
 
+  account_receivable_id?: string | null;
+
   status: CustomerStatus;
 
   organization_id?: string | null;
@@ -132,6 +136,8 @@ export interface UpdateCustomerInput {
   contact_no3?: string;
 
   credit_limit?: number;
+
+  account_receivable_id?: string | null;
 
   status: CustomerStatus;
 

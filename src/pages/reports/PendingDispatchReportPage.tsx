@@ -21,12 +21,12 @@ import { useAuthStore } from '../../store/authStore'
 const formatDateInputText = (value: string): string => {
   const digits = value.replace(/\D/g, '').slice(0, 8)
   if (digits.length <= 2) return digits
-  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`
-  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`
+  if (digits.length <= 4) return `${digits.slice(0, 2)}-${digits.slice(2)}`
+  return `${digits.slice(0, 2)}-${digits.slice(2, 4)}-${digits.slice(4)}`
 }
 
 const normalizeFilterDate = (value: string): string => {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value)
+  const match = /^(\d{2})[-/](\d{2})[-/](\d{4})$/.exec(value)
   return match ? `${match[3]}-${match[2]}-${match[1]}` : ''
 }
 
@@ -34,7 +34,7 @@ const toIsoDate = (value: string): string => normalizeFilterDate(value)
 
 const toDisplayDate = (value: string): string => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
-  return match ? `${match[3]}/${match[2]}/${match[1]}` : value
+  return match ? `${match[3]}-${match[2]}-${match[1]}` : value
 }
 
 const normalizeDispatchDate = (value: string): string => {
@@ -257,10 +257,10 @@ const PendingDispatchReportPage: React.FC = () => {
         <label className="flex min-w-[145px] flex-1 flex-col gap-1 text-[11px] font-medium text-slate-700">
           {t('From Date')}
           <div className="relative">
-            <input type="text" inputMode="numeric" value={fromDate} placeholder={t('dd/mm/yyyy')} maxLength={10} onChange={(event) => setFromDate(formatDateInputText(event.target.value))} className="w-full rounded-full border border-slate-200 px-3 py-2 pr-10 text-sm font-normal" />
+            <input type="text" inputMode="numeric" value={fromDate} placeholder={t('dd-mm-yyyy')} maxLength={10} onChange={(event) => setFromDate(formatDateInputText(event.target.value))} className="w-full rounded-full border border-slate-200 px-3 py-2 pr-10 text-sm font-normal" />
             <input
-              ref={fromDatePickerRef}
               type="date"
+              ref={fromDatePickerRef}
               value={toIsoDate(fromDate)}
               onChange={(event) => setFromDate(toDisplayDate(event.target.value))}
               className="pointer-events-none absolute right-2 top-1/2 h-5 w-5 -translate-y-1/2 opacity-0"
@@ -274,10 +274,10 @@ const PendingDispatchReportPage: React.FC = () => {
         <label className="flex min-w-[145px] flex-1 flex-col gap-1 text-[11px] font-medium text-slate-700">
           {t('To Date')}
           <div className="relative">
-            <input type="text" inputMode="numeric" value={toDate} placeholder={t('dd/mm/yyyy')} maxLength={10} onChange={(event) => setToDate(formatDateInputText(event.target.value))} className="w-full rounded-full border border-slate-200 px-3 py-2 pr-10 text-sm font-normal" />
+            <input type="text" inputMode="numeric" value={toDate} placeholder={t('dd-mm-yyyy')} maxLength={10} onChange={(event) => setToDate(formatDateInputText(event.target.value))} className="w-full rounded-full border border-slate-200 px-3 py-2 pr-10 text-sm font-normal" />
             <input
-              ref={toDatePickerRef}
               type="date"
+              ref={toDatePickerRef}
               value={toIsoDate(toDate)}
               onChange={(event) => setToDate(toDisplayDate(event.target.value))}
               className="pointer-events-none absolute right-2 top-1/2 h-5 w-5 -translate-y-1/2 opacity-0"

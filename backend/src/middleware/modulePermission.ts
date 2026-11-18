@@ -12,7 +12,12 @@ const LEGACY_REPORT_MODULES = new Set([
   'pending-dispatch',
   'profit-loss',
   'outstanding',
+  'finance-reports',
 ]);
+
+const LEGACY_FINANCE_READ_PERMISSIONS: Record<string, string[]> = {
+  'accounts-payable-payments': ['supplier-payment.read', 'transactions.accounts-payable-payments'],
+};
 
 async function hasModulePermission(
   userId: string,
@@ -37,6 +42,12 @@ async function hasModulePermission(
   }
   if (action === 'read' && LEGACY_REPORT_MODULES.has(moduleCode)) {
     permissions.push('reports.read');
+  }
+  if (action === 'read' && moduleCode === 'finance-reports') {
+    permissions.push('reports.read', 'reports.view');
+  }
+  if (action === 'read') {
+    permissions.push(...(LEGACY_FINANCE_READ_PERMISSIONS[moduleCode] ?? []));
   }
 
   const result = await pool.query(

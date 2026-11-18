@@ -47,7 +47,7 @@ const LabourAttendanceReportPage: React.FC = () => {
     if (date.getFullYear() !== Number(year) || date.getMonth() !== Number(month) - 1 || date.getDate() !== Number(day)) {
       return '-'
     }
-    return date.toLocaleDateString()
+    return `${String(date.getDate()).padStart(2, '0')}-${String(date.getMonth() + 1).padStart(2, '0')}-${date.getFullYear()}`
   }
   const formatTime = (value: string | null) => {
     if (!value) return '-'

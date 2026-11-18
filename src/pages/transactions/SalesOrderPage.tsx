@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import DateInput from '@/components/common/DateInput'
+import { parseDateToIso } from '@/utils/dateFormat'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { DataGrid, type ColumnDef } from '../../components/common/DataGrid'
@@ -33,23 +35,13 @@ const PAGE_SIZE = 10
 const formatDate = (value: string): string => {
   if (!value) return '-'
   const isoDate = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
-  if (isoDate) return `${isoDate[3]}/${isoDate[2]}/${isoDate[1]}`
+  if (isoDate) return `${isoDate[3]}-${isoDate[2]}-${isoDate[1]}`
+  const displayDate = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value)
+  if (displayDate) return `${displayDate[1]}-${displayDate[2]}-${displayDate[3]}`
   const date = new Date(value)
   return Number.isNaN(date.getTime())
     ? value
-    : new Intl.DateTimeFormat('en-GB').format(date)
-}
-
-const parseDateInput = (value: string): string | null => {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim())
-  if (!match) return null
-  const [, dayText, monthText, yearText] = match
-  const day = Number(dayText)
-  const month = Number(monthText)
-  const year = Number(yearText)
-  const date = new Date(year, month - 1, day)
-  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return null
-  return `${yearText}-${monthText}-${dayText}`
+    : new Intl.DateTimeFormat('en-GB').format(date).replace(/\//g, '-')
 }
 
 const escapeHtml = (value: unknown): string => String(value ?? '')
@@ -281,7 +273,7 @@ const SalesOrderPage = () => {
         })
         toast.warning(t('Some selection lists could not be loaded; saved selections remain available.'))
       }
-      setEditingDate(formatDate(details.date))
+      setEditingDate(parseDateToIso(details.date))
       setEditing(details)
     } catch (error) {
       console.error('Failed to load Sales Order for editing.', error)
@@ -302,7 +294,7 @@ const SalesOrderPage = () => {
   const saveEdit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (savingEdit || !editing || editing.status?.toLowerCase() !== 'draft' || !canEditSalesOrders) return
-    const isoDate = parseDateInput(editingDate)
+    const isoDate = parseDateToIso(editingDate)
     if (!editing.soNumber.trim() || !isoDate || !editing.customerId) {
       toast.error(t('Sales Order number, date, and customer are required.'))
       return
@@ -653,7 +645,7 @@ const SalesOrderPage = () => {
               </label>
               <label className="space-y-1">
                 <span>{t('Date')}</span>
-                <input required type="text" inputMode="numeric" placeholder="DD/MM/YYYY" value={editingDate} onChange={(event) => setEditingDate(event.target.value)} className="w-full rounded-lg border border-[#8bc53f]/30 bg-white px-3 py-2" />
+                <DateInput required value={editingDate} onChange={(event) => setEditingDate(event.target.value)} className="w-full rounded-lg border border-[#8bc53f]/30 bg-white px-3 py-2" />
               </label>
               <label className="space-y-1">
                 <span>{t('Customer')}</span>

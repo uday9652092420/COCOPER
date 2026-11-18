@@ -20,7 +20,7 @@ interface CustomerReceiptRow {
   receipt_date: string
   customer_id: string
   customer_name?: string
-  invoice_mode: 'Invoice by Invoice' | 'Cumulative'
+  invoice_mode: 'Invoice by Invoice' | 'Cumulative' | 'Advance'
   invoice_no?: string | null
   payment_mode: 'Cash' | 'UPI'
   amount: number
@@ -34,7 +34,7 @@ interface CustomerReceiptFormValues {
   receipt_no: string
   receipt_date: string
   customer_id: string
-  invoice_mode: 'Invoice by Invoice' | 'Cumulative'
+  invoice_mode: 'Invoice by Invoice' | 'Cumulative' | 'Advance'
   invoice_no?: string
   payment_mode: 'Cash' | 'UPI'
   amount: number
@@ -71,7 +71,7 @@ function parseApiDate(input?: string | null): string {
   if (!input) return new Date().toISOString().slice(0, 10)
   const isoMatch = /^\d{4}-\d{2}-\d{2}$/.exec(input)
   if (isoMatch) return input
-  const match = /^([0-9]{2})\/([0-9]{2})\/([0-9]{4})$/.exec(input)
+  const match = /^([0-9]{2})[-/]([0-9]{2})[-/]([0-9]{4})$/.exec(input)
   if (match) {
     return `${match[3]}-${match[2]}-${match[1]}`
   }
@@ -80,28 +80,21 @@ function parseApiDate(input?: string | null): string {
 
 function formatDateForInput(dateValue?: string | null): string {
   const value = parseApiDate(dateValue)
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) {
-    return new Date().toISOString().slice(0, 10)
-  }
-  return date.toISOString().slice(0, 10)
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : new Date().toISOString().slice(0, 10)
 }
 
 function formatDisplayDate(dateValue?: string | null): string {
   const value = parseApiDate(dateValue)
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) {
-    return ''
-  }
-  return `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  return match ? `${match[3]}-${match[2]}-${match[1]}` : ''
 }
 
 function formatDateInputText(value: string): string {
   const digits = value.replace(/\D/g, '').slice(0, 8)
   if (!digits) return ''
   if (digits.length <= 2) return digits
-  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`
-  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`
+  if (digits.length <= 4) return `${digits.slice(0, 2)}-${digits.slice(2)}`
+  return `${digits.slice(0, 2)}-${digits.slice(2, 4)}-${digits.slice(4)}`
 }
 
 function formatAmountInputText(value: string | number): string {
@@ -321,7 +314,7 @@ const CustomerReceiptPage: React.FC = () => {
     {
       key: 'invoice_no',
       label: t('Invoice No'),
-      render: (row) => row.invoice_no ?? '-',
+      render: (row) => row.invoice_no ?? (row.invoice_mode === 'Advance' ? t('Advance') : '-'),
     },
     { key: 'payment_mode', label: t('Mode') },
     {
@@ -336,7 +329,7 @@ const CustomerReceiptPage: React.FC = () => {
   const getExportValue = (row: CustomerReceiptRow, key: string): string => {
     if (key === 'receipt_date') return formatDisplayDate(row.receipt_date)
     if (key === 'customer_id') return row.customer_name ?? customers.find((customer) => customer.id === row.customer_id)?.name ?? ''
-    if (key === 'invoice_no') return row.invoice_no ?? '-'
+    if (key === 'invoice_no') return row.invoice_no ?? (row.invoice_mode === 'Advance' ? t('Advance') : '-')
     if (key === 'amount') return formatCurrency(Number(row.amount ?? 0))
     return String(row[key as keyof CustomerReceiptRow] ?? '')
   }
@@ -541,7 +534,7 @@ const CustomerReceiptPage: React.FC = () => {
       customer_id: values.customer_id,
       receipt_date: parseApiDate(values.receipt_date),
       invoice_mode: values.invoice_mode,
-      invoice_no: values.invoice_mode === 'Cumulative' ? null : (values.invoice_no || null),
+      invoice_no: values.invoice_mode === 'Invoice by Invoice' ? (values.invoice_no || null) : null,
       payment_mode: values.payment_mode,
       amount: Number(values.amount),
       attachment_names: savedAttachments.length + attachmentData.length > 0
@@ -631,7 +624,7 @@ const CustomerReceiptPage: React.FC = () => {
     }
 
     const customer = customers.find((item) => item.id === row.customer_id)
-    const invoiceLabel = row.invoice_no || 'Cumulative'
+    const invoiceLabel = row.invoice_no || row.invoice_mode
     const paymentLabel = row.payment_mode || 'Cash'
 
     win.document.write(`<!DOCTYPE html>
@@ -771,7 +764,7 @@ const CustomerReceiptPage: React.FC = () => {
                     <input
                       type="text"
                       inputMode="numeric"
-                      placeholder={t('dd/mm/yyyy')}
+                      placeholder={t('dd-mm-yyyy')}
                       className="w-full rounded-full border border-slate-200 px-3 py-1.5 pr-9"
                       {...register('receipt_date', {
                         required: true,
@@ -784,8 +777,8 @@ const CustomerReceiptPage: React.FC = () => {
                       })}
                     />
                     <input
-                      ref={dateInputRef}
                       type="date"
+                      ref={dateInputRef}
                       className="sr-only"
                       value={watch('receipt_date') ? formatDateForInput(watch('receipt_date')) : ''}
                       onChange={(event) => {
@@ -824,6 +817,7 @@ const CustomerReceiptPage: React.FC = () => {
                   <select className="w-full rounded-full border border-slate-200 px-3 py-1.5" {...register('invoice_mode', { required: true })}>
                     <option value="Invoice by Invoice">{t('Invoice by Invoice')}</option>
                     <option value="Cumulative">{t('Cumulative')}</option>
+                    <option value="Advance">{t('Advance')}</option>
                   </select>
 
                   {watchedInvoiceMode === 'Cumulative' && watchedCustomerId ? (

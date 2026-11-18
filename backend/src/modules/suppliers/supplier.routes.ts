@@ -20,6 +20,7 @@ import {
   getSupplierHandler,
 
   getNextSupplierCodeHandler,
+  listSupplierPayableAccountsHandler,
 
 } from "./supplier.controller.js";
 
@@ -45,6 +46,10 @@ router.get(
   getNextSupplierCodeHandler
 );
 
+router.get(
+  "/payable-accounts",
+  listSupplierPayableAccountsHandler
+);
 
 
 

@@ -156,7 +156,7 @@ useEffect(() => {
       label: t('Status'),
       render: (row: ItemResponse) => (
         <span className={`rounded-full px-2 py-0.5 text-[10px] ${row.status === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
-          {t(row.status === 'ACTIVE' || row.status === 'Active' ? 'Active' : 'Inactive')}
+          {t(row.status.toUpperCase() === 'ACTIVE' ? 'Active' : 'Inactive')}
         </span>
       ),
     },

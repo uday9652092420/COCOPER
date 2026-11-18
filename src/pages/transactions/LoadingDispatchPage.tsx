@@ -31,10 +31,7 @@ import { useAuthStore } from '../../store/authStore'
 import { CalendarDays } from 'lucide-react'
 import { usePermissions } from '../../hooks/usePermissions'
 
-const formatDispatchDate = (value: string) => {
-  const [year, month, day] = value.slice(0, 10).split('-')
-  return year && month && day ? `${day}/${month}/${year}` : value
-}
+const formatDispatchDate = (value: string) => formatDate(value)
 
 const todayISODate = () => {
   const date = new Date()
@@ -335,8 +332,8 @@ const LoadingDispatchModal: React.FC<{
                             <CalendarDays className="h-4 w-4" />
                           </button>
                           <input
-                            ref={(input) => { dateInputRefs.current[l.id] = input }}
                             type="date"
+                            ref={(input) => { dateInputRefs.current[l.id] = input }}
                             value={l.date?.slice(0, 10) ?? todayISODate()}
                             onChange={(e) => setLines((prev) => prev.map((x, i) => (i === idx ? { ...x, date: e.target.value } : x)))}
                             disabled={readOnly}

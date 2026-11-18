@@ -52,8 +52,21 @@ const permissionSections: { title: string; codes: string[] }[] = [
       'loading-dispatch',
       'customer-receipt',
       'supplier-payment',
+      'accounts-payable-payments',
       'labour-attendance',
       'cash-bank-expense',
+    ],
+  },
+  {
+    title: 'FINANCE',
+    codes: [
+      'finance-transactions',
+      'finance-reports',
+      'finance-settings',
+      'accounts-mapping',
+      'bank-cash-accounts',
+      'vat-categories',
+      'accounts-payable-payments',
     ],
   },
   {

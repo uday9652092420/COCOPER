@@ -111,7 +111,7 @@ export async function updateOrganizationRepo(
         country = $14,
         updated_at = CURRENT_TIMESTAMP
       WHERE id = $1
-      RETURNING id
+      RETURNING id, organization_code
       `,
       [
         id,
@@ -135,6 +135,15 @@ export async function updateOrganizationRepo(
       await client.query('ROLLBACK');
       return null;
     }
+
+    await client.query(
+      `
+      UPDATE business_units
+      SET name = $2, code = $3, updated_at = NOW()
+      WHERE id = $1 AND org_id = $1
+      `,
+      [id, payload.organization_name, orgResult.rows[0].organization_code]
+    );
 
     await client.query(
       `

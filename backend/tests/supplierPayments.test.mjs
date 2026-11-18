@@ -70,8 +70,25 @@ function configurePaymentStore() {
     if (sql.includes('FROM auth_sessions')) return { rows: [{}], rowCount: 1 };
     if (sql.includes('FROM purchase_invoices')) {
       const rows = invoices.filter((invoice) => invoice.supplierId === values[0]
-        && invoice.organizationId === values[1]);
+        && invoice.organizationId === values[1])
+        .map((invoice) => ({
+          ...invoice,
+          grand_total: invoice.grand_total ?? invoice.grandTotal,
+          grandTotal: invoice.grandTotal ?? invoice.grand_total,
+        }));
       return { rows, rowCount: rows.length };
+    }
+    if (sql.includes('FROM finance_invoice_allocations')) {
+      return { rows: [], rowCount: 0 };
+    }
+    if (sql.includes('UPDATE purchase_invoices')) {
+      const invoice = invoices.find((item) => item.id === values[2]
+        && item.organizationId === values[3]);
+      if (invoice) {
+        invoice.outstandingAmount = values[0];
+        invoice.supplierPaymentReceiptStatus = values[1];
+      }
+      return { rows: [], rowCount: invoice ? 1 : 0 };
     }
 
     if (
@@ -335,6 +352,59 @@ test('preserves create, list, edit, and approval workflows within organization s
   }
 });
 
+test('advance payments are saved without invoice links and do not reduce invoice balances', async () => {
+  invoices = [{
+    id: 'invoice-advance',
+    supplierId: 'supplier-a',
+    organizationId: 'org-a',
+    grand_total: '1000.0000',
+    grandTotal: '1000.0000',
+  }];
+  const api = await startSupplierPaymentApi();
+  try {
+    const response = await fetch(api.baseUrl, {
+      method: 'POST',
+      headers: headers(orgAToken, 'org-a'),
+      body: JSON.stringify({
+        ...createPayload('advance-1', 'SP-20', 'org-a'),
+        invoiceMode: 'Advance',
+        purchaseInvoiceId: 'invoice-advance',
+        amount: 250,
+      }),
+    });
+
+    assert.equal(response.status, 201);
+    const payment = (await response.json()).data;
+    assert.equal(payment.invoiceMode, 'Advance');
+    assert.equal(payment.purchaseInvoiceId, null);
+    assert.equal(payment.amount, 250);
+    assert.equal(invoices[0].outstandingAmount, '1000.0000');
+    assert.equal(invoices[0].supplierPaymentReceiptStatus, false);
+  } finally {
+    await api.close();
+  }
+});
+
+test('rejects unsupported supplier payment invoice modes', async () => {
+  const api = await startSupplierPaymentApi();
+  try {
+    const response = await fetch(api.baseUrl, {
+      method: 'POST',
+      headers: headers(orgAToken, 'org-a'),
+      body: JSON.stringify({
+        ...createPayload('invalid-mode', 'SP-21', 'org-a'),
+        invoiceMode: 'Unsupported',
+      }),
+    });
+
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).message, /Invoice mode must be/);
+    assert.deepEqual(payments, []);
+  } finally {
+    await api.close();
+  }
+});
+
 test('returns organization-scoped cumulative invoice, paid, and outstanding totals', async () => {
   invoices = [
     { id: 'invoice-1', supplierId: 'supplier-a', organizationId: 'org-a', grandTotal: 1000 },
@@ -420,4 +490,24 @@ test('migration preflights scoped duplicates and runner records migrations in fi
   assert.doesNotMatch(startupSchema, /payment_number\s+TEXT\s+NOT NULL\s+UNIQUE/i);
   assert.doesNotMatch(initializationDump, /ADD CONSTRAINT supplier_payments_payment_number_key UNIQUE\s*\(payment_number\)/i);
   assert.doesNotMatch(historicalDump, /ADD CONSTRAINT supplier_payments_payment_number_key UNIQUE\s*\(payment_number\)/i);
+});
+
+test('advance supplier payments are constrained in the database and included in fresh installs', async () => {
+  const migration = await readFile(
+    new URL('../../db/migrate/55_supplier_payment_advance_mode.sql', import.meta.url),
+    'utf8',
+  );
+  const freshSchema = await readFile(
+    new URL('../../db/deploy_fresh.sql', import.meta.url),
+    'utf8',
+  );
+
+  assert.match(migration, /supplier_payments_invoice_mode_check/);
+  assert.match(migration, /'Invoice by Invoice'/);
+  assert.match(migration, /'Cumulative'/);
+  assert.match(migration, /'Advance'/);
+  assert.match(migration, /supplier_payments_advance_unlinked_check/);
+  assert.match(migration, /invoice_mode <> 'Advance' OR purchase_invoice_id IS NULL/);
+  assert.match(freshSchema, /migrate\/55_supplier_payment_advance_mode\.sql/);
+  assert.doesNotMatch(migration, /DROP TABLE|DROP COLUMN|DELETE\s+FROM/i);
 });

@@ -60,7 +60,7 @@ const translations = {
   'Customer statement exported to Excel.': ['కస్టమర్ స్టేట్‌మెంట్ Excel‌కు ఎగుమతి చేయబడింది.', 'வாடிக்கையாளர் அறிக்கை Excel-க்கு ஏற்றுமதி செய்யப்பட்டது.', 'ಗ್ರಾಹಕ ವಿವರ Excel‌ಗೆ ರಫ್ತು ಮಾಡಲಾಗಿದೆ.', 'ग्राहक विवरण Excel में निर्यात किया गया।'],
   'Customer statement refreshed.': ['కస్టమర్ స్టేట్‌మెంట్ రిఫ్రెష్ చేయబడింది.', 'வாடிக்கையாளர் அறிக்கை புதுப்பிக்கப்பட்டது.', 'ಗ್ರಾಹಕ ವಿವರವನ್ನು ಮರುಲೋಡ್ ಮಾಡಲಾಗಿದೆ.', 'ग्राहक विवरण रीफ़्रेश किया गया।'],
   'Customer statement sent to print.': ['కస్టమర్ స్టేట్‌మెంట్ ముద్రణకు పంపబడింది.', 'வாடிக்கையாளர் அறிக்கை அச்சிட அனுப்பப்பட்டது.', 'ಗ್ರಾಹಕ ವಿವರ ಮುದ್ರಣಕ್ಕೆ ಕಳುಹಿಸಲಾಗಿದೆ.', 'ग्राहक विवरण प्रिंट के लिए भेजा गया।'],
-  'DD/MM/YYYY': ['DD/MM/YYYY', 'DD/MM/YYYY', 'DD/MM/YYYY', 'DD/MM/YYYY'],
+  'DD-MM-YYYY': ['DD-MM-YYYY', 'DD-MM-YYYY', 'DD-MM-YYYY', 'DD-MM-YYYY'],
   'Dashboard cards and charts keep you on top of daily purchases and sales.': [
     'డాష్‌బోర్డ్ కార్డులు మరియు చార్ట్‌లు రోజువారీ కొనుగోళ్లు, అమ్మకాలపై మీకు అవగాహన కల్పిస్తాయి.',
     'டாஷ்போர்டு அட்டைகளும் விளக்கப்படங்களும் தினசரி கொள்முதல் மற்றும் விற்பனையை கண்காணிக்க உதவும்.',
@@ -293,7 +293,7 @@ const translations = {
   Voucher: ['వోచర్', 'வவுச்சர்', 'ವೋಚರ್', 'वाउचर'],
   'Welcome back': ['తిరిగి స్వాగతం', 'மீண்டும் வருக', 'ಮತ್ತೆ ಸ್ವಾಗತ', 'वापसी पर स्वागत है'],
   'Your Profile': ['మీ ప్రొఫైల్', 'உங்கள் சுயவிவரம்', 'ನಿಮ್ಮ ಪ್ರೊಫೈಲ್', 'आपकी प्रोफ़ाइल'],
-  'dd/mm/yyyy': ['dd/mm/yyyy', 'dd/mm/yyyy', 'dd/mm/yyyy', 'dd/mm/yyyy'],
+  'dd-mm-yyyy': ['dd-mm-yyyy', 'dd-mm-yyyy', 'dd-mm-yyyy', 'dd-mm-yyyy'],
   'name@example.com': ['name@example.com', 'name@example.com', 'name@example.com', 'name@example.com'],
   to: ['వరకు', 'முதல்', 'ವರೆಗೆ', 'तक'],
   units: ['యూనిట్లు', 'அலகுகள்', 'ಘಟಕಗಳು', 'इकाइयाँ'],

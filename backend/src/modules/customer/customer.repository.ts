@@ -11,6 +11,16 @@ import type {
   CreateCustomerInput,
   UpdateCustomerInput,
 } from "./customer.types.js";
+import { listFinanceAccountHierarchyOptionsRepo } from "../finance/financeAccountOptions.repository.js";
+
+export async function listCustomerReceivableAccountsRepository(organizationId: string) {
+  return listFinanceAccountHierarchyOptionsRepo(
+    organizationId,
+    "Assets",
+    ["accounts receivable", "account receivable", "trade debtors"],
+    "customers",
+  );
+}
 
 /**
  * Get all customers
@@ -44,6 +54,7 @@ contact_person3,
 contact_no3,
 credit_limit,
 status,
+account_receivable_id,
       organization_id,
       created_at
     FROM customers
@@ -86,6 +97,7 @@ export async function getCustomerRepository(
       contact_no3,
       credit_limit,
       status,
+      account_receivable_id,
       organization_id,
       created_at
     FROM customers
@@ -146,6 +158,7 @@ export async function createCustomerRepository(
       contact_no3,
       credit_limit,
       status,
+      account_receivable_id,
       organization_id
     )
     VALUES
@@ -153,7 +166,7 @@ export async function createCustomerRepository(
   gen_random_uuid()::text,
   $1,$2,$3,$4,$5,$6,$7,
   $8,$9,$10,$11,$12,$13,$14,
-  $15,$16,$17
+  $15,$16,$17,$18
 )
     RETURNING *
     `,
@@ -174,6 +187,7 @@ export async function createCustomerRepository(
       payload.contact_no3 ?? "",
       payload.credit_limit,
       payload.status,
+      payload.account_receivable_id ?? null,
       payload.organization_id ?? null,
     ]
   );
@@ -207,6 +221,7 @@ export async function updateCustomerRepository(
         payload.contact_no3 ?? "",
         payload.credit_limit,
         payload.status,
+        payload.account_receivable_id ?? null,
         id,
         organizationId,
       ]
@@ -227,10 +242,11 @@ export async function updateCustomerRepository(
         payload.contact_no3 ?? "",
         payload.credit_limit,
         payload.status,
+        payload.account_receivable_id ?? null,
         id,
       ];
 
-  const where = organizationId ? "WHERE id=$17 AND organization_id=$18" : "WHERE id=$17";
+  const where = organizationId ? "WHERE id=$18 AND organization_id=$19" : "WHERE id=$18";
 
   const { rows } = await pool.query(
     `
@@ -251,7 +267,8 @@ export async function updateCustomerRepository(
       contact_person3=$13,
       contact_no3=$14,
       credit_limit=$15,
-      status=$16
+      status=$16,
+      account_receivable_id=$17
     ${where}
     RETURNING *
     `,

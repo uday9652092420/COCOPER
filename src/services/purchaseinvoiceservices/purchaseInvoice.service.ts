@@ -35,7 +35,7 @@ export interface PurchaseInvoiceDTO {
   freight: number;
   grandTotal: number;
   outstandingAmount: number;
-  status?: "Draft" | "Approved";
+  status?: "Draft" | "Approved" | "Posted";
   supplierPaymentReceiptStatus?: boolean;
   lines: PurchaseInvoiceLineDTO[];
 }
@@ -58,6 +58,44 @@ export interface PurchaseInvoicePayload {
     status?: "Draft" | "Approved";
     supplierPaymentReceiptStatus?: boolean;
   lines: PurchaseInvoiceLineDTO[];
+}
+
+export interface PurchaseInvoiceVoucherLine {
+  accountId: string;
+  accountCode: string;
+  accountName: string;
+  branchId: string | null;
+  costCenter?: string | null;
+  narration: string;
+  debit: string;
+  credit: string;
+}
+
+export interface PurchaseInvoiceVoucher {
+  id: string | null;
+  invoiceId: string;
+  invoiceNo: string;
+  supplierName: string;
+  branchId: string;
+  branchName: string;
+  voucherNumber: string;
+  date: string;
+  reference: string;
+  description: string;
+  status: string;
+  canPost: boolean;
+  lines: PurchaseInvoiceVoucherLine[];
+  debitTotal: string;
+  creditTotal: string;
+}
+
+async function requestVoucher<T>(url: string, init: RequestInit, fallbackMessage: string): Promise<T> {
+  const response = await fetch(url, init);
+  const data = await response.json() as T & { message?: unknown };
+  if (!response.ok) {
+    throw new Error(typeof data.message === "string" ? data.message : fallbackMessage);
+  }
+  return data;
 }
 
 export async function getPurchaseInvoices(): Promise<PurchaseInvoiceDTO[]> {
@@ -95,6 +133,22 @@ export async function updatePurchaseInvoice(
   });
   if (!response.ok) throw new Error("Failed to update purchase invoice");
   return response.json();
+}
+
+export async function getPurchaseInvoiceVoucher(id: string): Promise<PurchaseInvoiceVoucher> {
+  return requestVoucher(
+    `${API}/purchase-invoices/${encodeURIComponent(id)}/voucher`,
+    { headers: getOrgHeader() },
+    "Failed to load purchase invoice voucher",
+  );
+}
+
+export async function postPurchaseInvoice(id: string): Promise<PurchaseInvoiceVoucher> {
+  return requestVoucher(
+    `${API}/purchase-invoices/${encodeURIComponent(id)}/post`,
+    { method: "POST", headers: getOrgHeader() },
+    "Failed to post purchase invoice",
+  );
 }
 
 export async function deletePurchaseInvoice(id: string): Promise<void> {

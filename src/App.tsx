@@ -3,51 +3,69 @@
  * @description Application root with routing and authentication guard.
  */
 
-import React from 'react'
+import React, { lazy } from 'react'
 import { HashRouter, Route, Routes, Navigate } from 'react-router'
 import { Toaster } from 'sonner'
 import { useAuthStore } from './store/authStore'
 import { MainLayout } from './layouts/MainLayout'
 import { PermissionGuard } from './components/common/PermissionGuard'
 import LoginPage from './pages/Auth/LoginPage'
-import DashboardPage from './pages/Dashboard/DashboardPage'
 import NotFoundPage from './pages/NotFoundPage'
-import BranchMasterPage from './pages/masters/BranchMasterPage'
-import ItemMasterPage from './pages/masters/ItemMasterPage'
-import GunnyBagMasterPage from './pages/masters/GunnyBagMasterPage'
-import SupplierMasterPage from './pages/masters/SupplierMasterPage'
-import CustomerMasterPage from './pages/masters/CustomerMasterPage'
-import LabourMasterPage from './pages/masters/LabourMasterPage'
-import PurchaseOrderPage from './pages/transactions/PurchaseOrderPage'
-import PurchaseInvoicePage from './pages/transactions/PurchaseInvoicePage'
-import DirectSalesPage from './pages/transactions/DirectSalesPage'
-import SalesOrderPage from './pages/transactions/SalesOrderPage'
-import IndirectSalesPage from './pages/transactions/IndirectSalesPage'
-import LoadingDispatchPage from './pages/transactions/LoadingDispatchPage'
-import SupplierPaymentPage from './pages/transactions/SupplierPaymentPage'
-import LabourAttendancePage from './pages/transactions/LabourAttendancePage'
-import CashBankExpensePage from './pages/transactions/CashBankExpensePage'
-import CustomerReceiptPage from './pages/transactions/CustomerReceiptPage'
-import PurchaseRegisterPage from './pages/reports/PurchaseRegisterPage'
-import SalesRegisterPage from './pages/reports/SalesRegisterPage'
-import SupplierStatementPage from './pages/reports/SupplierStatementPage'
-import CustomerStatementPage from './pages/reports/CustomerStatementPage'
-import LabourAttendanceReportPage from './pages/reports/LabourAttendanceReportPage'
-import PendingDispatchReportPage from './pages/reports/PendingDispatchReportPage'
-import ProfitLossStatementPage from './pages/reports/ProfitLossStatementPage'
-import OutstandingReportPage from './pages/reports/OutstandingReportPage'
-import ResourcesPage from './pages/settings/ResourcesPage'
-import BagPurchasePage from './pages/masters/BagPurchasePage'
-import OrganizationMasterPage from './pages/masters/OrganizationMasterPage'
-import RolesMasterPage from './pages/masters/RolesMasterPage'
-import UserMasterPage from './pages/masters/UserMasterPage'
-import UserPermissionPage from './pages/masters/UserPermissionPage'
-import BranchesMasterPage from './pages/masters/BranchesMasterPage'
-import EditProfilePage from './pages/Profile/EditProfilePage'
-import ChangePasswordPage from './pages/Profile/ChangePasswordPage'
 import RegisterPage from './pages/Auth/RegisterPage'
-
-
+import { FiscalYearProvider } from './context/FiscalYearContext'
+const DashboardPage = lazy(() => import('./pages/Dashboard/DashboardPage'))
+const BranchMasterPage = lazy(() => import('./pages/masters/BranchMasterPage'))
+const ItemMasterPage = lazy(() => import('./pages/masters/ItemMasterPage'))
+const GunnyBagMasterPage = lazy(() => import('./pages/masters/GunnyBagMasterPage'))
+const SupplierMasterPage = lazy(() => import('./pages/masters/SupplierMasterPage'))
+const CustomerMasterPage = lazy(() => import('./pages/masters/CustomerMasterPage'))
+const LabourMasterPage = lazy(() => import('./pages/masters/LabourMasterPage'))
+const PurchaseOrderPage = lazy(() => import('./pages/transactions/PurchaseOrderPage'))
+const PurchaseInvoicePage = lazy(() => import('./pages/transactions/PurchaseInvoicePage'))
+const DirectSalesPage = lazy(() => import('./pages/transactions/DirectSalesPage'))
+const SalesOrderPage = lazy(() => import('./pages/transactions/SalesOrderPage'))
+const IndirectSalesPage = lazy(() => import('./pages/transactions/IndirectSalesPage'))
+const LoadingDispatchPage = lazy(() => import('./pages/transactions/LoadingDispatchPage'))
+const SupplierPaymentPage = lazy(() => import('./pages/transactions/SupplierPaymentPage'))
+const LabourAttendancePage = lazy(() => import('./pages/transactions/LabourAttendancePage'))
+const CashBankExpensePage = lazy(() => import('./pages/transactions/CashBankExpensePage'))
+const CustomerReceiptPage = lazy(() => import('./pages/transactions/CustomerReceiptPage'))
+const PurchaseRegisterPage = lazy(() => import('./pages/reports/PurchaseRegisterPage'))
+const SalesRegisterPage = lazy(() => import('./pages/reports/SalesRegisterPage'))
+const SupplierStatementPage = lazy(() => import('./pages/reports/SupplierStatementPage'))
+const CustomerStatementPage = lazy(() => import('./pages/reports/CustomerStatementPage'))
+const LabourAttendanceReportPage = lazy(() => import('./pages/reports/LabourAttendanceReportPage'))
+const PendingDispatchReportPage = lazy(() => import('./pages/reports/PendingDispatchReportPage'))
+const ProfitLossStatementPage = lazy(() => import('./pages/reports/ProfitLossStatementPage'))
+const OutstandingReportPage = lazy(() => import('./pages/reports/OutstandingReportPage'))
+const ResourcesPage = lazy(() => import('./pages/settings/ResourcesPage'))
+const BagPurchasePage = lazy(() => import('./pages/masters/BagPurchasePage'))
+const OrganizationMasterPage = lazy(() => import('./pages/masters/OrganizationMasterPage'))
+const RolesMasterPage = lazy(() => import('./pages/masters/RolesMasterPage'))
+const UserMasterPage = lazy(() => import('./pages/masters/UserMasterPage'))
+const UserPermissionPage = lazy(() => import('./pages/masters/UserPermissionPage'))
+const BranchesMasterPage = lazy(() => import('./pages/masters/BranchesMasterPage'))
+const EditProfilePage = lazy(() => import('./pages/Profile/EditProfilePage'))
+const ChangePasswordPage = lazy(() => import('./pages/Profile/ChangePasswordPage'))
+const FinanceModulePage = lazy(() => import('./pages/finance/FinanceModulePage'))
+const AccountsPayableDashboardPage = lazy(() => import('./finance-migration/src/components/Finance/AccountsPayableDashboardPage'))
+const ARAgingReportPage = lazy(() => import('./finance-migration/src/components/AccountsReceivable/ARAgingReportPage'))
+const MigratedChartOfAccountsPage = lazy(() => import('./finance-migration/src/components/Finance/ChartOfAccountsPage'))
+const MigratedOpeningBalancePage = lazy(() => import('./finance-migration/src/components/Finance/OpeningBalancePage'))
+const MigratedPettyCashPage = lazy(() => import('./finance-migration/src/components/Finance/PettyCashEntryPage'))
+const MigratedInvoiceAllocationPage = lazy(() => import('./finance-migration/src/components/Finance/InvoiceAllocationPage'))
+const MigratedPeriodClosePage = lazy(() => import('./finance-migration/src/components/Finance/PeriodClosePage'))
+const MigratedGeneralLedgerPage = lazy(() => import('./finance-migration/src/components/Finance/GeneralLedgerPage'))
+const MigratedPaymentsPage = lazy(() => import('./finance-migration/src/components/Finance/PaymentsPage'))
+const MigratedAccountsMappingPage = lazy(() => import('./finance-migration/src/components/Finance/AccountsMappingPage'))
+const MigratedBankAccountsPage = lazy(() => import('./finance-migration/src/components/Finance/BankAccountsPage'))
+const MigratedFinanceSettingsPage = lazy(() => import('./finance-migration/src/components/FinanceSettings/FinanceSettingsPage'))
+const MigratedTrialBalanceReport = lazy(() => import('./finance-migration/src/components/Reports/TrialBalanceReport'))
+const MigratedProfitLossReport = lazy(() => import('./finance-migration/src/components/Reports/ProfitLossReport'))
+const MigratedBalanceSheetReport = lazy(() => import('./finance-migration/src/components/Reports/BalanceSheetReport'))
+const MigratedTaxSummaryReport = lazy(() => import('./finance-migration/src/components/Reports/TaxSummaryReport'))
+const MigratedProfitabilityAnalysisReport = lazy(() => import('./finance-migration/src/components/Reports/ProfitabilityAnalysisReport'))
+const MigratedPaymentsReceivedPage = lazy(() => import('./finance-migration/src/components/AccountsReceivable/PaymentsReceivedPage'))
 
 /**
  * @component RequireAuth
@@ -67,7 +85,8 @@ const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
  */
 export default function App() {
   return (
-    <HashRouter>
+    // Commit route changes immediately so lazy route loads cannot leave the previous module on screen.
+    <HashRouter useTransitions={false}>
       <Toaster position="top-right" richColors />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
@@ -77,7 +96,9 @@ export default function App() {
           path="/"
           element={
             <RequireAuth>
-              <MainLayout />
+              <FiscalYearProvider>
+                <MainLayout />
+              </FiscalYearProvider>
             </RequireAuth>
           }
         >
@@ -114,6 +135,29 @@ export default function App() {
           <Route path="transactions/labour-attendance" element={<PermissionGuard module="labour-attendance"><LabourAttendancePage /></PermissionGuard>} />
           <Route path="transactions/cash-bank-expense" element={<PermissionGuard module="cash-bank-expense"><CashBankExpensePage /></PermissionGuard>} />
 
+          {/* Finance */}
+          <Route path="finance/accounts-payable/payments" element={<PermissionGuard module="accounts-payable-payments"><MigratedPaymentsPage /></PermissionGuard>} />
+          <Route path="finance/settings" element={<PermissionGuard module="finance-settings"><MigratedFinanceSettingsPage /></PermissionGuard>} />
+          <Route path="finance/accounts-mapping" element={<PermissionGuard module="accounts-mapping"><MigratedAccountsMappingPage /></PermissionGuard>} />
+          <Route path="finance/masters/bank-cash-accounts" element={<PermissionGuard module="bank-cash-accounts"><MigratedBankAccountsPage /></PermissionGuard>} />
+          <Route path="finance/masters/currencies" element={<PermissionGuard module="finance-settings"><FinanceModulePage /></PermissionGuard>} />
+          <Route path="finance/masters/vat-categories" element={<PermissionGuard module="vat-categories"><FinanceModulePage /></PermissionGuard>} />
+          <Route path="finance/transactions/chart-of-accounts" element={<PermissionGuard module="finance-transactions"><MigratedChartOfAccountsPage /></PermissionGuard>} />
+          <Route path="finance/transactions/opening-balance" element={<PermissionGuard module="finance-transactions"><MigratedOpeningBalancePage /></PermissionGuard>} />
+          <Route path="finance/transactions/journal-entry" element={<PermissionGuard module="finance-transactions"><FinanceModulePage /></PermissionGuard>} />
+          <Route path="finance/transactions/petty-cash" element={<PermissionGuard module="finance-transactions"><MigratedPettyCashPage /></PermissionGuard>} />
+          <Route path="finance/transactions/invoice-allocation" element={<PermissionGuard module="finance-transactions"><MigratedInvoiceAllocationPage /></PermissionGuard>} />
+          <Route path="finance/transactions/period-close" element={<PermissionGuard module="finance-transactions"><MigratedPeriodClosePage /></PermissionGuard>} />
+          <Route path="finance/transactions/receipt-voucher" element={<PermissionGuard module="customer-receipt"><MigratedPaymentsReceivedPage /></PermissionGuard>} />
+          <Route path="finance/reports/general-ledger" element={<PermissionGuard module="finance-reports"><MigratedGeneralLedgerPage /></PermissionGuard>} />
+          <Route path="finance/reports/trial-balance" element={<PermissionGuard module="finance-reports"><MigratedTrialBalanceReport /></PermissionGuard>} />
+          <Route path="finance/reports/profit-loss" element={<PermissionGuard module="finance-reports"><MigratedProfitLossReport /></PermissionGuard>} />
+          <Route path="finance/reports/balance-sheet" element={<PermissionGuard module="finance-reports"><MigratedBalanceSheetReport /></PermissionGuard>} />
+          <Route path="finance/reports/tax-summary" element={<PermissionGuard module="finance-reports"><MigratedTaxSummaryReport /></PermissionGuard>} />
+          <Route path="finance/reports/profitability-analysis" element={<PermissionGuard module="finance-reports"><MigratedProfitabilityAnalysisReport /></PermissionGuard>} />
+          <Route path="reports/ap-aging" element={<PermissionGuard module="supplier-statement"><AccountsPayableDashboardPage /></PermissionGuard>} />
+          <Route path="reports/ar-aging" element={<PermissionGuard module="customer-statement"><ARAgingReportPage /></PermissionGuard>} />
+
           {/* Reports */}
           <Route path="reports/purchase-register" element={<PermissionGuard module="purchase-register"><PurchaseRegisterPage /></PermissionGuard>} />
           <Route path="reports/sales-register" element={<PermissionGuard module="sales-register"><SalesRegisterPage /></PermissionGuard>} />
@@ -123,6 +167,7 @@ export default function App() {
           <Route path="reports/pending-dispatch" element={<PermissionGuard module="pending-dispatch"><PendingDispatchReportPage /></PermissionGuard>} />
           <Route path="reports/profit-loss" element={<PermissionGuard module="profit-loss"><ProfitLossStatementPage /></PermissionGuard>} />
           <Route path="reports/outstanding" element={<PermissionGuard module="outstanding"><OutstandingReportPage /></PermissionGuard>} />
+          <Route path="finance/reports/:reportSlug" element={<PermissionGuard module="finance-reports"><FinanceModulePage /></PermissionGuard>} />
           <Route path="settings/resources" element={<PermissionGuard module="resources"><ResourcesPage /></PermissionGuard>} />
         </Route>
 

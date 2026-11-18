@@ -1,4 +1,4 @@
-export type CustomerReceiptInvoiceMode = 'Invoice by Invoice' | 'Cumulative';
+export type CustomerReceiptInvoiceMode = 'Invoice by Invoice' | 'Cumulative' | 'Advance';
 export type CustomerReceiptPaymentMode = 'Cash' | 'UPI';
 
 export interface CustomerReceipt {

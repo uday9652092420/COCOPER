@@ -21,7 +21,7 @@ import { useTranslation } from 'react-i18next'
  * grid from causing the standard form fields to be cleared.
  */
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   useForm,
   type FieldValues,
@@ -44,6 +44,7 @@ export interface FormFieldConfig {
   readOnly?: boolean;
   numericOnly?: boolean;
   maxLength?: number;
+  emptyOptionLabel?: string;
   options?: {
     label: string;
     value: string | number;
@@ -126,6 +127,7 @@ export const MasterFormModal = <
     handleSubmit,
     reset,
     setValue,
+    getValues,
     formState: { errors },
   } = useForm<TValues>({
     defaultValues: defaultValues as DefaultValues<TValues>,
@@ -183,6 +185,23 @@ export const MasterFormModal = <
   }, [defaultValuesKey, reset, defaultValues]);
 
   const syncedValuesKey = JSON.stringify(syncedValues ?? {});
+  const selectOptionsKey = JSON.stringify(
+    fields
+      .filter((field) => field.type === "select")
+      .map((field) => [field.name, field.options ?? []])
+  );
+  const syncedSelectValues = useMemo(() => {
+    const values: Record<string, unknown> = {};
+    for (const field of fields) {
+      if (
+        field.type === "select" &&
+        Object.prototype.hasOwnProperty.call(syncedValues ?? {}, field.name)
+      ) {
+        values[field.name] = syncedValues?.[field.name];
+      }
+    }
+    return values;
+  }, [selectOptionsKey, syncedValuesKey]);
 
   useEffect(() => {
     Object.entries(syncedValues ?? {}).forEach(([name, value]) => {
@@ -191,6 +210,22 @@ export const MasterFormModal = <
       });
     });
   }, [setValue, syncedValuesKey]);
+
+  useEffect(() => {
+    Object.entries(syncedSelectValues).forEach(([name, value]) => {
+      const currentValue = getValues(name as Path<TValues>);
+      if (
+        currentValue !== "" &&
+        String(currentValue ?? "") !== String(value ?? "")
+      ) {
+        return;
+      }
+
+      setValue(name as Path<TValues>, value as TValues[Path<TValues>], {
+        shouldDirty: false,
+      });
+    });
+  }, [getValues, setValue, syncedSelectValues]);
 
   /**
    * Save
@@ -313,8 +348,13 @@ export const MasterFormModal = <
                       }
                     )}
                   >
-                    <option value="">
-                      {t('Select')} {field.label}
+                    <option
+                      value=""
+                      disabled={Boolean(field.emptyOptionLabel) && !field.options?.length}
+                    >
+                      {!field.options?.length && field.emptyOptionLabel
+                        ? field.emptyOptionLabel
+                        : `${t('Select')} ${field.label}`}
                     </option>
 
                     {field.options?.map((opt) => (

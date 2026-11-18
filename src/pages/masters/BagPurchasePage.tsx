@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { formatDateDDMMYYYY } from '@/utils/dateFormat'
 /**
  * @file BagPurchasePage.tsx
  * @description Master screen to manage Bag Purchases.
@@ -223,7 +224,7 @@ const BagPurchasePage: React.FC = () => {
     r: BagPurchaseResponse
   ) =>
     r.purchase_date
-      ? new Date(r.purchase_date).toLocaleDateString("en-IN")
+      ? formatDateDDMMYYYY(r.purchase_date)
       : "",
 },
 

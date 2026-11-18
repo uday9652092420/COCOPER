@@ -55,20 +55,20 @@ const formatStatementAmount = (value: number): string => {
 
 const toIsoDate = (value: string): string => {
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value)
+  const match = /^(\d{2})[-/](\d{2})[-/](\d{4})$/.exec(value)
   return match ? `${match[3]}-${match[2]}-${match[1]}` : ''
 }
 
 const toDisplayDate = (value: string): string => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
-  return match ? `${match[3]}/${match[2]}/${match[1]}` : value
+  return match ? `${match[3]}-${match[2]}-${match[1]}` : value
 }
 
 const formatDateInput = (value: string): string => {
   const digits = value.replace(/\D/g, '').slice(0, 8)
   if (digits.length <= 2) return digits
-  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`
-  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`
+  if (digits.length <= 4) return `${digits.slice(0, 2)}-${digits.slice(2)}`
+  return `${digits.slice(0, 2)}-${digits.slice(2, 4)}-${digits.slice(4)}`
 }
 
 const DateField: React.FC<{
@@ -85,7 +85,7 @@ const DateField: React.FC<{
         id={id}
         type="text"
         inputMode="numeric"
-        placeholder={t('DD/MM/YYYY')}
+        placeholder={t('DD-MM-YYYY')}
         maxLength={10}
         value={value}
         onChange={(event) => onChange(formatDateInput(event.target.value))}
@@ -100,8 +100,8 @@ const DateField: React.FC<{
         <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
       </button>
       <input
-        ref={datePickerRef}
         type="date"
+        ref={datePickerRef}
         tabIndex={-1}
         aria-hidden="true"
         value={toIsoDate(value)}

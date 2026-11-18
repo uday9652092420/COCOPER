@@ -5,6 +5,7 @@ import autoprefixer from 'autoprefixer'
 import tailwindcss from 'tailwindcss'
 import fs from 'node:fs'
 import path from 'node:path'
+import { createServer, request as httpRequest } from 'node:http'
 
 const args = process.argv.slice(2)
 const isProd = args[0] === '--production'
@@ -74,6 +75,8 @@ const esbuildOpts = {
 
   entryNames: '[name]',
 
+  chunkNames: 'chunks/[name]-[hash]',
+
   assetNames: '[name]',
 
   write: true,
@@ -82,13 +85,14 @@ const esbuildOpts = {
 
   bundle: true,
 
-  format: 'iife',
+  format: 'esm',
 
-  sourcemap: isProd
-    ? false
-    : 'linked',
+  // Avoid dozens of startup requests for shared chunks, which can exhaust browser resources.
+  splitting: false,
 
-  minify: isProd,
+  sourcemap: false,
+
+  minify: true,
 
   treeShaking: true,
 
@@ -132,8 +136,8 @@ async function prepareProductionHtml() {
   )
 
   html = html.replace(
-    /<script src="main\.js"><\/script>/,
-    '<script src="/app-config.js"></script>\n    <script src="main.js"></script>'
+    /<script type="module" src="main\.js"><\/script>/,
+    '<script src="/app-config.js"></script>\n    <script type="module" src="main.js"></script>'
   )
 
   await fs.promises.writeFile(htmlPath, html)
@@ -148,14 +152,39 @@ if (isProd) {
 
   await ctx.watch()
 
-  const { hosts, port } =
-    await ctx.serve()
+  const { port: esbuildPort } =
+    await ctx.serve({ port: 8001, host: '127.0.0.1' })
 
-  console.log(`Running on:`)
-
-  hosts.forEach((host) => {
-    console.log(
-      `http://${host}:${port}`
+  const server = createServer((incoming, outgoing) => {
+    const upstream = httpRequest(
+      {
+        hostname: '127.0.0.1',
+        port: esbuildPort,
+        path: incoming.url,
+        method: incoming.method,
+        headers: { ...incoming.headers, host: `127.0.0.1:${esbuildPort}` },
+      },
+      (response) => {
+        outgoing.writeHead(response.statusCode ?? 502, response.headers)
+        response.pipe(outgoing)
+      },
     )
+
+    upstream.on('error', (error) => {
+      console.error('Cocoper development server proxy failed:', error)
+      if (!outgoing.headersSent) outgoing.writeHead(502)
+      outgoing.end('Cocoper development server is unavailable.')
+    })
+
+    incoming.pipe(upstream)
+  })
+
+  server.on('error', (error) => {
+    console.error('Cocoper LAN server failed:', error)
+    process.exitCode = 1
+  })
+
+  server.listen(8000, '0.0.0.0', () => {
+    console.log('Cocoper is available at http://<this-computer-ip>:8000')
   })
 }

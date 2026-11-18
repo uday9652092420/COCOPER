@@ -104,6 +104,9 @@ function createReceiptDatabase({
         .map(({ invoice_no, amount, invoice_mode }) => ({ invoice_no, amount, invoice_mode }));
       return { rows, rowCount: rows.length };
     }
+    if (sql.includes('FROM finance_invoice_allocations')) {
+      return { rows: [], rowCount: 0 };
+    }
     if (sql.includes('UPDATE direct_sales') && sql.includes('outstanding_amount')) {
       const sale = directSales.find((candidate) => candidate.id === values[2]);
       if (sale) {
@@ -383,9 +386,46 @@ test('receipt creation updates invoice outstanding balance and remains visible t
   const listed = await receiptRepo.listCustomerReceiptsRepo('org-a');
 
   assert.equal(created.amount, 5000);
-  assert.equal(database.directSales[0].outstanding_amount, 5000);
-  assert.deepEqual(database.customerUpdates, [{ id: 'sale-a', outstanding: 5000, paid: false }]);
+  assert.equal(database.directSales[0].outstanding_amount, '5000.0000');
+  assert.deepEqual(database.customerUpdates, [{ id: 'sale-a', outstanding: '5000.0000', paid: false }]);
   assert.deepEqual(listed, [created]);
+});
+
+test('advance receipts are saved without invoice links and do not reduce invoice balances', async () => {
+  const database = createReceiptDatabase({
+    directSales: [{
+      id: 'sale-a',
+      invoice_no: 'GSO-01',
+      customer_id: 'customer-a',
+      organization_id: 'org-a',
+      approved: true,
+      total_amount: 10000,
+      sale_date: '2026-10-20',
+    }],
+  });
+
+  const created = await receiptService.createCustomerReceiptService(
+    requestFor('org-a', receiptPayload({
+      invoice_mode: 'Advance',
+      invoice_no: 'GSO-01',
+      amount: 2500,
+    })),
+  );
+
+  assert.equal(created.invoice_mode, 'Advance');
+  assert.equal(created.invoice_no, null);
+  assert.equal(created.amount, 2500);
+  assert.equal(database.directSales[0].outstanding_amount, '10000.0000');
+});
+
+test('customer receipt service rejects unsupported invoice modes', async () => {
+  createReceiptDatabase();
+  await assert.rejects(
+    receiptService.createCustomerReceiptService(
+      requestFor('org-a', receiptPayload({ invoice_mode: 'Unsupported' })),
+    ),
+    /Invoice mode must be Invoice by Invoice, Cumulative, or Advance/,
+  );
 });
 
 test('cumulative customer receipt summary is organization-scoped and supports excluding an edited receipt', async () => {
@@ -399,6 +439,7 @@ test('cumulative customer receipt summary is organization-scoped and supports ex
     receipts: [
       { id: 'direct', customer_id: 'customer-a', organization_id: 'org-a', invoice_no: 'SO-01', invoice_mode: 'Invoice by Invoice', amount: 200 },
       { id: 'cumulative', customer_id: 'customer-a', organization_id: 'org-a', invoice_no: null, invoice_mode: 'Cumulative', amount: 300 },
+      { id: 'advance', customer_id: 'customer-a', organization_id: 'org-a', invoice_no: null, invoice_mode: 'Advance', amount: 500 },
       { id: 'current', customer_id: 'customer-a', organization_id: 'org-a', invoice_no: null, invoice_mode: 'Cumulative', amount: 100 },
       { id: 'foreign-receipt', customer_id: 'customer-a', organization_id: 'org-b', invoice_no: null, invoice_mode: 'Cumulative', amount: 8000 },
     ],
@@ -449,4 +490,18 @@ test('forward migration guards scoped duplicates and replaces only the legacy gl
   assert.doesNotMatch(migration, /DROP INDEX|DROP TABLE|DROP COLUMN/i);
   assert.doesNotMatch(migration, /DELETE\s+FROM|UPDATE\s+customer_receipts/i);
   assert.match(freshSchema, /migrate\/34_customer_receipt_number_organization_scope\.sql/);
+});
+
+test('advance invoice mode is constrained in the database and included in fresh installs', async () => {
+  const [migration, freshSchema] = await Promise.all([
+    readFile(fileURLToPath(new URL('../../db/migrate/54_customer_receipt_advance_mode.sql', import.meta.url)), 'utf8'),
+    readFile(fileURLToPath(new URL('../../db/deploy_fresh.sql', import.meta.url)), 'utf8'),
+  ]);
+
+  assert.match(migration, /customer_receipts_invoice_mode_check/);
+  assert.match(migration, /'Invoice by Invoice'/);
+  assert.match(migration, /'Cumulative'/);
+  assert.match(migration, /'Advance'/);
+  assert.match(freshSchema, /migrate\/54_customer_receipt_advance_mode\.sql/);
+  assert.doesNotMatch(migration, /DROP TABLE|DROP COLUMN|DELETE\s+FROM/i);
 });

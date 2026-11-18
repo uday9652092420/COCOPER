@@ -42,6 +42,8 @@ export interface CustomerResponse {
 
   credit_limit?: number;
 
+  account_receivable_id?: string | null;
+
   organization_id?: string | null;
 
   status:
@@ -49,6 +51,28 @@ export interface CustomerResponse {
     | "Inactive";
 
   created_at: string;
+}
+
+export interface CustomerReceivableAccount {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export async function getCustomerReceivableAccounts(): Promise<CustomerReceivableAccount[]> {
+  const response = await fetch(`${API}/customers/receivable-accounts`, {
+    headers: getOrgHeader(),
+  });
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw data;
+  }
+  if (!Array.isArray(data.data)) {
+    throw new Error("Invalid Account Receivable accounts response");
+  }
+
+  return data.data;
 }
 
 /**
@@ -88,6 +112,8 @@ export async function createCustomer(
     contact_no3?: string;
 
     credit_limit?: number;
+
+    account_receivable_id?: string | null;
 
     status:
       | "Active"
@@ -212,6 +238,8 @@ export async function updateCustomer(
     contact_no3?: string;
 
     credit_limit?: number;
+
+    account_receivable_id?: string | null;
 
     status:
       | "Active"

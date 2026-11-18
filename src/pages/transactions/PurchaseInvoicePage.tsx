@@ -5,7 +5,7 @@
  * Notes:
  * - Org-scoped suppliers / items / branches (dynamic, from master modules).
  * - Branch replaces the old Warehouse field.
- * - Date field is DD/MM/YYYY.
+ * - Date field is dd-mm-yyyy.
  * - Tonage / Lessing quantity mode (same as Purchase Order).
  * - Line fields: Item, Quantity, Discount, Actual Quantity (auto), Purchase Cost (input),
  *   Purchase Amount (auto = Purchase Cost × Actual Quantity).
@@ -31,6 +31,7 @@ import RowActions from '../../components/common/RowActions'
 import { ConfirmDialog } from '../../components/common/ConfirmDialog'
 import PaginationControls from '../../components/common/PaginationControls'
 import { formatAmount, formatCurrency } from '../../utils/format'
+import { formatDateDDMMYYYY, parseDateToIso } from '@/utils/dateFormat'
 import { getSuppliers, type SupplierResponse } from '../../services/supplierservices/supplier.service'
 import { getItems, type ItemResponse } from '../../services/itemservices/item.service'
 import { getBranches, type Branch } from '../../services/branchesservices/branches.service'
@@ -38,7 +39,10 @@ import {
   getPurchaseInvoices,
   createPurchaseInvoice,
   updatePurchaseInvoice,
+  getPurchaseInvoiceVoucher,
+  postPurchaseInvoice,
   deletePurchaseInvoice,
+  type PurchaseInvoiceVoucher,
 } from '../../services/purchaseinvoiceservices/purchaseInvoice.service'
 import { getPurchaseOrders, type PurchaseOrderDTO } from '../../services/purchaseorderservices/purchaseOrder.service'
 import {
@@ -61,23 +65,18 @@ function escapeHtml(value: unknown): string {
 }
 
 /**
- * @description Convert a date string to DD/MM/YYYY (accepts ISO YYYY-MM-DD).
+ * @description Convert a date string to dd-mm-yyyy (accepts ISO YYYY-MM-DD).
  */
 const toDDMMYYYY = (value: string): string => {
-  if (!value) return ''
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    const [y, m, d] = value.split('-')
-    return `${d}/${m}/${y}`
-  }
-  return value
+  return formatDateDDMMYYYY(value) || value
 }
 
 /**
- * @description Today's date formatted as DD/MM/YYYY.
+ * @description Today's date formatted as dd-mm-yyyy.
  */
 const todayDDMMYYYY = (): string => {
   const d = new Date()
-  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`
+  return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`
 }
 
 const PURCHASE_INVOICE_PAGE_SIZE = 10
@@ -127,13 +126,17 @@ const PurchaseInvoiceModal: React.FC<{
   purchaseOrders: PurchaseOrderDTO[]
   generatePINumber: () => string
   onApprove: (invoice: PurchaseInvoice) => void
+  onOpenVoucher: (invoice: PurchaseInvoice) => void
   canSave?: boolean
   canApprove?: boolean
-}> = ({ open, onClose, onSave, existing, suppliers, items, branches, purchaseOrders, generatePINumber, onApprove, canSave = true, canApprove = true }) => {
+  canPost?: boolean
+  isPosting?: boolean
+  isVoucherLoading?: boolean
+}> = ({ open, onClose, onSave, existing, suppliers, items, branches, purchaseOrders, generatePINumber, onApprove, onOpenVoucher, canSave = true, canApprove = true, canPost = true, isPosting = false, isVoucherLoading = false }) => {
   const { t } = useTranslation()
   const { selectedOrganizationId } = useAuthStore()
   const isMobile = useIsMobile()
-  const isApproved = existing?.status === 'Approved'
+  const isApproved = existing?.status === 'Approved' || existing?.status === 'Posted'
 
   /**
    * @description Mode for actual quantity calculation.
@@ -323,6 +326,12 @@ const PurchaseInvoiceModal: React.FC<{
    * @description Submit handler to sanitize lines and create/update invoice.
    */
   const submit = (values: PurchaseInvoiceFormValues) => {
+    const invoiceDate = parseDateToIso(values.invoiceDate)
+    if (!invoiceDate) {
+      toast.error(t('Enter a valid date in dd-mm-yyyy format.'))
+      return
+    }
+
     if (!selectedOrganizationId) {
       toast.error(t('Select an organization before saving the purchase invoice.'))
       return
@@ -358,7 +367,7 @@ const PurchaseInvoiceModal: React.FC<{
       branchId: values.branchId,
       purchaseOrderId: values.purchaseOrderId || null,
       invoiceNo: values.invoiceNo,
-      invoiceDate: values.invoiceDate,
+      invoiceDate,
       lines: linesOut,
       gunnyBags: [],
       grandTotal: linesTotal + additionalTotalVal,
@@ -406,17 +415,17 @@ const PurchaseInvoiceModal: React.FC<{
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Date (DD/MM/YYYY)')}</label>
+              <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Date (DD-MM-YYYY)')}</label>
               <div className="relative">
-                <input disabled={isApproved} placeholder={t('DD/MM/YYYY')} className="w-full rounded-full border border-slate-200 px-3 py-1.5 pr-10 text-xs disabled:bg-slate-100" {...register('invoiceDate', { required: true, pattern: { value: /^\d{2}\/\d{2}\/\d{4}$/, message: t('Use DD/MM/YYYY') } })} />
+                <input disabled={isApproved} placeholder={t('DD-MM-YYYY')} className="w-full rounded-full border border-slate-200 px-3 py-1.5 pr-10 text-xs disabled:bg-slate-100" {...register('invoiceDate', { required: true, pattern: { value: /^\d{2}-\d{2}-\d{4}$/, message: t('Use DD-MM-YYYY') } })} />
                 <input
                   ref={invoiceDatePickerRef}
                   type="date"
                   disabled={isApproved}
                   value={(() => {
                     const value = watch('invoiceDate') ?? ''
-                    if (/^\d{2}\/\d{2}\/\d{4}$/.test(value)) {
-                      const [day, month, year] = value.split('/')
+                    if (/^\d{2}[-/]\d{2}[-/]\d{4}$/.test(value)) {
+                      const [day, month, year] = value.split(/[-/]/)
                       return `${year}-${month}-${day}`
                     }
                     return value
@@ -688,8 +697,143 @@ const PurchaseInvoiceModal: React.FC<{
                 </button>}
               </div>
             )}
+            {existing?.status === 'Approved' && canPost && (
+              <button
+                type="button"
+                disabled={isPosting || isVoucherLoading}
+                onClick={() => onOpenVoucher(existing)}
+                className="rounded-full bg-[#1E40AF] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#12337a] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isVoucherLoading ? t('Loading...') : t('Post')}
+              </button>
+            )}
+            {existing?.status === 'Posted' && (
+              <button
+                type="button"
+                disabled={isVoucherLoading}
+                onClick={() => onOpenVoucher(existing)}
+                className="rounded-full bg-[#1E40AF] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#12337a] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isVoucherLoading ? t('Loading...') : t('Voucher Details')}
+              </button>
+            )}
           </div>
         </form>
+      </div>
+    </div>
+  )
+}
+
+const PurchaseInvoiceVoucherModal: React.FC<{
+  open: boolean
+  loading: boolean
+  voucher: PurchaseInvoiceVoucher | null
+  posting: boolean
+  onClose: () => void
+  onPost: () => void
+}> = ({ open, loading, voucher, posting, onClose, onPost }) => {
+  const { t } = useTranslation()
+  if (!open) return null
+
+  const isBalanced = voucher !== null &&
+    voucher.debitTotal === voucher.creditTotal &&
+    Number(voucher.debitTotal) > 0
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-3 py-4">
+      <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
+        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+          <h2 className="text-sm font-semibold text-slate-900">{t('Voucher Details')}</h2>
+          <button type="button" onClick={onClose} disabled={posting} className="text-xs text-slate-500 hover:text-slate-900 disabled:opacity-50">
+            {t('Close')}
+          </button>
+        </div>
+
+        {loading || !voucher ? (
+          <div className="px-5 py-12 text-center text-sm text-slate-500">{t('Loading voucher details...')}</div>
+        ) : (
+          <>
+            <div className="space-y-5 overflow-y-auto px-5 py-5">
+              <div className="grid gap-x-8 gap-y-4 rounded-md border border-slate-200 bg-slate-50 p-4 text-xs sm:grid-cols-2">
+                <div>
+                  <p className="text-slate-500">{t('Branch')}</p>
+                  <p className="mt-1 font-medium text-slate-900">{voucher.branchName}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500">{t('Voucher No')}</p>
+                  <p className="mt-1 font-medium text-slate-900">{voucher.voucherNumber}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500">{t('Voucher Date')}</p>
+                  <p className="mt-1 font-medium text-slate-900">{formatDateDDMMYYYY(voucher.date) || voucher.date}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500">{t('Supplier')}</p>
+                  <p className="mt-1 font-medium text-slate-900">{voucher.supplierName}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500">{t('Invoice No')}</p>
+                  <p className="mt-1 font-medium text-slate-900">{voucher.invoiceNo}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500">{t('Description')}</p>
+                  <p className="mt-1 font-medium text-slate-900">{voucher.description}</p>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto rounded-md border border-slate-200">
+                <table className="w-full min-w-[640px] text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-500">
+                    <tr>
+                      <th className="px-4 py-3 font-medium">{t('S.No')}</th>
+                      <th className="px-4 py-3 font-medium">{t('Account Name')}</th>
+                      <th className="px-4 py-3 font-medium">{t('Cost Center')}</th>
+                      <th className="px-4 py-3 text-right font-medium">{t('Debit')}</th>
+                      <th className="px-4 py-3 text-right font-medium">{t('Credit')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {voucher.lines.map((line, index) => (
+                      <tr key={`${line.accountId}-${index}`} className="border-t border-slate-200 text-slate-700">
+                        <td className="px-4 py-3">{index + 1}</td>
+                        <td className="px-4 py-3">{line.accountName}</td>
+                        <td className="px-4 py-3">{line.costCenter || '-'}</td>
+                        <td className="px-4 py-3 text-right">{Number(line.debit) ? formatCurrency(Number(line.debit)) : '-'}</td>
+                        <td className="px-4 py-3 text-right">{Number(line.credit) ? formatCurrency(Number(line.credit)) : '-'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold text-slate-800">
+                    <tr>
+                      <td colSpan={3} className="px-4 py-3 text-right">{t('Total')}:</td>
+                      <td className="px-4 py-3 text-right">{formatCurrency(Number(voucher.debitTotal))}</td>
+                      <td className="px-4 py-3 text-right">{formatCurrency(Number(voucher.creditTotal))}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+
+              <div className={`rounded-md border px-4 py-3 text-xs font-medium ${isBalanced ? 'border-green-200 bg-green-50 text-green-700' : 'border-red-200 bg-red-50 text-red-700'}`}>
+                {isBalanced ? t('Voucher is balanced') : t('Voucher is not balanced')}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-4">
+              <button type="button" onClick={onClose} disabled={posting} className="rounded-md bg-slate-100 px-4 py-2 text-xs font-medium text-slate-700 disabled:opacity-50">
+                {t('Cancel')}
+              </button>
+              {voucher.canPost ? (
+                <button type="button" onClick={onPost} disabled={posting || !isBalanced} className="rounded-md bg-[#0EA5A4] px-4 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
+                  {posting ? t('Posting...') : t('Post')}
+                </button>
+              ) : (
+                <button type="button" disabled className="rounded-md bg-emerald-700/60 px-4 py-2 text-xs font-semibold text-white">
+                  {t('Already Posted')}
+                </button>
+              )}
+            </div>
+          </>
+        )}
       </div>
     </div>
   )
@@ -848,6 +992,10 @@ const PurchaseInvoicePage: React.FC = () => {
   const [currentPage, setCurrentPage] = useState(1)
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<PurchaseInvoice | null>(null)
+  const [postingInvoiceId, setPostingInvoiceId] = useState<string | null>(null)
+  const [voucherModalOpen, setVoucherModalOpen] = useState(false)
+  const [voucherLoading, setVoucherLoading] = useState(false)
+  const [voucher, setVoucher] = useState<PurchaseInvoiceVoucher | null>(null)
   const [viewing, setViewing] = useState<PurchaseInvoice | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<PurchaseInvoice | null>(null)
   const [columnChooserOpen, setColumnChooserOpen] = useState(false)
@@ -1062,6 +1210,37 @@ const PurchaseInvoicePage: React.FC = () => {
     }
   }
 
+  const handleOpenVoucher = async (invoice: PurchaseInvoice) => {
+    if (voucherLoading || postingInvoiceId) return
+    setVoucherModalOpen(true)
+    setVoucherLoading(true)
+    setVoucher(null)
+    try {
+      setVoucher(await getPurchaseInvoiceVoucher(invoice.id))
+    } catch (error) {
+      setVoucherModalOpen(false)
+      toast.error(error instanceof Error ? error.message : t('Failed to load purchase invoice voucher.'))
+    } finally {
+      setVoucherLoading(false)
+    }
+  }
+
+  const handlePostVoucher = async () => {
+    if (!voucher?.canPost || postingInvoiceId) return
+    setPostingInvoiceId(voucher.invoiceId)
+    try {
+      const postedVoucher = await postPurchaseInvoice(voucher.invoiceId)
+      setVoucher(postedVoucher)
+      setEditing((current) => (current?.id === voucher.invoiceId ? { ...current, status: 'Posted' } : current))
+      await loadRecords()
+      toast.success(t('Purchase invoice posted.'))
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('Failed to post purchase invoice.'))
+    } finally {
+      setPostingInvoiceId(null)
+    }
+  }
+
   const handleDelete = async () => {
     if (!confirmDelete) return
     try {
@@ -1224,10 +1403,10 @@ const PurchaseInvoicePage: React.FC = () => {
           <RowActions
             row={row as any}
             onView={(r: any) => setViewing(r)}
-            onEdit={can('purchase-invoice', 'edit') ? (r: any) => openEdit(r) : undefined}
+            onEdit={canEdit || (row.status === 'Approved' && canApprove) ? (r: any) => openEdit(r) : undefined}
             onPrint={canPrint ? (r: any) => printPurchaseInvoice(r) : undefined}
-            onDelete={row.status === 'Approved' || !canDelete ? undefined : (r: any) => setConfirmDelete(r)}
-            onApprove={row.status === 'Approved' || !canApprove ? undefined : (r: any) => { void handleApprove(r) }}
+            onDelete={row.status === 'Approved' || row.status === 'Posted' || !canDelete ? undefined : (r: any) => setConfirmDelete(r)}
+            onApprove={row.status === 'Approved' || row.status === 'Posted' || !canApprove ? undefined : (r: any) => { void handleApprove(r) }}
           />
         </div>
       ),
@@ -1310,13 +1489,29 @@ const PurchaseInvoicePage: React.FC = () => {
         purchaseOrders={purchaseOrders}
         generatePINumber={generatePINumber}
         onApprove={handleApprove}
+        onOpenVoucher={handleOpenVoucher}
         canSave={editing ? canEdit : canCreate}
         canApprove={canApprove}
+        canPost={canApprove}
+        isPosting={postingInvoiceId === editing?.id}
+        isVoucherLoading={voucherLoading}
         onClose={() => {
           setModalOpen(false)
           setEditing(null)
         }}
         onSave={handleSave}
+      />
+
+      <PurchaseInvoiceVoucherModal
+        open={voucherModalOpen}
+        loading={voucherLoading}
+        voucher={voucher}
+        posting={postingInvoiceId !== null}
+        onClose={() => {
+          setVoucherModalOpen(false)
+          setVoucher(null)
+        }}
+        onPost={handlePostVoucher}
       />
 
       <ViewPurchaseInvoiceModal

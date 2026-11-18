@@ -1,6 +1,14 @@
 import { pool } from '../../config/db.js';
 import { approveCustomerReceiptRepo, createCustomerReceiptRepo, deleteCustomerReceiptRepo, getCumulativeCustomerReceiptSummaryRepo, getCustomerReceiptsByCustomerRepo, getNextReceiptNoRepo, listCustomerReceiptsRepo, updateCustomerReceiptRepo } from './customerReceipt.repository.js';
-import type { CreateCustomerReceiptInput, CustomerReceipt, UpdateCustomerReceiptInput } from './customerReceipt.types.js';
+import type { CreateCustomerReceiptInput, CustomerReceipt, CustomerReceiptInvoiceMode, UpdateCustomerReceiptInput } from './customerReceipt.types.js';
+
+function normalizeInvoiceMode(mode: CustomerReceiptInvoiceMode | undefined): CustomerReceiptInvoiceMode {
+  const resolvedMode = mode ?? 'Invoice by Invoice';
+  if (resolvedMode !== 'Invoice by Invoice' && resolvedMode !== 'Cumulative' && resolvedMode !== 'Advance') {
+    throw new Error('Invoice mode must be Invoice by Invoice, Cumulative, or Advance.');
+  }
+  return resolvedMode;
+}
 
 function requireOrganizationId(req: any): string {
   const organizationId = req?.header?.('x-organization-id');
@@ -52,12 +60,13 @@ export async function createCustomerReceiptService(req: any): Promise<CustomerRe
     throw new Error('Amount must be greater than zero.');
   }
 
+  const invoiceMode = normalizeInvoiceMode(payload.invoice_mode);
   const finalPayload: CreateCustomerReceiptInput = {
     ...payload,
     organization_id: organizationId,
-    invoice_mode: payload.invoice_mode ?? 'Invoice by Invoice',
+    invoice_mode: invoiceMode,
     payment_mode: payload.payment_mode ?? 'Cash',
-    invoice_no: payload.invoice_mode === 'Cumulative' ? null : (payload.invoice_no ?? null),
+    invoice_no: invoiceMode === 'Invoice by Invoice' ? (payload.invoice_no ?? null) : null,
   };
 
   if (finalPayload.invoice_mode === 'Invoice by Invoice' && !finalPayload.invoice_no) {
@@ -91,12 +100,13 @@ export async function updateCustomerReceiptService(req: any): Promise<CustomerRe
     throw new Error('Selected customer not found for this organization.');
   }
 
+  const invoiceMode = normalizeInvoiceMode(payload.invoice_mode);
   const finalPayload: UpdateCustomerReceiptInput = {
     ...payload,
     organization_id: organizationId,
-    invoice_mode: payload.invoice_mode ?? 'Invoice by Invoice',
+    invoice_mode: invoiceMode,
     payment_mode: payload.payment_mode ?? 'Cash',
-    invoice_no: payload.invoice_mode === 'Cumulative' ? null : (payload.invoice_no ?? null),
+    invoice_no: invoiceMode === 'Invoice by Invoice' ? (payload.invoice_no ?? null) : null,
   };
 
   if (finalPayload.invoice_mode === 'Invoice by Invoice' && !finalPayload.invoice_no) {

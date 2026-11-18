@@ -227,11 +227,6 @@ const RegisterPage: React.FC = () => {
           values.password,
       };
 
-      console.log(
-        "Organization Registration Payload:",
-        payload
-      );
-
       /**
        * Call backend API.
        */
@@ -239,11 +234,6 @@ const RegisterPage: React.FC = () => {
         await registerOrganization(
           payload
         );
-
-      console.log(
-        "Organization Registration Response:",
-        result
-      );
 
       /**
        * Backend success.

@@ -12,6 +12,7 @@ import {
   listCustomersHandler,
   getCustomerHandler,
   getNextCustomerCodeHandler,
+  listCustomerReceivableAccountsHandler,
 } from "./customer.controller.js";
 
 const router = express.Router();
@@ -28,6 +29,11 @@ const router = express.Router();
 router.get(
   "/next-code",
   getNextCustomerCodeHandler
+);
+
+router.get(
+  "/receivable-accounts",
+  listCustomerReceivableAccountsHandler
 );
 
 /**

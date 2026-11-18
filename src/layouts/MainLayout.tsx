@@ -4,10 +4,13 @@
  */
 
 import type React from 'react'
-import { Outlet } from 'react-router'
+import { Suspense } from 'react'
+import { Outlet, useLocation } from 'react-router'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { TopBar } from '../components/layout/TopBar'
 import { Sidebar } from '../components/layout/Sidebar'
+import { FinanceThemeBoundary } from '../components/layout/FinanceThemeBoundary'
+import { RouteErrorBoundary } from '../components/common/RouteErrorBoundary'
 import { useUIStore } from '../store/uiStore'
 
 /**
@@ -15,6 +18,7 @@ import { useUIStore } from '../store/uiStore'
  * @description Main application layout used for all authenticated pages.
  */
 export const MainLayout: React.FC = () => {
+  const { pathname } = useLocation()
   const { sidebarCollapsed, toggleSidebar } = useUIStore()
 
   return (
@@ -32,7 +36,13 @@ export const MainLayout: React.FC = () => {
           </button>
         </div>
         <main className="flex-1 overflow-y-auto bg-gradient-to-br from-slate-50 via-emerald-50/40 to-lime-50/60 px-3 pb-6 pt-4 md:px-6">
-          <Outlet />
+          <FinanceThemeBoundary key={pathname}>
+            <RouteErrorBoundary>
+              <Suspense fallback={<div role="status" className="p-6 text-sm text-slate-600">Loading module...</div>}>
+                <Outlet />
+              </Suspense>
+            </RouteErrorBoundary>
+          </FinanceThemeBoundary>
         </main>
       </div>
     </div>

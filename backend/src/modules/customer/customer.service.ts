@@ -15,6 +15,7 @@ import {
   updateCustomerRepository,
   deleteCustomerRepository,
   getNextCustomerCodeRepository,
+  listCustomerReceivableAccountsRepository,
 } from "./customer.repository.js";
 
 import type {
@@ -28,6 +29,10 @@ import type {
  */
 export async function getNextCustomerCodeService(organizationId?: string | null): Promise<string> {
   return getNextCustomerCodeRepository(organizationId ?? null);
+}
+
+export async function listCustomerReceivableAccountsService(organizationId: string) {
+  return listCustomerReceivableAccountsRepository(organizationId);
 }
 
 /**
@@ -73,6 +78,13 @@ export async function createCustomerService(
    */
   if (validated.type === "Red") {
     validated.credit_limit = 0;
+  }
+
+  if (validated.account_receivable_id && !validated.organization_id) {
+    throw {
+      status: 400,
+      message: "Organization ID is required to assign an Account Receivable account",
+    };
   }
 
   /**
@@ -121,6 +133,16 @@ export async function updateCustomerService(
    */
   if (validated.type === "Red") {
     validated.credit_limit = 0;
+  }
+
+  if (validated.account_receivable_id === undefined) {
+    validated.account_receivable_id = existing.account_receivable_id ?? null;
+  }
+  if (validated.account_receivable_id && !(organizationId ?? existing.organization_id)) {
+    throw {
+      status: 400,
+      message: "Organization ID is required to assign an Account Receivable account",
+    };
   }
 
   /**

@@ -1,0 +1,8 @@
+-- Fix: function preview_vouchers_pos_sales_returns(uuid) is not unique
+-- Cause: multiple overloads in public (e.g. (uuid) and (uuid, uuid DEFAULT NULL))
+--
+-- Run the full deploy script (drops all overloads, then recreates the canonical function):
+--   backend/database/pos_sales_return_posting_function.sql
+--
+-- Or restart the backend — startup migration patch-pos-sales-return-posting-sp
+-- will drop duplicates and redeploy automatically.

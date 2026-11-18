@@ -52,7 +52,7 @@ import { formatAmount } from '../../utils/format'
 import { usePermissions } from '../../hooks/usePermissions'
 
 /**
- * @description Convert a date string to DD/MM/YYYY.
+ * @description Convert a date string to dd-mm-yyyy.
  * Accepts either an ISO (YYYY-MM-DD) value or an already-formatted value.
  */
 const toDDMMYYYY = (value: string): string => {
@@ -60,17 +60,17 @@ const toDDMMYYYY = (value: string): string => {
   const isoDate = value.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T)/)
   if (isoDate) {
     const [, y, m, d] = isoDate
-    return `${d}/${m}/${y}`
+    return `${d}-${m}-${y}`
   }
-  return value
+  return value.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, '$1-$2-$3')
 }
 
 /**
- * @description Today's date formatted as DD/MM/YYYY.
+ * @description Today's date formatted as dd-mm-yyyy.
  */
 const todayDDMMYYYY = (): string => {
   const d = new Date()
-  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`
+  return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`
 }
 
 const PURCHASE_ORDER_PAGE_SIZE = 10
@@ -87,8 +87,8 @@ function escapeHtml(value: unknown): string {
 const toISODate = (value: string): string => {
   if (!value) return ''
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value
-  if (/^\d{2}\/\d{2}\/\d{4}$/.test(value)) {
-    const [d, m, y] = value.split('/')
+  if (/^\d{2}[-/]\d{2}[-/]\d{4}$/.test(value)) {
+    const [d, m, y] = value.split(/[-/]/)
     return `${y}-${m}-${d}`
   }
   const d = new Date(value)
@@ -853,12 +853,12 @@ const PurchaseOrderModal: React.FC<{
                   value={toDDMMYYYY(purchaseDateValue || new Date().toISOString().slice(0, 10))}
                   onChange={(e) => setValue('date', e.target.value, { shouldDirty: true })}
                   onBlur={(e) => setValue('date', toISODate(e.target.value) || e.target.value, { shouldDirty: true })}
-                  placeholder={t('DD/MM/YYYY')}
+                  placeholder={t('dd-mm-yyyy')}
                   className="w-full rounded-full border border-slate-200 px-3 py-1.5 pr-10 text-xs disabled:cursor-not-allowed disabled:bg-slate-100"
                 />
                 <input
-                  ref={purchaseDatePickerRef}
                   type="date"
+                  ref={purchaseDatePickerRef}
                   disabled={isPurchaseLocked}
                   value={toISODate(purchaseDateValue || new Date().toISOString().slice(0, 10))}
                   onChange={(e) => setValue('date', e.target.value, { shouldDirty: true })}
@@ -1293,7 +1293,7 @@ const PurchaseOrderModal: React.FC<{
                   <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Date')}</label>
                   <div className="relative">
                     <input
-                      placeholder={t('DD/MM/YYYY')}
+                      placeholder={t('dd-mm-yyyy')}
                       disabled={isSalesLocked}
                       value={salesDateValue ?? ''}
                       onChange={(e) => setValueS('date', e.target.value, { shouldDirty: true })}
@@ -1301,8 +1301,8 @@ const PurchaseOrderModal: React.FC<{
                       className="w-full rounded-full border border-slate-200 px-3 py-1.5 pr-10 text-xs disabled:cursor-not-allowed disabled:bg-[#e8f4c8]"
                     />
                     <input
-                      ref={salesDatePickerRef}
                       type="date"
+                      ref={salesDatePickerRef}
                       disabled={isSalesLocked}
                       value={toISODate(salesDateValue ?? '')}
                       onChange={(e) => setValueS('date', toDDMMYYYY(e.target.value), { shouldDirty: true })}

@@ -593,7 +593,7 @@ export const screenResourceKeys: Record<string, string[]> = {
     "Clear",
     "Close",
     "Columns",
-    "DD/MM/YYYY",
+    "DD-MM-YYYY",
     "Date",
     "Delete",
     "Delete purchase {{purchaseNo}}? This cannot be undone.",
@@ -615,7 +615,7 @@ export const screenResourceKeys: Record<string, string[]> = {
     "Please choose a supplier.",
     "Print",
     "Purchase No",
-    "Purchase date must be in DD/MM/YYYY format.",
+    "Purchase date must be in DD-MM-YYYY format.",
     "Purchase deleted.",
     "Qty",
     "Rate",
@@ -653,7 +653,7 @@ export const screenResourceKeys: Record<string, string[]> = {
     "Convert Sales Order",
     "Converted",
     "Customer",
-    "DD/MM/YYYY",
+    "DD-MM-YYYY",
     "Date",
     "Delete",
     "Delete purchase order?",
@@ -774,9 +774,9 @@ export const screenResourceKeys: Record<string, string[]> = {
     "Close",
     "Columns",
     "Convert",
-    "DD/MM/YYYY",
+    "DD-MM-YYYY",
     "Date",
-    "Date (DD/MM/YYYY)",
+    "Date (DD-MM-YYYY)",
     "Delete",
     "Delete purchase invoice?",
     "Discount",
@@ -841,7 +841,7 @@ export const screenResourceKeys: Record<string, string[]> = {
     "Tonnage",
     "Total Lines Amount",
     "Transactions",
-    "Use DD/MM/YYYY",
+    "Use DD-MM-YYYY",
     "View"
   ],
   "sales-order": [
@@ -953,7 +953,7 @@ export const screenResourceKeys: Record<string, string[]> = {
     "Convert",
     "Customer",
     "Customer type is",
-    "DD/MM/YYYY",
+    "DD-MM-YYYY",
     "Delete",
     "Delete direct sales?",
     "Direct Sale No",
@@ -1160,7 +1160,7 @@ export const screenResourceKeys: Record<string, string[]> = {
     "Unable to load customer receipts data.",
     "Unable to save receipt.",
     "View",
-    "dd/mm/yyyy"
+    "dd-mm-yyyy"
   ],
   "supplier-payment": [
     "-- No invoice --",
@@ -1236,7 +1236,7 @@ export const screenResourceKeys: Record<string, string[]> = {
     "Unable to load suppliers from Supplier Master.",
     "Unable to save supplier payment.",
     "View",
-    "dd/mm/yyyy"
+    "dd-mm-yyyy"
   ],
   "labour-attendance": [
     "Actions",
@@ -1388,7 +1388,7 @@ export const screenResourceKeys: Record<string, string[]> = {
     "View",
     "View attachment",
     "You can attach up to 5 files.",
-    "dd/mm/yyyy"
+    "dd-mm-yyyy"
   ],
   "purchase-register": [
     "Active",
@@ -1597,7 +1597,7 @@ export const screenResourceKeys: Record<string, string[]> = {
     "Status",
     "To Date",
     "View",
-    "dd/mm/yyyy"
+    "dd-mm-yyyy"
   ],
   "profit-loss": [
     "Add New",
@@ -1609,7 +1609,7 @@ export const screenResourceKeys: Record<string, string[]> = {
     "Closing Stock",
     "Columns",
     "Cost of Goods Sold (COGS)",
-    "DD/MM/YYYY",
+    "DD-MM-YYYY",
     "Excel",
     "Expenses & Other Income",
     "Failed to load profit and loss statement.",

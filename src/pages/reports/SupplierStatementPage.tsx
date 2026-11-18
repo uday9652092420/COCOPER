@@ -1,3 +1,4 @@
+import DateInput from '@/components/common/DateInput'
 import { useTranslation } from 'react-i18next'
 /**
  * @file SupplierStatementPage.tsx
@@ -6,12 +7,13 @@ import { useTranslation } from 'react-i18next'
 
 import React, { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
+import { CalendarDays, Download, Printer, RefreshCw, X } from 'lucide-react'
 import { PageHeader } from '../../components/common/PageHeader'
-import { Toolbar } from '../../components/common/Toolbar'
 import { formatCurrency, formatDate } from '../../utils/format'
 import { getSuppliers, type SupplierResponse } from '../../services/supplierservices/supplier.service'
 import { getPurchaseInvoices, type PurchaseInvoiceDTO } from '../../services/purchaseinvoiceservices/purchaseInvoice.service'
 import { getSupplierPayments, type SupplierPaymentResponse } from '../../services/supplierpaymentservices/supplierPayment.service'
+import { BusinessUnitsApi, type BusinessUnitData } from '../../services/businessUnitsApi'
 import { useAuthStore } from '../../store/authStore'
 import { onScopeChange } from '../../utils/scopeEvents'
 
@@ -19,6 +21,7 @@ interface SupplierStatementRow {
   id: string
   date: string
   voucher: string
+  description: string
   createdAt?: string
   purchaseInvoiceId?: string
   type: 'purchase' | 'payment'
@@ -63,7 +66,10 @@ function formatStatementCurrency(value: number): string {
 
 const SupplierStatementPage: React.FC = () => {
   const { t } = useTranslation()
-  const { selectedOrganizationId } = useAuthStore()
+  const { selectedOrganizationId, user } = useAuthStore()
+  const organizationId = selectedOrganizationId ?? user?.organizationId ?? null
+  const [businessUnits, setBusinessUnits] = useState<BusinessUnitData[]>([])
+  const [businessUnitId, setBusinessUnitId] = useState('')
   const [supplierOptions, setSupplierOptions] = useState<SupplierResponse[]>([])
   const [supplierId, setSupplierId] = useState('')
   const [fromDate, setFromDate] = useState('')
@@ -72,11 +78,14 @@ const SupplierStatementPage: React.FC = () => {
   const [refreshToken, setRefreshToken] = useState(0)
   const [purchaseInvoices, setPurchaseInvoices] = useState<PurchaseInvoiceDTO[]>([])
   const [supplierPayments, setSupplierPayments] = useState<SupplierPaymentResponse[]>([])
+  const [showDateRange, setShowDateRange] = useState(false)
 
   useEffect(() => {
     const loadStatementData = async () => {
-      if (!selectedOrganizationId) {
+      if (!organizationId) {
         setSupplierOptions([])
+        setBusinessUnits([])
+        setBusinessUnitId('')
         setSupplierId('')
         setPurchaseInvoices([])
         setSupplierPayments([])
@@ -84,21 +93,60 @@ const SupplierStatementPage: React.FC = () => {
       }
 
       try {
-        const [suppliersResponse, invoicesResponse, paymentsResponse] = await Promise.all([
-          getSuppliers(),
+        const [suppliersResult, invoicesResult, paymentsResult, businessUnitsResult] = await Promise.allSettled([
+          getSuppliers(organizationId),
           getPurchaseInvoices(),
           getSupplierPayments(),
+          BusinessUnitsApi.getBusinessUnitsByOrg(organizationId),
         ])
-        const scopedSuppliers = suppliersResponse
-          .filter((supplier) => supplier.organization_id === selectedOrganizationId)
+        const businessUnitResponse = businessUnitsResult.status === 'fulfilled'
+          ? businessUnitsResult.value
+          : []
+        if (businessUnitsResult.status === 'rejected') {
+          console.error('[SupplierStatementPage] Failed to load business unit:', businessUnitsResult.reason)
+        }
+        setBusinessUnits(businessUnitResponse)
+        setBusinessUnitId((current) =>
+          businessUnitResponse.some((unit) => unit.id === current)
+            ? current
+            : businessUnitResponse[0]?.id ?? '',
+        )
+        if (suppliersResult.status === 'fulfilled') {
+          const scopedSuppliers = Array.from(
+            new Map(suppliersResult.value.map((supplier) => [supplier.id, supplier])).values(),
+          )
           .sort((first, second) => first.name.localeCompare(second.name))
-        setSupplierOptions(scopedSuppliers)
-        setSupplierId((current) => scopedSuppliers.some((supplier) => supplier.id === current) ? current : '')
-        setPurchaseInvoices(invoicesResponse.filter((invoice) => invoice.organizationId === selectedOrganizationId))
-        setSupplierPayments(paymentsResponse.filter((payment) => payment.organizationId === selectedOrganizationId))
+          setSupplierOptions(scopedSuppliers)
+          setSupplierId((current) => scopedSuppliers.some((supplier) => supplier.id === current) ? current : '')
+        } else {
+          console.error('[SupplierStatementPage] Failed to load suppliers:', suppliersResult.reason)
+          setSupplierOptions([])
+          setSupplierId('')
+          toast.error(t('Unable to load suppliers from Supplier Master.'))
+        }
+        if (invoicesResult.status === 'fulfilled') {
+          setPurchaseInvoices(invoicesResult.value.filter(
+            (invoice) => String(invoice.organizationId) === String(organizationId),
+          ))
+        } else {
+          console.error('[SupplierStatementPage] Failed to load purchase invoices:', invoicesResult.reason)
+          setPurchaseInvoices([])
+          toast.error(t('Unable to load supplier invoices.'))
+        }
+        if (paymentsResult.status === 'fulfilled') {
+          setSupplierPayments(paymentsResult.value.filter(
+            (payment) => String(payment.organizationId) === String(organizationId),
+          ))
+        } else {
+          console.error('[SupplierStatementPage] Failed to load supplier payments:', paymentsResult.reason)
+          setSupplierPayments([])
+          toast.error(t('Unable to load supplier payments.'))
+        }
       } catch (error) {
-        console.error(error)
+        console.error('[SupplierStatementPage] Failed to load statement data:', error)
         setSupplierOptions([])
+        setBusinessUnits([])
+        setBusinessUnitId('')
         setSupplierId('')
         setPurchaseInvoices([])
         setSupplierPayments([])
@@ -108,7 +156,7 @@ const SupplierStatementPage: React.FC = () => {
 
     void loadStatementData()
     return onScopeChange(() => { void loadStatementData() })
-  }, [refreshToken, selectedOrganizationId])
+  }, [refreshToken, organizationId, t])
 
   const rows = useMemo<SupplierStatementRow[]>(() => {
     if (!supplierId) return []
@@ -119,6 +167,7 @@ const SupplierStatementPage: React.FC = () => {
         id: invoice.id,
         date: invoice.invoiceDate,
         voucher: invoice.invoiceNo,
+        description: t('Purchase Invoice'),
         createdAt: invoice.createdAt,
         type: 'purchase' as const,
         purchase: Number(invoice.grandTotal ?? 0),
@@ -131,6 +180,7 @@ const SupplierStatementPage: React.FC = () => {
         id: payment.id,
         date: payment.date,
         voucher: payment.paymentNumber,
+        description: payment.remarks || t('Supplier Payment'),
         createdAt: payment.createdAt,
         purchaseInvoiceId: payment.purchaseInvoiceId ?? undefined,
         type: 'payment' as const,
@@ -171,7 +221,7 @@ const SupplierStatementPage: React.FC = () => {
       balance += row.purchase - row.payment
       return { ...row, balance }
     })
-  }, [fromDate, purchaseInvoices, supplierId, supplierPayments, toDate])
+  }, [fromDate, purchaseInvoices, supplierId, supplierPayments, toDate, t])
 
   useEffect(() => {
     setCurrentPage(1)
@@ -189,17 +239,27 @@ const SupplierStatementPage: React.FC = () => {
   const closingBalance = rows.length ? rows[rows.length - 1].balance : 0
   const supplier = supplierOptions.find((item) => item.id === supplierId)
   const supplierLabel = supplier?.name ?? ''
+  const supplierOutstandingInvoices = purchaseInvoices.filter((invoice) =>
+    invoice.supplierId === supplierId && Number(invoice.outstandingAmount ?? 0) > 0,
+  )
+  const outstandingInvoiceCount = supplierOutstandingInvoices.length
+  const outstandingBalance = supplierOutstandingInvoices.reduce(
+    (total, invoice) => total + Number(invoice.outstandingAmount ?? 0),
+    0,
+  )
 
   const columns = [
+    { key: 'voucher', label: t('Voucher No') },
     { key: 'date', label: t('Date') },
-    { key: 'voucher', label: t('Voucher') },
-    { key: 'purchase', label: t('Purchase') },
-    { key: 'payment', label: t('Payment') },
-    { key: 'balance', label: t('Running Balance') },
+    { key: 'description', label: t('Description') },
+    { key: 'payment', label: t('Debit') },
+    { key: 'purchase', label: t('Credit') },
+    { key: 'balance', label: t('Balance') },
   ]
 
   const getStatementValue = (row: SupplierStatementRow, key: string): string => {
     if (key === 'date') return formatDate(row.date)
+    if (key === 'description') return row.description
     if (key === 'purchase') return row.purchase ? formatStatementCurrency(row.purchase) : ''
     if (key === 'payment') return row.payment ? formatStatementCurrency(row.payment) : ''
     if (key === 'balance') return formatStatementCurrency(row.balance)
@@ -209,19 +269,19 @@ const SupplierStatementPage: React.FC = () => {
   const exportStatementToExcel = () => {
     const headers = columns.map((column) => `<th>${escapeHtml(column.label)}</th>`).join('')
     const body = rows.map((row) => `<tr>${columns.map((column) => `<td>${escapeHtml(getStatementValue(row, column.key))}</td>`).join('')}</tr>`).join('')
-    const workbook = `<html><head><meta charset="UTF-8"></head><body><h1>${t('Supplier Statement')} - ${escapeHtml(supplierLabel)}</h1><table border="1"><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></body></html>`
+    const workbook = `<html><head><meta charset="UTF-8"></head><body><h1>${t('Supplier Ledger')} - ${escapeHtml(supplierLabel)}</h1><table border="1"><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></body></html>`
     const url = URL.createObjectURL(new Blob([workbook], { type: 'application/vnd.ms-excel' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = 'supplier-statement.xls'
+    link.download = 'supplier-ledger.xls'
     link.click()
     URL.revokeObjectURL(url)
-    toast.success(t('Supplier statement exported to Excel.'))
+    toast.success(t('Supplier ledger exported.'))
   }
 
   const printStatement = (asPdf = false) => {
     if (!rows.length) {
-      toast.info(t('No supplier statement transactions to print.'))
+      toast.info(t('No supplier ledger transactions to print.'))
       return
     }
     const win = window.open('', '_blank', 'width=1100,height=750')
@@ -231,108 +291,207 @@ const SupplierStatementPage: React.FC = () => {
     }
     const headers = columns.map((column) => `<th>${escapeHtml(column.label)}</th>`).join('')
     const body = rows.map((row) => `<tr>${columns.map((column) => `<td>${escapeHtml(getStatementValue(row, column.key))}</td>`).join('')}</tr>`).join('')
-    win.document.write(`<!DOCTYPE html><html><head><title>${asPdf ? `${t('Supplier Statement')} PDF` : t('Supplier Statement')}</title><style>body{font-family:Arial,sans-serif;margin:24px;color:#172033}h1{font-size:20px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#e2e8f0}</style></head><body><h1>${t('Supplier Statement')}</h1><p>${t('Supplier')}: ${escapeHtml(supplierLabel || '-')}</p><table><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></body></html>`)
+    win.document.write(`<!DOCTYPE html><html><head><title>${asPdf ? `${t('Supplier Ledger')} PDF` : t('Supplier Ledger')}</title><style>body{font-family:Arial,sans-serif;margin:24px;color:#172033}h1{font-size:20px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}th{background:#e2e8f0}</style></head><body><h1>${t('Supplier Ledger')}</h1><p>${t('Supplier')}: ${escapeHtml(supplierLabel || '-')}</p><table><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></body></html>`)
     win.document.close()
     win.focus()
     setTimeout(() => win.print(), 300)
-    toast.success(asPdf ? t('Supplier statement PDF is ready to save.') : t('Supplier statement sent to print.'))
+    toast.success(asPdf ? t('Supplier ledger PDF is ready to save.') : t('Supplier ledger sent to print.'))
   }
 
   return (
-    <div>
-      <PageHeader title={t('Supplier Statement')} breadcrumb={[t('Reports'), t('Supplier Statement')]} />
-      <Toolbar
-        onRefresh={() => { setRefreshToken((value) => value + 1); toast.success(t('Supplier statement refreshed.')) }}
-        onExportExcel={exportStatementToExcel}
-        onExportPdf={() => printStatement(true)}
-        onPrint={() => printStatement(false)}
-      />
-
-      <div className="mb-3 flex flex-wrap items-center gap-3 text-xs">
-        <label className="text-[11px] font-medium text-slate-700">{t('Supplier')}</label>
-        <select
-          value={supplierId}
-          onChange={(event) => setSupplierId(event.target.value)}
-          className="min-w-[200px] rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs"
-        >
-          <option value="">{t('Select supplier')}</option>
-          {supplierOptions.map((item) => (
-            <option key={item.id} value={item.id}>{item.name}</option>
-          ))}
-        </select>
-        <label className="text-[11px] font-medium text-slate-700">{t('From Date')}</label>
-        <input
-          type="date"
-          value={fromDate}
-          max={toDate || undefined}
-          onChange={(event) => setFromDate(event.target.value)}
-          className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs"
-        />
-        <label className="text-[11px] font-medium text-slate-700">{t('To Date')}</label>
-        <input
-          type="date"
-          value={toDate}
-          min={fromDate || undefined}
-          onChange={(event) => setToDate(event.target.value)}
-          className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs"
-        />
-        {supplier ? <span className="rounded-full bg-emerald-50 px-3 py-1 text-[11px] text-emerald-800">{t('Code')}: {supplier.code}</span> : null}
-      </div>
-
-      <div className="overflow-x-auto rounded-3xl border border-slate-100 bg-white/80 p-3 shadow-sm">
-        <table className="min-w-full text-left text-[11px]">
-          <thead className="bg-slate-50 text-slate-500">
-            <tr>{columns.map((column) => <th key={column.key} className="px-3 py-2">{column.label}</th>)}</tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 text-slate-700">
-            {paginatedRows.map((row, index) => (
-              <tr key={`${row.voucher}-${index}`}>
-                {columns.map((column) => <td key={column.key} className="px-3 py-1.5">{getStatementValue(row, column.key)}</td>)}
-              </tr>
-            ))}
-          </tbody>
-          <tfoot className="border-t border-slate-100 bg-slate-50 text-slate-700">
-            <tr>
-              {columns.map((column) => (
-                <td key={column.key} className="px-3 py-2">
-                  {column.key === 'date' ? t('Totals') : column.key === 'purchase' ? formatStatementCurrency(totalPurchase) : column.key === 'payment' ? formatStatementCurrency(totalPayment) : column.key === 'balance' ? formatStatementCurrency(closingBalance) : ''}
-                </td>
-              ))}
-            </tr>
-          </tfoot>
-        </table>
-        {totalPages > 1 ? (
-          <div className="flex items-center justify-center gap-1 border-t border-slate-100 px-3 py-3 text-xs">
+    <div className="space-y-4">
+      <PageHeader
+        title={t('Supplier Ledger')}
+        breadcrumb={[t('Operations'), t('Finance'), t('Supplier Ledger')]}
+        extra={
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setCurrentPage((page) => Math.max(page - 1, 1))}
-              disabled={safeCurrentPage === 1}
-              className="rounded-md px-3 py-1.5 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+              onClick={() => setShowDateRange((visible) => !visible)}
+              className="inline-flex h-9 items-center gap-2 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"
             >
-              {t('Previous')}
+              <CalendarDays className="h-4 w-4" />
+              {t('Select Date Range')}
             </button>
-            {Array.from({ length: totalPages }, (_, index) => index + 1).map((page) => (
-              <button
-                key={page}
-                type="button"
-                onClick={() => setCurrentPage(page)}
-                aria-current={safeCurrentPage === page ? 'page' : undefined}
-                className={`min-w-8 rounded-md px-2 py-1.5 ${safeCurrentPage === page ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
-              >
-                {page}
-              </button>
-            ))}
             <button
               type="button"
-              onClick={() => setCurrentPage((page) => Math.min(page + 1, totalPages))}
-              disabled={safeCurrentPage === totalPages}
-              className="rounded-md px-3 py-1.5 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+              onClick={exportStatementToExcel}
+              disabled={!rows.length}
+              className="inline-flex h-9 items-center gap-2 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {t('Next')}
+              <Download className="h-4 w-4" />
+              {t('Export')}
+            </button>
+            <button
+              type="button"
+              onClick={() => printStatement()}
+              className="inline-flex h-9 items-center gap-2 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <Printer className="h-4 w-4" />
+              {t('Print')}
+            </button>
+            <button
+              type="button"
+              aria-label={t('Refresh')}
+              onClick={() => {
+                setRefreshToken((value) => value + 1)
+                toast.success(t('Supplier ledger refreshed.'))
+              }}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+            >
+              <RefreshCw className="h-4 w-4" />
             </button>
           </div>
-        ) : null}
-      </div>
+        }
+      />
+
+      {showDateRange ? (
+        <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-3">
+          <label className="grid gap-1 text-xs font-medium text-slate-600">
+            {t('From Date')}
+            <DateInput
+              value={fromDate}
+              max={toDate || undefined}
+              onChange={(event) => setFromDate(event.target.value)}
+              className="h-9 rounded-md border border-slate-300 px-3 text-sm text-slate-800"
+            />
+          </label>
+          <label className="grid gap-1 text-xs font-medium text-slate-600">
+            {t('To Date')}
+            <DateInput
+              value={toDate}
+              min={fromDate || undefined}
+              onChange={(event) => setToDate(event.target.value)}
+              className="h-9 rounded-md border border-slate-300 px-3 text-sm text-slate-800"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => { setFromDate(''); setToDate('') }}
+            className="inline-flex h-9 items-center gap-1 rounded-md px-3 text-xs text-slate-600 hover:bg-slate-100"
+          >
+            <X className="h-3.5 w-3.5" />
+            {t('Clear')}
+          </button>
+        </div>
+      ) : null}
+
+      <section className="grid min-h-[310px] grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm lg:grid-cols-[minmax(230px,0.32fr)_minmax(0,1fr)]">
+        <aside className="space-y-4">
+          <label className="grid gap-1.5 text-xs font-medium text-slate-600">
+            {t('Business Unit')}
+            <select
+              value={businessUnitId}
+              onChange={(event) => setBusinessUnitId(event.target.value)}
+              disabled={businessUnits.length < 2}
+              className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-800 disabled:bg-slate-50"
+            >
+              {businessUnits.length === 0 ? <option value="">{t('No business unit available')}</option> : null}
+              {businessUnits.map((unit) => (
+                <option key={unit.id} value={unit.id}>{unit.name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="grid gap-1.5 text-xs font-medium text-slate-600">
+            {t('Supplier Selection')}
+            <select
+              value={supplierId}
+              onChange={(event) => setSupplierId(event.target.value)}
+              className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800"
+            >
+              <option value="">{t('Select Supplier')}</option>
+              {supplierOptions.map((item) => (
+                <option key={item.id} value={item.id}>{item.name}</option>
+              ))}
+            </select>
+          </label>
+          {supplier ? <p className="-mt-2 text-xs text-slate-500">{t('Code')}: {supplier.code}</p> : null}
+
+          <div className="rounded-lg bg-sky-50 p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{t('Outstanding Balance')}</p>
+            <p className="mt-1 text-2xl font-semibold text-sky-700">{formatStatementCurrency(outstandingBalance)}</p>
+            <p className="mt-1 text-xs text-slate-500">
+              {outstandingInvoiceCount} {t('invoices outstanding')}
+            </p>
+          </div>
+        </aside>
+
+        <div className="min-w-0 overflow-hidden rounded-lg border border-slate-200">
+          <div className="overflow-x-auto">
+            <table className="min-w-[700px] w-full text-left text-xs">
+              <thead className="bg-slate-50 text-slate-500">
+                <tr>{columns.map((column) => (
+                  <th key={column.key} className="px-4 py-3 font-medium">{column.label}</th>
+                ))}</tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-slate-700">
+                {paginatedRows.map((row, index) => (
+                  <tr key={`${row.voucher}-${index}`}>
+                    {columns.map((column) => (
+                      <td key={column.key} className="px-4 py-3">
+                        {getStatementValue(row, column.key)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+                {!paginatedRows.length ? (
+                  <tr>
+                    <td colSpan={columns.length} className="h-48 px-4 text-center text-sm text-slate-500">
+                      {supplierId ? t('No journal entries found for this supplier.') : t('Please select a supplier to view journal entries')}
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+              {supplierId && rows.length ? (
+                <tfoot className="border-t border-slate-200 bg-slate-50 font-medium text-slate-700">
+                  <tr>
+                    {columns.map((column) => (
+                      <td key={column.key} className="px-4 py-3">
+                        {column.key === 'description' ? t('Totals')
+                          : column.key === 'purchase' ? formatStatementCurrency(totalPurchase)
+                            : column.key === 'payment' ? formatStatementCurrency(totalPayment)
+                              : column.key === 'balance' ? formatStatementCurrency(closingBalance)
+                                : ''}
+                      </td>
+                    ))}
+                  </tr>
+                </tfoot>
+              ) : null}
+            </table>
+          </div>
+          {totalPages > 1 ? (
+            <div className="flex items-center justify-center gap-1 border-t border-slate-100 px-3 py-3 text-xs">
+              <button
+                type="button"
+                onClick={() => setCurrentPage((page) => Math.max(page - 1, 1))}
+                disabled={safeCurrentPage === 1}
+                className="rounded-md px-3 py-1.5 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {t('Previous')}
+              </button>
+              {Array.from({ length: totalPages }, (_, index) => index + 1).map((page) => (
+                <button
+                  key={page}
+                  type="button"
+                  onClick={() => setCurrentPage(page)}
+                  aria-current={safeCurrentPage === page ? 'page' : undefined}
+                  className={`min-w-8 rounded-md px-2 py-1.5 ${safeCurrentPage === page ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                >
+                  {page}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setCurrentPage((page) => Math.min(page + 1, totalPages))}
+                disabled={safeCurrentPage === totalPages}
+                className="rounded-md px-3 py-1.5 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {t('Next')}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      </section>
     </div>
   )
 }

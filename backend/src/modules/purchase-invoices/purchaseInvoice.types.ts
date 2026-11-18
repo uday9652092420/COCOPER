@@ -32,7 +32,7 @@ export interface PurchaseInvoiceRow {
   freight: number
   grandTotal: number
   outstandingAmount: number
-  status: "Draft" | "Approved"
+  status: "Draft" | "Approved" | "Posted"
   lines: PurchaseInvoiceItem[]
 }
 

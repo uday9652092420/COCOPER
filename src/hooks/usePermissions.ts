@@ -21,7 +21,12 @@ const REPORT_MODULES = [
   'pending-dispatch',
   'profit-loss',
   'outstanding',
+  'finance-reports',
 ]
+
+const LEGACY_FINANCE_READ_PERMISSIONS: Record<string, string[]> = {
+  'accounts-payable-payments': ['supplier-payment.read', 'transactions.accounts-payable-payments'],
+}
 
 export function usePermissions() {
   const user = useAuthStore((state) => state.user)
@@ -41,6 +46,10 @@ export function usePermissions() {
    */
   const can = (module: string, action: string): boolean => {
     if (hasPermission(`${module}.${action}`)) return true
+    // Keep only semantically equivalent legacy read permissions; do not let
+    // transaction access grant Finance Settings or other unrelated modules.
+    if (action === 'read' && LEGACY_FINANCE_READ_PERMISSIONS[module]?.some(hasPermission)) return true
+    if (action === 'read' && module === 'finance-reports' && hasPermission('reports.view')) return true
     // Legacy compatibility: the old `reports.read` permission grants read access to
     // every report module (restores the previous single "reports" gate behavior).
     if (action === 'read' && REPORT_MODULES.includes(module) && hasPermission('reports.read')) return true

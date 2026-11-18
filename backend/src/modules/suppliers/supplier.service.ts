@@ -19,6 +19,7 @@ import {
   getNextSupplierCodeRepo,
 
   checkSupplierUsageRepo,
+  listSupplierPayableAccountsRepo,
 
 } from "./supplier.repository.js";
 
@@ -43,6 +44,10 @@ export async function getNextSupplierCodeService(organizationId?: string | null)
 
   return await getNextSupplierCodeRepo(organizationId ?? null);
 
+}
+
+export async function listSupplierPayableAccountsService(organizationId: string) {
+  return await listSupplierPayableAccountsRepo(organizationId);
 }
 
 
@@ -221,6 +226,10 @@ export async function updateSupplierService(
       payload.status ??
       existing.status,
 
+    account_id:
+      payload.account_id !== undefined
+        ? payload.account_id
+        : existing.account_id,
 
   };
 

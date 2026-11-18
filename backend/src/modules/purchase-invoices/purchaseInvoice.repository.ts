@@ -9,6 +9,7 @@ import {
   PurchaseInvoiceRow,
   PurchaseInvoiceUpdateDTO,
 } from "./purchaseInvoice.types.js";
+import { AppError } from "../../utils/AppError.js";
 
 const calculateBaseCost = (amount: number, pieces: number): number =>
   pieces > 0 ? Math.round((amount / pieces) * 100) / 100 : 0
@@ -579,7 +580,7 @@ export async function updatePurchaseInvoiceRepo(
     const invoiceHeaderResult = await client.query(
             `SELECT organization_id AS "organizationId", branch_id AS "branchId",
               purchase_order_id AS "purchaseOrderId", invoice_no AS "invoiceNo",
-              invoice_date AS "invoiceDate"
+              invoice_date AS "invoiceDate", status
        FROM purchase_invoices
        WHERE id = $1 AND ($2::uuid IS NULL OR organization_id = $2)
        FOR UPDATE`,
@@ -587,6 +588,9 @@ export async function updatePurchaseInvoiceRepo(
     )
     const invoiceHeader = invoiceHeaderResult.rows[0]
     if (!invoiceHeader) throw new Error("Purchase invoice not found")
+    if (invoiceHeader.status === "Posted") {
+      throw new AppError("Posted purchase invoices cannot be edited.", 409)
+    }
     const previousLinesResult = await client.query(
             `SELECT item_id AS "itemId", quantity_tons AS quantity, pieces,
               purchase_amount AS "purchaseAmount"
@@ -750,7 +754,7 @@ export async function deletePurchaseInvoiceRepo(
     await client.query("BEGIN")
     const invoiceResult = await client.query(
             `SELECT organization_id AS "organizationId", branch_id AS "branchId",
-              purchase_order_id AS "purchaseOrderId"
+              purchase_order_id AS "purchaseOrderId", status
        FROM purchase_invoices
        WHERE id = $1 AND ($2::uuid IS NULL OR organization_id = $2::uuid)
        FOR UPDATE`,
@@ -760,6 +764,9 @@ export async function deletePurchaseInvoiceRepo(
     if (!invoice) {
       await client.query("COMMIT")
       return false
+    }
+    if (invoice.status === "Posted") {
+      throw new AppError("Posted purchase invoices cannot be deleted.", 409)
     }
     await client.query(
       "DELETE FROM item_stock_ledger WHERE source_id = $1 AND stock_type = 'Purchase'",

@@ -87,6 +87,12 @@ export const customerSchema = z
       .min(0, "Credit Limit cannot be negative")
       .default(0),
 
+    account_receivable_id: z
+      .string()
+      .uuid()
+      .nullable()
+      .optional(),
+
     status: z.enum([
       "Active",
       "Inactive",

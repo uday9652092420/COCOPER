@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS suppliers (
   contact_person3 TEXT,
   contact_no3 TEXT,
   opening_balance NUMERIC DEFAULT 0,
+  account_id UUID,
   status supplier_status DEFAULT 'Active',
   organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
   created_at DATE DEFAULT CURRENT_DATE

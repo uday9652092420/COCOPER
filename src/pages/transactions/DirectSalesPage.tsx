@@ -27,7 +27,16 @@ import { getBranches, type Branch } from '../../services/branchesservices/branch
 import { getItems, type ItemResponse } from '../../services/itemservices/item.service'
 import { getSalesOrders, type SalesOrderDTO } from '../../services/salesorderservices/salesOrder.service'
 import { getGunnyBags, type GunnyBagResponse } from '../../services/gunnybagservices/gunnybag.service'
-import { approveDirectSale, createDirectSale, deleteDirectSale, getDirectSales, updateDirectSale } from '../../services/directsalesservices/directSale.service'
+import {
+  approveDirectSale,
+  createDirectSale,
+  deleteDirectSale,
+  getDirectSaleVoucher,
+  getDirectSales,
+  postDirectSale,
+  updateDirectSale,
+  type DirectSaleVoucher,
+} from '../../services/directsalesservices/directSale.service'
 import { getCurrentOrganization } from '../../services/organizationservices/organization.service'
 import { useAuthStore } from '../../store/authStore'
 import { onScopeChange } from '../../utils/scopeEvents'
@@ -140,6 +149,10 @@ const DirectSalesModal: React.FC<{
   onClose: () => void
   onSave: (invoice: DirectSales, requiresReceipt: boolean) => Promise<void>
   onApprove?: (invoice: DirectSales) => Promise<void> | void
+  onOpenVoucher?: (invoice: DirectSales) => void
+  voucherLoading?: boolean
+  posting?: boolean
+  voucherPosted?: boolean
   onPrint?: (invoice: DirectSales) => void
   existing?: DirectSales | null
   viewOnly?: boolean
@@ -149,7 +162,7 @@ const DirectSalesModal: React.FC<{
   salesOrders: SalesOrderDTO[]
   gunnyBags: GunnyBagResponse[]
   generateDirectSaleNo: () => string
-}> = ({ open, onClose, onSave, onApprove, onPrint, existing, viewOnly = false, customers, branches, items, salesOrders, gunnyBags, generateDirectSaleNo }) => {
+}> = ({ open, onClose, onSave, onApprove, onOpenVoucher, voucherLoading = false, posting = false, voucherPosted = false, onPrint, existing, viewOnly = false, customers, branches, items, salesOrders, gunnyBags, generateDirectSaleNo }) => {
   const { t } = useTranslation()
   const {
     register,
@@ -789,14 +802,25 @@ const DirectSalesModal: React.FC<{
               </div>
             ) : existing ? (
               <div className="flex items-center gap-2">
-                {!existing.approved && (
-                  <button type="button" onClick={() => onApprove?.(existing)} className="rounded-full bg-[#0EA5A4] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#0b8b89]">
-                    {t('Approve')}
+                {existing.approved ? (
+                  <button
+                    type="button"
+                    disabled={voucherLoading || posting}
+                    onClick={() => onOpenVoucher?.(existing)}
+                    className="rounded-full bg-[#1E40AF] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#12337a] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {voucherLoading ? t('Loading...') : voucherPosted ? t('View Voucher Details') : t('Post')}
                   </button>
+                ) : (
+                  <>
+                    <button type="button" onClick={() => onApprove?.(existing)} className="rounded-full bg-[#0EA5A4] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#0b8b89]">
+                      {t('Approve')}
+                    </button>
+                    <button type="submit" className="rounded-full bg-[#2E7D32] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#256427]">
+                      {t('Update')}
+                    </button>
+                  </>
                 )}
-                <button type="submit" disabled={existing.approved} className="rounded-full bg-[#2E7D32] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#256427] disabled:cursor-not-allowed disabled:bg-slate-300">
-                  {existing.approved ? 'Approved' : 'Update'}
-                </button>
               </div>
             ) : (
               <button type="submit" className="rounded-full bg-[#2E7D32] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#256427]">
@@ -805,6 +829,124 @@ const DirectSalesModal: React.FC<{
             )}
           </div>
         </form>
+      </div>
+    </div>
+  )
+}
+
+const DirectSaleVoucherModal: React.FC<{
+  open: boolean
+  loading: boolean
+  voucher: DirectSaleVoucher | null
+  posting: boolean
+  canPost: boolean
+  onClose: () => void
+  onPost: () => void
+}> = ({ open, loading, voucher, posting, canPost, onClose, onPost }) => {
+  const { t } = useTranslation()
+  if (!open) return null
+
+  const isBalanced = voucher !== null &&
+    voucher.debitTotal === voucher.creditTotal &&
+    Number(voucher.debitTotal) > 0
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-3 py-4">
+      <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
+        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+          <h2 className="text-sm font-semibold text-slate-900">{t('Voucher Details')}</h2>
+          <button type="button" onClick={onClose} disabled={posting} className="text-xs text-slate-500 hover:text-slate-900 disabled:opacity-50">
+            {t('Close')}
+          </button>
+        </div>
+
+        {loading || !voucher ? (
+          <div className="px-5 py-12 text-center text-sm text-slate-500">{t('Loading voucher details...')}</div>
+        ) : (
+          <>
+            <div className="space-y-5 overflow-y-auto px-5 py-5">
+              <div className="grid gap-x-8 gap-y-4 rounded-md border border-slate-200 bg-slate-50 p-4 text-xs sm:grid-cols-2">
+                <div>
+                  <p className="text-slate-500">{t('Direct Sale No')}</p>
+                  <p className="mt-1 font-medium text-slate-900">{voucher.directSaleNo}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500">{t('Branch')}</p>
+                  <p className="mt-1 font-medium text-slate-900">{voucher.branchName}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500">{t('Customer')}</p>
+                  <p className="mt-1 font-medium text-slate-900">{voucher.customerName}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500">{t('Voucher No')}</p>
+                  <p className="mt-1 font-medium text-slate-900">{voucher.voucherNumber}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500">{t('Voucher Date')}</p>
+                  <p className="mt-1 font-medium text-slate-900">{formatDate(voucher.date)}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500">{t('Description')}</p>
+                  <p className="mt-1 font-medium text-slate-900">{voucher.description}</p>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto rounded-md border border-slate-200">
+                <table className="w-full min-w-[640px] text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-500">
+                    <tr>
+                      <th className="px-4 py-3 font-medium">{t('S.No')}</th>
+                      <th className="px-4 py-3 font-medium">{t('Account Name')}</th>
+                      <th className="px-4 py-3 font-medium">{t('Account Code')}</th>
+                      <th className="px-4 py-3 font-medium">{t('Cost Center')}</th>
+                      <th className="px-4 py-3 text-right font-medium">{t('Debit')}</th>
+                      <th className="px-4 py-3 text-right font-medium">{t('Credit')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {voucher.lines.map((line, index) => (
+                      <tr key={`${line.accountId}-${index}`} className="border-t border-slate-200 text-slate-700">
+                        <td className="px-4 py-3">{index + 1}</td>
+                        <td className="px-4 py-3">{line.accountName}</td>
+                        <td className="px-4 py-3">{line.accountCode}</td>
+                        <td className="px-4 py-3">{line.costCenter || '-'}</td>
+                        <td className="px-4 py-3 text-right">{Number(line.debit) ? formatCurrency(Number(line.debit)) : '-'}</td>
+                        <td className="px-4 py-3 text-right">{Number(line.credit) ? formatCurrency(Number(line.credit)) : '-'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold text-slate-800">
+                    <tr>
+                      <td colSpan={4} className="px-4 py-3 text-right">{t('Total')}:</td>
+                      <td className="px-4 py-3 text-right">{formatCurrency(Number(voucher.debitTotal))}</td>
+                      <td className="px-4 py-3 text-right">{formatCurrency(Number(voucher.creditTotal))}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+
+              <div className={`rounded-md border px-4 py-3 text-xs font-medium ${isBalanced ? 'border-green-200 bg-green-50 text-green-700' : 'border-red-200 bg-red-50 text-red-700'}`}>
+                {isBalanced ? t('Voucher is balanced') : t('Voucher is not balanced')}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-4">
+              <button type="button" onClick={onClose} disabled={posting} className="rounded-md bg-slate-100 px-4 py-2 text-xs font-medium text-slate-700 disabled:opacity-50">
+                {t('Cancel')}
+              </button>
+              {voucher.canPost ? (
+                <button type="button" onClick={onPost} disabled={posting || !canPost || !isBalanced} className="rounded-md bg-[#0EA5A4] px-4 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
+                  {posting ? t('Posting...') : t('Post')}
+                </button>
+              ) : (
+                <button type="button" disabled className="rounded-md bg-emerald-700/60 px-4 py-2 text-xs font-semibold text-white">
+                  {t('Already Posted')}
+                </button>
+              )}
+            </div>
+          </>
+        )}
       </div>
     </div>
   )
@@ -839,14 +981,18 @@ const DirectSalesPage: React.FC = () => {
   const [confirmDelete, setConfirmDelete] = useState<DirectSales | null>(null)
   const [receiptOpen, setReceiptOpen] = useState(false)
   const [receiptAmount, setReceiptAmount] = useState(0)
+  const [voucherOpen, setVoucherOpen] = useState(false)
+  const [voucherLoading, setVoucherLoading] = useState(false)
+  const [voucherPosting, setVoucherPosting] = useState(false)
+  const [voucher, setVoucher] = useState<DirectSaleVoucher | null>(null)
 
   const loadRecords = async () => {
     try {
       setLoading(true)
       const directSales = await getDirectSales()
       setRecords(directSales as DirectSales[])
-    } catch {
-      setRecords([])
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('Failed to load direct sales'))
     } finally {
       setLoading(false)
     }
@@ -940,7 +1086,7 @@ const DirectSalesPage: React.FC = () => {
               setEditing(null)
               setModalOpen(true)
             }}
-            onEdit={row.approved || !canEdit ? undefined : ((r: any) => {
+            onEdit={!canEdit ? undefined : ((r: any) => {
               setEditing(r)
               setViewing(null)
               setModalOpen(true)
@@ -1036,9 +1182,39 @@ const DirectSalesPage: React.FC = () => {
     try {
       await approveDirectSale(row.id)
       setRecords((prev) => prev.map((item) => item.id === row.id ? { ...item, approved: true } : item))
+      setEditing((current) => current?.id === row.id ? { ...current, approved: true } : current)
       toast.success(t('Direct sales approved.'))
     } catch (error) {
       toast.error(error instanceof Error ? error.message: t('Failed to approve direct sale'))
+    }
+  }
+
+  const handleOpenVoucher = async (row: DirectSales) => {
+    setVoucherOpen(true)
+    setVoucherLoading(true)
+    setVoucher(null)
+    try {
+      setVoucher(await getDirectSaleVoucher(row.id))
+    } catch (error) {
+      setVoucherOpen(false)
+      toast.error(error instanceof Error ? error.message : t('Failed to load direct sale voucher'))
+    } finally {
+      setVoucherLoading(false)
+    }
+  }
+
+  const handlePostVoucher = async () => {
+    if (!editing) return
+    setVoucherPosting(true)
+    try {
+      setVoucher(await postDirectSale(editing.id))
+      setRecords((prev) => prev.map((item) => item.id === editing.id ? { ...item, voucherPosted: true } : item))
+      setEditing((current) => current?.id === editing.id ? { ...current, voucherPosted: true } : current)
+      toast.success(t('Direct sale posted successfully.'))
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('Failed to post direct sale'))
+    } finally {
+      setVoucherPosting(false)
     }
   }
 
@@ -1210,10 +1386,11 @@ const DirectSalesPage: React.FC = () => {
         onSave={canCreate || canEdit ? handleSave : async () => undefined}
         onApprove={canApprove ? async (invoice) => {
           await handleApprove(invoice)
-          setModalOpen(false)
-          setEditing(null)
-          setViewing(null)
         } : undefined}
+        onOpenVoucher={handleOpenVoucher}
+        voucherLoading={voucherLoading}
+        posting={voucherPosting}
+        voucherPosted={Boolean((editing ?? viewing)?.voucherPosted)}
         onPrint={canPrint ? (invoice) => printDirectSale(invoice) : undefined}
         customers={masterCustomers}
         branches={masterBranches}
@@ -1221,6 +1398,20 @@ const DirectSalesPage: React.FC = () => {
         salesOrders={convertedSalesOrders}
         gunnyBags={masterGunnyBags}
         generateDirectSaleNo={generateDirectSaleNo}
+      />
+
+      <DirectSaleVoucherModal
+        open={voucherOpen}
+        loading={voucherLoading}
+        voucher={voucher}
+        posting={voucherPosting}
+        canPost={canApprove}
+        onClose={() => {
+          if (voucherPosting) return
+          setVoucherOpen(false)
+          setVoucher(null)
+        }}
+        onPost={() => { void handlePostVoucher() }}
       />
 
       <ReceiptPopup open={receiptOpen} amount={receiptAmount} onConfirm={handleReceiptConfirm} onCancel={handleReceiptCancel} />

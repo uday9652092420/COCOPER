@@ -64,6 +64,14 @@ export async function listDirectSales(organizationId?: string | null) {
        ds.total_amount AS "invoiceTotal",
        ds.customer_receipt_status AS "customerReceiptStatus",
       ds.approved,
+      EXISTS (
+        SELECT 1
+        FROM finance_journals journal
+        WHERE journal.organization_id = ds.organization_id
+          AND journal.source_type = 'direct-sale'
+          AND journal.source_id = ds.id
+          AND journal.status = 'Posted'
+      ) AS "voucherPosted",
        json_build_object(
          'gunnyBags', ds.gunny_bags_total,
          'transportation', ds.transportation_charges,
@@ -246,8 +254,12 @@ export async function createDirectSale(payload: SalePayload) {
            FOR UPDATE`,
           [payload.organizationId, line.itemId, payload.branchId]
         )
-        if (!pieceStock.rows[0] || Number(pieceStock.rows[0].pieces) < pieces) {
-          throw new Error(`Insufficient piece stock for item ${item.rows[0].code}`)
+        const availablePieces = Number(pieceStock.rows[0]?.pieces ?? 0)
+        if (availablePieces < pieces) {
+          throw new Error(
+            `Insufficient piece stock for item ${item.rows[0].code}: ${availablePieces} available, ${pieces} required. ` +
+            "Piece stock is separate from general stock; set the piece balance in Item Master or receive pieces through a Purchase Invoice."
+          )
         }
         await client.query(
           `UPDATE item_branch_stock
@@ -515,8 +527,12 @@ export async function updateDirectSale(id: string, payload: SalePayload) {
            FOR UPDATE`,
           [payload.organizationId, line.itemId, payload.branchId]
         )
-        if (!pieceStock.rows[0] || Number(pieceStock.rows[0].pieces) < pieces) {
-          throw new Error(`Insufficient piece stock for item ${item.rows[0].code}`)
+        const availablePieces = Number(pieceStock.rows[0]?.pieces ?? 0)
+        if (availablePieces < pieces) {
+          throw new Error(
+            `Insufficient piece stock for item ${item.rows[0].code}: ${availablePieces} available, ${pieces} required. ` +
+            "Piece stock is separate from general stock; set the piece balance in Item Master or receive pieces through a Purchase Invoice."
+          )
         }
         await client.query(
           `UPDATE item_branch_stock SET pieces = pieces - $1, updated_at = NOW()

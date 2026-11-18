@@ -52,6 +52,7 @@ export async function initializeDatabase(): Promise<void> {
       ('sales_orders', 'approved_at'),
       ('sales_orders', 'updated_by'),
       ('sales_orders', 'updated_at'),
+      ('direct_sales', 'item_stock_posted'),
       ('resources', 'id'),
       ('resources', 'org_id'),
       ('resources', 'menu_id'),

@@ -76,3 +76,53 @@ test('direct sale linked to a Sales Order deducts item stock', async (context) =
     'sale should record that stock was posted',
   );
 });
+
+test('direct sale rejects pieces when the separate piece balance is insufficient', async (context) => {
+  const originalQuery = pool.query;
+  const originalConnect = pool.connect;
+
+  context.after(() => {
+    pool.query = originalQuery;
+    pool.connect = originalConnect;
+  });
+
+  pool.query = async () => ({ rows: [], rowCount: 0 });
+  pool.connect = async () => ({
+    async query(query) {
+      const sql = typeof query === 'string' ? query : query.text;
+
+      if (sql === 'SELECT invoice_no FROM direct_sales WHERE invoice_no LIKE $1') {
+        return { rows: [], rowCount: 0 };
+      }
+      if (sql.includes('SELECT id, code FROM items')) {
+        return { rows: [{ id: 'item-1', code: 'AI-01' }], rowCount: 1 };
+      }
+      if (sql.includes('SELECT pieces FROM item_branch_stock')) {
+        return { rows: [{ pieces: 0 }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release() {},
+  });
+
+  await assert.rejects(
+    createDirectSale({
+      id: 'sale-piece-stock-1',
+      directSaleNo: 'SSO-02',
+      organizationId: '00000000-0000-0000-0000-000000000001',
+      branchId: '00000000-0000-0000-0000-000000000002',
+      customerId: 'customer-1',
+      invoiceDate: '03/11/2026',
+      invoiceTotal: 20,
+      lines: [{
+        itemId: 'item-1',
+        quantity: 1,
+        pieces: 2,
+        actualQuantity: 1,
+        salesPrice: 20,
+        salesAmount: 20,
+      }],
+    }),
+    /Insufficient piece stock for item AI-01: 0 available, 2 required.*Piece stock is separate from general stock/,
+  );
+});

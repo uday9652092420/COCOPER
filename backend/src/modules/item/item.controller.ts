@@ -231,8 +231,14 @@ export async function replaceItemStockHandler(
     return next(new AppError("Organization is required", 400));
   }
   const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
-  if (rows.some((row: any) => !row.branch_id || Number(row.stock) < 0 || !Number.isFinite(Number(row.stock)))) {
-    return next(new AppError("Each branch stock row requires a valid branch and non-negative stock", 400));
+  if (rows.some((row: any) =>
+    !row.branch_id ||
+    Number(row.stock) < 0 ||
+    !Number.isFinite(Number(row.stock)) ||
+    (row.pieces !== undefined && (row.pieces === null || String(row.pieces).trim() === "" || Number(row.pieces) < 0 || !Number.isFinite(Number(row.pieces)))) ||
+    (row.base_cost !== undefined && (row.base_cost === null || String(row.base_cost).trim() === "" || Number(row.base_cost) < 0 || !Number.isFinite(Number(row.base_cost))))
+  )) {
+    return next(new AppError("Each branch stock row requires a valid branch and non-negative stock, pieces, and base cost", 400));
   }
   try {
     const itemResult = await pool.query(
@@ -257,6 +263,8 @@ export async function replaceItemStockHandler(
       branch_id: row.branch_id,
       branch_name: branchMap.get(row.branch_id),
       stock: Number(row.stock),
+      ...(row.pieces !== undefined ? { pieces: Number(row.pieces) } : {}),
+      ...(row.base_cost !== undefined ? { base_cost: Number(row.base_cost) } : {}),
     }));
     const saved = await replaceItemBranchStock(req.params.id, organizationId, item.code, normalizedRows);
     return res.status(200).json(saved);

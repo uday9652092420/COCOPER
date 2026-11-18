@@ -238,6 +238,7 @@ export interface DirectSales {
   }
   invoiceTotal: number
   approved?: boolean
+  voucherPosted?: boolean
 }
 
 /**

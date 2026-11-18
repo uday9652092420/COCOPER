@@ -1005,6 +1005,246 @@ export async function postPurchaseInvoiceVoucher(req: Request) {
   });
 }
 
+type DirectSaleVoucherSource = {
+  id: string;
+  directSaleNo: string;
+  invoiceDate: string;
+  totalAmount: string;
+  approved: boolean;
+  customerId: string;
+  customerName: string;
+  branchId: string;
+  branchName: string;
+};
+
+type DirectSaleVoucherLine = JournalLineInput & {
+  accountCode: string;
+  accountName: string;
+};
+
+type DirectSaleVoucher = {
+  id: string | null;
+  saleId: string;
+  directSaleNo: string;
+  customerName: string;
+  branchId: string;
+  branchName: string;
+  voucherNumber: string;
+  date: string;
+  reference: string;
+  description: string;
+  status: string;
+  canPost: boolean;
+  lines: DirectSaleVoucherLine[];
+  debitTotal: string;
+  creditTotal: string;
+};
+
+async function getDirectSaleVoucherSource(
+  client: PoolClient,
+  organizationId: string,
+  saleId: string,
+  lock = false,
+): Promise<DirectSaleVoucherSource | null> {
+  const { rows } = await client.query(
+    `SELECT ds.id, ds.invoice_no AS "directSaleNo",
+            TO_CHAR(ds.sale_date, 'YYYY-MM-DD') AS "invoiceDate",
+            ds.total_amount::text AS "totalAmount", ds.approved,
+            ds.customer_id AS "customerId",
+            COALESCE(NULLIF(TRIM(c.name), ''), ds.customer_id::text) AS "customerName",
+            ds.branch_id AS "branchId",
+            COALESCE(b.branch_name, ds.branch_id::text) AS "branchName"
+     FROM direct_sales ds
+     LEFT JOIN customers c
+       ON c.id = ds.customer_id AND c.organization_id = ds.organization_id
+     LEFT JOIN branches b
+       ON b.id::text = ds.branch_id::text AND b.organization_id = ds.organization_id
+     WHERE ds.id = $1 AND ds.organization_id = $2
+     ${lock ? 'FOR UPDATE OF ds' : ''}`,
+    [saleId, organizationId],
+  );
+  return rows[0] ?? null;
+}
+
+async function buildDirectSaleVoucherPreview(
+  client: PoolClient,
+  scope: FinanceScope,
+  sale: DirectSaleVoucherSource,
+): Promise<DirectSaleVoucher> {
+  const branchId = requiredText(sale.branchId, 'Branch', 64);
+  const date = validDate(sale.invoiceDate, 'Direct sale date');
+  await assertBranchAccess(scope, branchId, client);
+  await assertOpenPeriod(client, scope.organizationId, date);
+
+  const amountUnits = decimalToUnits(sale.totalAmount);
+  if (amountUnits <= 0n) {
+    throw new AppError('Direct sale total must be greater than zero.', 409);
+  }
+  const amount = unitsToDecimal(amountUnits);
+  const { rows: mappings } = await client.query(
+    `SELECT receivable.id AS "debitAccountId", receivable.code AS "debitAccountCode",
+            receivable.name AS "debitAccountName", inventory.id AS "creditAccountId",
+            inventory.code AS "creditAccountCode", inventory.name AS "creditAccountName"
+     FROM customers customer
+     LEFT JOIN finance_account_mappings sales_mapping
+       ON sales_mapping.organization_id = customer.organization_id
+      AND sales_mapping.transaction_type = 'Sales'
+     JOIN finance_account_mappings inventory_mapping
+       ON inventory_mapping.organization_id = customer.organization_id
+      AND inventory_mapping.transaction_type = 'Inventory Adjustments'
+     JOIN finance_accounts receivable
+       ON receivable.id = COALESCE(customer.account_receivable_id, sales_mapping.debit_account_id)
+      AND receivable.organization_id = customer.organization_id
+     JOIN finance_accounts inventory
+       ON inventory.id = inventory_mapping.credit_account_id
+      AND inventory.organization_id = customer.organization_id
+     WHERE customer.id = $2 AND customer.organization_id = $1
+       AND receivable.is_active = TRUE AND inventory.is_active = TRUE
+     LIMIT 1`,
+    [scope.organizationId, sale.customerId],
+  );
+  const mapping = mappings[0];
+  if (!mapping) {
+    throw new AppError(
+      'Configure an active customer receivable account and Inventory Adjustments account before posting this direct sale.',
+      409,
+    );
+  }
+
+  const narration = `Direct Sale ${sale.directSaleNo}`;
+  const lines = validateJournalLines([
+    { accountId: mapping.debitAccountId, branchId, narration, debit: amount, credit: '0' },
+    { accountId: mapping.creditAccountId, branchId, narration, debit: '0', credit: amount },
+  ]);
+  return {
+    id: null,
+    saleId: sale.id,
+    directSaleNo: sale.directSaleNo,
+    customerName: sale.customerName,
+    branchId,
+    branchName: sale.branchName,
+    voucherNumber: await nextVoucherNumber(client, scope.organizationId),
+    date,
+    reference: sale.directSaleNo,
+    description: `Direct Sale through ${sale.directSaleNo}`,
+    status: 'Draft',
+    canPost: true,
+    lines: [
+      { ...lines[0], accountCode: mapping.debitAccountCode, accountName: mapping.debitAccountName },
+      { ...lines[1], accountCode: mapping.creditAccountCode, accountName: mapping.creditAccountName },
+    ],
+    debitTotal: amount,
+    creditTotal: amount,
+  };
+}
+
+async function getSavedDirectSaleVoucher(
+  client: PoolClient,
+  organizationId: string,
+  sale: DirectSaleVoucherSource,
+): Promise<DirectSaleVoucher | null> {
+  const { rows: journals } = await client.query(
+    `SELECT id, voucher_number AS "voucherNumber",
+            TO_CHAR(entry_date, 'YYYY-MM-DD') AS date, reference,
+            description, status
+     FROM finance_journals
+     WHERE organization_id = $1 AND source_type = 'direct-sale' AND source_id = $2
+     LIMIT 1`,
+    [organizationId, sale.id],
+  );
+  const journal = journals[0];
+  if (!journal) return null;
+
+  const { rows: storedLines } = await client.query(
+    `SELECT line.account_id AS "accountId", account.code AS "accountCode",
+            account.name AS "accountName", line.branch_id AS "branchId",
+            line.cost_center AS "costCenter", line.narration,
+            line.debit::text AS debit, line.credit::text AS credit
+     FROM finance_journal_lines line
+     JOIN finance_accounts account
+       ON account.id = line.account_id AND account.organization_id = line.organization_id
+     WHERE line.journal_id = $1 AND line.organization_id = $2
+     ORDER BY line.line_number`,
+    [journal.id, organizationId],
+  );
+  const totals = storedLines.reduce(
+    (result, line) => ({
+      debit: result.debit + decimalToUnits(line.debit),
+      credit: result.credit + decimalToUnits(line.credit),
+    }),
+    { debit: 0n, credit: 0n },
+  );
+  return {
+    id: journal.id,
+    saleId: sale.id,
+    directSaleNo: sale.directSaleNo,
+    customerName: sale.customerName,
+    branchId: sale.branchId,
+    branchName: sale.branchName,
+    voucherNumber: journal.voucherNumber,
+    date: journal.date,
+    reference: journal.reference,
+    description: journal.description,
+    status: journal.status,
+    canPost: journal.status === 'Draft',
+    lines: storedLines,
+    debitTotal: unitsToDecimal(totals.debit),
+    creditTotal: unitsToDecimal(totals.credit),
+  };
+}
+
+export async function getDirectSaleVoucher(req: Request) {
+  const scope = await getScope(req);
+  const saleId = requiredText(req.params.id, 'Direct sale ID', 80);
+  return withTransaction(async (client) => {
+    const sale = await getDirectSaleVoucherSource(client, scope.organizationId, saleId);
+    if (!sale) throw new AppError('Direct sale not found.', 404);
+    await assertBranchAccess(scope, sale.branchId, client);
+    const savedVoucher = await getSavedDirectSaleVoucher(client, scope.organizationId, sale);
+    if (savedVoucher) return savedVoucher;
+    if (!sale.approved) {
+      throw new AppError('Only approved direct sales can be posted.', 409);
+    }
+    return buildDirectSaleVoucherPreview(client, scope, sale);
+  });
+}
+
+export async function postDirectSaleVoucher(req: Request) {
+  const scope = await getScope(req);
+  const { organizationId, userId } = scope;
+  const saleId = requiredText(req.params.id, 'Direct sale ID', 80);
+  return withTransaction(async (client) => {
+    const sale = await getDirectSaleVoucherSource(client, organizationId, saleId, true);
+    if (!sale) throw new AppError('Direct sale not found.', 404);
+    await assertBranchAccess(scope, sale.branchId, client);
+    if (!sale.approved) {
+      throw new AppError('Only approved direct sales can be posted.', 409);
+    }
+
+    const savedVoucher = await getSavedDirectSaleVoucher(client, organizationId, sale);
+    if (savedVoucher) {
+      if (savedVoucher.status !== 'Posted') {
+        throw new AppError('The direct sale already has an unposted voucher.', 409);
+      }
+      return savedVoucher;
+    }
+
+    const preview = await buildDirectSaleVoucherPreview(client, scope, sale);
+    const journalId = randomUUID();
+    const { rows: journals } = await client.query(
+      `INSERT INTO finance_journals
+         (id, organization_id, branch_id, voucher_number, entry_date, reference, description,
+          status, source_type, source_id, created_by, posted_by, posted_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'Posted', 'direct-sale', $8, $9, $9, NOW())
+       RETURNING id`,
+      [journalId, organizationId, preview.branchId, preview.voucherNumber, preview.date,
+        preview.reference, preview.description, saleId, userId],
+    );
+    await insertJournalLines(client, organizationId, journalId, validateJournalLines(preview.lines));
+    return { ...preview, id: journals[0].id, status: 'Posted', canPost: false };
+  });
+}
+
 export async function listJournals(req: Request) {
   const scope = await getScope(req);
   const { organizationId } = scope;

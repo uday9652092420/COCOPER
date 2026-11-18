@@ -149,6 +149,8 @@ export interface ItemBranchStock {
 export interface ItemBranchStockInput {
   branch_id: string;
   stock: number;
+  pieces?: number;
+  base_cost?: number;
 }
 
 export async function getItemBranchStock(itemId: string): Promise<ItemBranchStock[]> {

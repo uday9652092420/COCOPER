@@ -302,12 +302,14 @@ export async function replaceItemBranchStockRepo(
       await client.query(
         `INSERT INTO item_branch_stock
           (id, organization_id, item_id, item_code, branch_id, branch_name, stock, pieces, base_cost)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,0,0)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,COALESCE($8,0),COALESCE($9,0))
          ON CONFLICT (organization_id, item_id, branch_id)
          DO UPDATE SET
            item_code = EXCLUDED.item_code,
            branch_name = EXCLUDED.branch_name,
            stock = EXCLUDED.stock,
+           pieces = COALESCE($8, item_branch_stock.pieces),
+           base_cost = COALESCE($9, item_branch_stock.base_cost),
            updated_at = NOW()`,
         [
           `IBS-${Date.now()}-${row.branch_id}`,
@@ -317,6 +319,8 @@ export async function replaceItemBranchStockRepo(
           row.branch_id,
           row.branch_name,
           row.stock,
+          row.pieces ?? null,
+          row.base_cost ?? null,
         ]
       );
     }

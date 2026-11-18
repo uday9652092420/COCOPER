@@ -31,4 +31,6 @@ export interface ItemBranchStockInput {
   branch_id: string;
   branch_name: string;
   stock: number;
+  pieces?: number;
+  base_cost?: number;
 }

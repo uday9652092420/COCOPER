@@ -4,9 +4,9 @@ import { DEFAULT_PORT } from './config/constants.js';
 
 const preferredPort = Number(process.env.PORT || DEFAULT_PORT);
 
-const tryListen = (port: number, attemptsLeft: number) => {
-  const server = app.listen(port, () => {
-    console.log(`Backend listening on http://localhost:${port}`);
+const startServer = () => {
+  const server = app.listen(preferredPort, () => {
+    console.log(`Backend listening on http://localhost:${preferredPort}`);
   });
 
   server.on('error', (error: unknown) => {
@@ -16,24 +16,18 @@ const tryListen = (port: number, attemptsLeft: number) => {
       'code' in error &&
       (error as { code?: string }).code === 'EADDRINUSE'
     ) {
-      if (attemptsLeft > 0) {
-        console.warn(`Port ${port} is busy. Trying ${port + 1} instead.`);
-        server.close(() => tryListen(port + 1, attemptsLeft - 1));
-      } else {
-        console.error('No available port found. Please free up a port and try again.');
-        process.exit(1);
-      }
+      console.error(
+        `Backend port ${preferredPort} is already in use. Stop the conflicting process; the frontend is configured to use this port.`,
+      );
     } else {
       console.error('Failed to start backend.', error);
-      process.exit(1);
     }
+    process.exit(1);
   });
 };
 
 initializeDatabase()
-  .then(() => {
-    tryListen(preferredPort, 10);
-  })
+  .then(startServer)
   .catch((error) => {
     console.error('Failed to initialize backend.', error);
     process.exit(1);

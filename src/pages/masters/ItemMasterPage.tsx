@@ -47,6 +47,8 @@ interface BranchStockRow {
   stock: string
   pieces: string
   baseCost: string
+  piecesChanged?: boolean
+  baseCostChanged?: boolean
 }
 
 /**
@@ -261,6 +263,15 @@ const openEdit = (row: ItemResponse) => {
   resetAfter: boolean
 ) => {
   try {
+    const invalidPieceStock = branchStockRows.some((row) =>
+      (row.piecesChanged && (row.pieces.trim() === '' || !Number.isFinite(Number(row.pieces)) || Number(row.pieces) < 0)) ||
+      (row.baseCostChanged && (row.baseCost.trim() === '' || !Number.isFinite(Number(row.baseCost)) || Number(row.baseCost) < 0))
+    );
+    if (invalidPieceStock) {
+      toast.error(t('Pieces and base cost must be valid non-negative numbers.'));
+      return;
+    }
+
     const stockTotal = branchStockRows.reduce((sum, row) => sum + (Number(row.stock) || 0), 0);
     const declaredStock = Number(values.branchWiseStock) || 0;
     if (Math.abs(stockTotal - declaredStock) > 0.000001) {
@@ -295,7 +306,12 @@ const openEdit = (row: ItemResponse) => {
       savedItem.id,
       branchStockRows
         .filter((row) => row.branchId)
-        .map((row) => ({ branch_id: row.branchId, stock: Number(row.stock) || 0 }))
+        .map((row) => ({
+          branch_id: row.branchId,
+          stock: Number(row.stock) || 0,
+          ...(row.piecesChanged ? { pieces: Number(row.pieces) } : {}),
+          ...(row.baseCostChanged ? { base_cost: Number(row.baseCost) } : {}),
+        }))
     );
 
     toast.success(editing?.id ? t('Item updated successfully') : t('Item created successfully'));
@@ -370,6 +386,7 @@ const openEdit = (row: ItemResponse) => {
                     <div className="mb-2">
                       <label className="block text-[11px] font-semibold text-slate-700">Stock <span className="text-rose-500">*</span></label>
                       <p className="mt-1 text-[10px] text-slate-500">{t('Enter stock for each branch. The row total must match this value.')}</p>
+                      <p className="mt-1 text-[10px] text-slate-500">{t('Pieces are separate from stock. Enter opening pieces and their per-piece base cost when needed.')}</p>
                     </div>
                     <div className={`rounded-lg border border-slate-200 bg-white ${branchStockRows.length > 2 ? 'max-h-28 overflow-y-auto' : ''}`}>
                       <table className="min-w-full text-left text-[11px]">
@@ -401,8 +418,28 @@ const openEdit = (row: ItemResponse) => {
                                     placeholder={'0'}
                                   />
                                 </td>
-                                <td className="px-3 py-2 text-slate-700">{Number(row.pieces || 0)}</td>
-                                <td className="px-3 py-2 text-slate-700">{Number(row.baseCost || 0).toFixed(2)}</td>
+                                <td className="px-3 py-2">
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="any"
+                                    value={row.pieces}
+                                    onChange={(event) => setBranchStockRows((rows) => rows.map((current, rowIndex) => rowIndex === index ? { ...current, pieces: event.target.value, piecesChanged: true } : current))}
+                                    className="w-full rounded-full border border-slate-200 px-2 py-1 text-[11px]"
+                                    aria-label={`${branch?.branch_name || t('Branch')} ${t('Pieces')}`}
+                                  />
+                                </td>
+                                <td className="px-3 py-2">
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="any"
+                                    value={row.baseCost}
+                                    onChange={(event) => setBranchStockRows((rows) => rows.map((current, rowIndex) => rowIndex === index ? { ...current, baseCost: event.target.value, baseCostChanged: true } : current))}
+                                    className="w-full rounded-full border border-slate-200 px-2 py-1 text-[11px]"
+                                    aria-label={`${branch?.branch_name || t('Branch')} ${t('Base Cost')}`}
+                                  />
+                                </td>
                                 <td className="px-3 py-2 text-right">
                                   {!editing?.id ? (
                                     <span className="text-[10px] text-slate-400">-</span>

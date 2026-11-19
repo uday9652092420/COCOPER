@@ -142,7 +142,6 @@ export default function ChartOfAccountsPage() {
 
   const filteredAccounts = accounts
     .filter(acc =>
-      !isSystemFinanceAccount(acc.code) &&
       visibleBusinessUnitIds.has(String(acc.businessUnitId)) &&
       String(acc.businessUnitId) === String(selectedBusinessUnit) &&
       (acc.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -171,6 +170,8 @@ export default function ChartOfAccountsPage() {
   }, [filteredAccounts, totalPages])
 
   function handleEditClick(account: (typeof accounts)[number]) {
+    if (isSystemFinanceAccount(account.code)) return
+
     const orgId = organization?.id?.toString() || ''
     if (!orgId) {
       setFailedLoadMessage({
@@ -233,8 +234,8 @@ export default function ChartOfAccountsPage() {
     setDeleteConfirm({ isOpen: true, accountId: account.id, accountCode: account.code, accountName: account.name })
   }
 
-  async function handleStatusDoubleClick(account: { id: string; name: string; businessUnitId: string; isActive?: boolean }) {
-    if (!canEdit || togglingStatusId) return
+  async function handleStatusDoubleClick(account: { id: string; code: string; name: string; businessUnitId: string; isActive?: boolean }) {
+    if (!canEdit || togglingStatusId || isSystemFinanceAccount(account.code)) return
 
     const orgId = organization?.id?.toString() || ''
     if (!orgId) {
@@ -437,22 +438,22 @@ export default function ChartOfAccountsPage() {
                       const isActive = account.isActive !== false
                       return (
                         <span
-                          role="button"
-                          tabIndex={0}
+                          role={canEdit && !isSystemFinanceAccount(account.code) ? 'button' : undefined}
+                          tabIndex={canEdit && !isSystemFinanceAccount(account.code) ? 0 : undefined}
                           title={
-                            canEdit
+                            canEdit && !isSystemFinanceAccount(account.code)
                               ? getResource('tooltipToggleStatus', 'Double-click to toggle Active / Inactive')
                               : undefined
                           }
                           onDoubleClick={() => {
-                            if (canEdit) {
+                            if (canEdit && !isSystemFinanceAccount(account.code)) {
                               handleStatusDoubleClick(account)
                             }
                           }}
                           className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium select-none ${
                             togglingStatusId === account.id
                               ? 'opacity-60 cursor-wait'
-                              : canEdit
+                              : canEdit && !isSystemFinanceAccount(account.code)
                                 ? 'cursor-pointer'
                                 : ''
                           } ${
@@ -470,7 +471,7 @@ export default function ChartOfAccountsPage() {
                   </td>
                   <td className="px-[17px] py-2">
                     <div className="flex items-center gap-1">
-                      {canEdit && (
+                      {canEdit && !isSystemFinanceAccount(account.code) && (
                         <button
                           type="button"
                           onClick={() => handleEditClick(account)}
@@ -482,7 +483,7 @@ export default function ChartOfAccountsPage() {
                           <Pencil size={18} strokeWidth={1.65} aria-hidden="true" />
                         </button>
                       )}
-                      {canDelete && !account.isClonedFromTemplate ? (
+                      {canDelete && !isSystemFinanceAccount(account.code) && !account.isClonedFromTemplate ? (
                         <button
                           type="button"
                           onClick={() => handleDeleteClick(account)}

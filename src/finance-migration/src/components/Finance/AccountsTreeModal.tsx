@@ -210,8 +210,12 @@ const AccountHierarchyNode: React.FC<{
       <div 
         className={`flex items-center gap-2 px-3 py-2 cursor-pointer transition-colors ${getLevelStyles()} ${dragOverAccount === account.id ? 'bg-blue-100 border-blue-300' : ''}`}
         onClick={() => hasChildren && setExpandedGroup((p) => ({ ...p, [accountKey]: !p[accountKey] }))}
-        draggable
+        draggable={!isSystemFinanceAccount(account.code)}
         onDragStart={(e) => {
+          if (isSystemFinanceAccount(account.code)) {
+            e.preventDefault()
+            return
+          }
           e.dataTransfer.setData('text/plain', account.id)
           e.dataTransfer.effectAllowed = 'move'
           onDragStart(account)
@@ -401,19 +405,9 @@ export default function AccountsTreeModal({ open, onClose, onCreateAccount, crea
   )
 
   const scopedAccounts = useMemo(
-    () => {
-      const systemAccountIds = new Set(
-        treeAccounts.filter((account) => isSystemFinanceAccount(account.code)).map((account) => account.id)
-      )
-      return treeAccounts
-        .filter((account) =>
-          visibleBusinessUnitIds.has(String(account.businessUnitId || '')) &&
-          !isSystemFinanceAccount(account.code)
-        )
-        .map((account) => systemAccountIds.has(account.parentAccountId ?? '')
-          ? { ...account, parentAccountId: undefined }
-          : account)
-    },
+    () => treeAccounts.filter((account) =>
+      visibleBusinessUnitIds.has(String(account.businessUnitId || ''))
+    ),
     [treeAccounts, visibleBusinessUnitIds]
   )
 
@@ -591,6 +585,8 @@ export default function AccountsTreeModal({ open, onClose, onCreateAccount, crea
 
   const handleDrop = (draggedAccount: ChartAccount, targetAccount: ChartAccount | null) => {
     console.log('handleDrop called:', { draggedAccount, targetAccount })
+
+    if (isSystemFinanceAccount(draggedAccount.code)) return
 
     // Target cannot be null - must drop on actual Groups or Sub Groups
     if (!targetAccount) {

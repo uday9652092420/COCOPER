@@ -12,6 +12,24 @@ import {
   registerOrganizationService,
 } from "./register.service.js";
 
+export function getPostgresDiagnosticCode(
+  error: unknown,
+): string | undefined {
+  if (
+    typeof error !== "object"
+    || error === null
+    || !("code" in error)
+    || !("severity" in error)
+    || typeof error.code !== "string"
+    || !/^[0-9A-Z]{5}$/.test(error.code)
+    || !["ERROR", "FATAL", "PANIC"].includes(String(error.severity))
+  ) {
+    return undefined;
+  }
+
+  return error.code;
+}
+
 export async function registerOrganizationController(
   req: Request,
   res: Response
@@ -85,6 +103,9 @@ export async function registerOrganizationController(
 
       message:
         "Unable to register organization.",
+
+      diagnosticCode:
+        getPostgresDiagnosticCode(error),
 
       error:
         process.env.NODE_ENV ===

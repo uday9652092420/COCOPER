@@ -164,10 +164,17 @@ test('rejects invalid mapping identifiers before any database update', async () 
 });
 
 test('installs and includes the Business Unit mapping schema and purchase charge defaults', async () => {
-  const [migration, purchaseChargeMigration, nullDefaultMigration, freshDeploy] = await Promise.all([
+  const [
+    migration,
+    purchaseChargeMigration,
+    nullDefaultMigration,
+    financeDefaultsMigration,
+    freshDeploy,
+  ] = await Promise.all([
     readFile(new URL('../../db/migrate/49_business_unit_account_mappings.sql', import.meta.url), 'utf8'),
     readFile(new URL('../../db/migrate/61_default_purchase_charge_account_mappings.sql', import.meta.url), 'utf8'),
     readFile(new URL('../../db/migrate/62_null_default_purchase_charge_account_mappings.sql', import.meta.url), 'utf8'),
+    readFile(new URL('../../db/migrate/63_backfill_finance_default_account_mappings.sql', import.meta.url), 'utf8'),
     readFile(new URL('../../db/deploy_fresh.sql', import.meta.url), 'utf8'),
   ]);
 
@@ -185,6 +192,8 @@ test('installs and includes the Business Unit mapping schema and purchase charge
   assert.match(purchaseChargeMigration, /\(47, 'Freight', NULL\)/);
   assert.match(nullDefaultMigration, /\(44, 'Loading Cost', NULL\)/);
   assert.match(nullDefaultMigration, /SET account_id = NULL[\s\S]*SYS-PI-%/);
+  assert.match(financeDefaultsMigration, /public\.finance_provision_default_accounts\(business_unit\.org_id\)/);
   assert.match(freshDeploy, /\\ir migrate\/61_default_purchase_charge_account_mappings\.sql/);
   assert.match(freshDeploy, /\\ir migrate\/62_null_default_purchase_charge_account_mappings\.sql/);
+  assert.match(freshDeploy, /\\ir migrate\/63_backfill_finance_default_account_mappings\.sql/);
 });

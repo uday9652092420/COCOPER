@@ -158,6 +158,10 @@ following files in dependency order:
   manually. It also clears links to the system-generated `SYS-PI-*` accounts
   from the earlier provisioning behavior. Fresh installs include it; existing
   databases should apply it through the numbered migration runner.
+- `migrate/63_backfill_finance_default_account_mappings.sql` provisions default
+  Finance accounts and transaction mappings for existing Business Units, so
+  existing organizations can post purchase invoices. Existing databases should
+  apply it through the numbered migration runner.
 - `27_branch_attendance_geofence.sql` adds per-branch geofence settings,
   the nullable legacy `organization_users.branch_id` field when absent,
   organization-scoped user-branch assignment constraints, optional

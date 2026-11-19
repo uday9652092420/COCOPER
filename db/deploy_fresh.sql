@@ -71,3 +71,4 @@
 \ir migrate/60_purchase_invoice_apply_inventory_flags.sql
 \ir migrate/61_default_purchase_charge_account_mappings.sql
 \ir migrate/62_null_default_purchase_charge_account_mappings.sql
+\ir migrate/63_backfill_finance_default_account_mappings.sql

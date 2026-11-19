@@ -162,6 +162,11 @@ following files in dependency order:
   Finance accounts and transaction mappings for existing Business Units, so
   existing organizations can post purchase invoices. Existing databases should
   apply it through the numbered migration runner.
+- `migrate/64_install_legacy_coa_registration_schema.sql` installs the legacy
+  COA/template tables required by organization registration and seeds a minimal
+  default template when none is configured. It also initializes existing
+  Business Units against that template. Fresh installs include it; existing
+  databases should apply it through the numbered migration runner.
 - `27_branch_attendance_geofence.sql` adds per-branch geofence settings,
   the nullable legacy `organization_users.branch_id` field when absent,
   organization-scoped user-branch assignment constraints, optional

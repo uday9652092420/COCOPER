@@ -1,0 +1,5 @@
+ALTER TABLE purchase_invoices
+  ADD COLUMN IF NOT EXISTS apply_loading_cost_inventory BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS apply_market_cess_inventory BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS apply_bags_and_sticks_inventory BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS apply_freight_inventory BOOLEAN NOT NULL DEFAULT FALSE;

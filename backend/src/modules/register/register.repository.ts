@@ -6,6 +6,7 @@
 import { randomUUID } from "crypto";
 
 import { pool } from "../../config/db.js";
+import { provisionPurchaseChargeAccountMappings } from "../finance/defaultPurchaseChargeMappings.js";
 
 import type {
   RegisterOrganizationPayload,
@@ -312,6 +313,12 @@ export async function createOrganizationRepository(
       'SELECT public.finance_sync_legacy_coa_accounts($1::uuid)',
       [organizationId]
     );
+
+    await client.query(
+      'SELECT public.fn_create_default_account_mappings($1::uuid)',
+      [organizationId]
+    );
+    await provisionPurchaseChargeAccountMappings(client, organizationId);
 
     await client.query(
       'SELECT public.finance_provision_default_accounts($1::uuid)',

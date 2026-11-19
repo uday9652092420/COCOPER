@@ -73,9 +73,13 @@ CREATE TABLE IF NOT EXISTS purchase_invoices (
   invoice_date TEXT,
   mode TEXT DEFAULT 'tonage',
   loading_cost NUMERIC DEFAULT 0,
+  apply_loading_cost_inventory BOOLEAN NOT NULL DEFAULT FALSE,
   market_cess NUMERIC DEFAULT 0,
+  apply_market_cess_inventory BOOLEAN NOT NULL DEFAULT FALSE,
   bags_and_sticks NUMERIC DEFAULT 0,
+  apply_bags_and_sticks_inventory BOOLEAN NOT NULL DEFAULT FALSE,
   freight NUMERIC DEFAULT 0,
+  apply_freight_inventory BOOLEAN NOT NULL DEFAULT FALSE,
   grand_total NUMERIC DEFAULT 0,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   UNIQUE (invoice_no, organization_id)

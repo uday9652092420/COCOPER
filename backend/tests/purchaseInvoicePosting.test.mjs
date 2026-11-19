@@ -36,20 +36,30 @@ function request() {
   };
 }
 
-function mockPurchaseInvoiceVoucher(status = 'Approved') {
+function mockPurchaseInvoiceVoucher(status = 'Approved', overrides = {}, includeChargeMappings = true) {
   const seen = [];
   let insertedLines = 0;
+  const insertedLineValues = [];
   const invoice = {
     id: invoiceId,
     invoiceNo: 'PI-01',
     invoiceDate: '2026-03-01',
     grandTotal: '125.5000',
+    loadingCost: '0',
+    applyLoadingCostInventory: false,
+    marketCess: '0',
+    applyMarketCessInventory: false,
+    bagsAndSticks: '0',
+    applyBagsAndSticksInventory: false,
+    freight: '0',
+    applyFreightInventory: false,
     status,
     supplierId: 'SUP-1',
     supplierName: 'Supplier One',
     supplierAccountId: null,
     branchId,
     branchName: 'Main Branch',
+    ...overrides,
   };
 
   pool.connect = async () => ({
@@ -77,6 +87,44 @@ function mockPurchaseInvoiceVoucher(status = 'Approved') {
           rowCount: 1,
         };
       }
+      if (text.includes('FROM public.account_mappings mapping')) {
+        if (!includeChargeMappings) return { rows: [], rowCount: 0 };
+        return {
+          rows: [
+            ...(values[1].includes(44) ? [{
+              mappingId: 44,
+              accountId: 'loading-account',
+              accountCode: 'EX-LOAD',
+              accountName: 'Loading Cost',
+            }] : []),
+            ...(values[1].includes(45) ? [{
+              mappingId: 45,
+              accountId: 'cess-account',
+              accountCode: 'EX-CESS',
+              accountName: 'Market Cess',
+            }] : []),
+            ...(values[1].includes(46) ? [{
+              mappingId: 46,
+              accountId: 'bags-account',
+              accountCode: 'EX-BAGS',
+              accountName: 'Bags & Sticks',
+            }] : []),
+            ...(values[1].includes(47) ? [{
+              mappingId: 47,
+              accountId: 'freight-account',
+              accountCode: 'EX-FREIGHT',
+              accountName: 'Freight',
+            }] : []),
+          ],
+          rowCount: values[1].length,
+        };
+      }
+      if (text.includes('FROM public.business_units')) {
+        return { rows: [{ id: '00000000-0000-4000-8000-000000000002' }], rowCount: 1 };
+      }
+      if (text.includes('INSERT INTO public.account_mappings')) {
+        return { rows: [], rowCount: 4 };
+      }
       if (text.includes('pg_advisory_xact_lock')) return { rows: [], rowCount: 1 };
       if (text.includes('SELECT voucher_prefix FROM finance_settings')) {
         return { rows: [{ voucher_prefix: 'JV' }], rowCount: 1 };
@@ -89,6 +137,7 @@ function mockPurchaseInvoiceVoucher(status = 'Approved') {
       }
       if (text.includes('INSERT INTO finance_journal_lines')) {
         insertedLines += 1;
+        insertedLineValues.push(values);
         return { rows: [], rowCount: 1 };
       }
       if (text.includes("UPDATE purchase_invoices SET status = 'Posted'")) {
@@ -104,7 +153,7 @@ function mockPurchaseInvoiceVoucher(status = 'Approved') {
     if (text.includes('FROM auth_sessions')) return { rows: [{}], rowCount: 1 };
     return { rows: [], rowCount: 0 };
   };
-  return { seen, get insertedLines() { return insertedLines; } };
+  return { seen, insertedLineValues, get insertedLines() { return insertedLines; } };
 }
 
 test('previews a balanced purchase voucher using the next finance journal number', async () => {
@@ -139,6 +188,54 @@ test('posting an approved invoice saves its posted finance journal and voucher l
   assert.ok(mocked.seen.some(({ text }) => text.includes("source_type, source_id") && text.includes("'purchase-invoice'")));
   assert.ok(mocked.seen.some(({ text }) => text.includes("UPDATE purchase_invoices SET status = 'Posted'")));
   assert.ok(mocked.seen.some(({ text }) => text === 'COMMIT'));
+});
+
+test('applied invoice charges use their mapped debit accounts and increase voucher total', async () => {
+  const mocked = mockPurchaseInvoiceVoucher('Approved', {
+    grandTotal: '256000.0000',
+    loadingCost: '5000.0000',
+    applyLoadingCostInventory: true,
+    freight: '6000.0000',
+    applyFreightInventory: true,
+  });
+
+  const voucher = await finance.getPurchaseInvoiceVoucher(request());
+
+  assert.deepEqual(
+    voucher.lines.map(({ accountName, debit, credit }) => ({ accountName, debit, credit })),
+    [
+      { accountName: 'Inventory', debit: '245000.0000', credit: '0' },
+      { accountName: 'Loading Cost', debit: '5000.0000', credit: '0' },
+      { accountName: 'Freight', debit: '6000.0000', credit: '0' },
+      { accountName: 'Accounts Payable', debit: '0', credit: '256000.0000' },
+    ],
+  );
+  assert.equal(voucher.debitTotal, '256000.0000');
+  assert.equal(voucher.creditTotal, '256000.0000');
+  const chargeProvision = mocked.seen.find(({ text }) => text.includes('INSERT INTO public.account_mappings'));
+  const chargeMappingLookup = mocked.seen.find(({ text }) => text.includes('FROM public.account_mappings mapping'));
+  assert.ok(chargeProvision);
+  assert.deepEqual(chargeProvision.values, ['00000000-0000-4000-8000-000000000002']);
+  assert.ok(chargeMappingLookup);
+  assert.match(chargeMappingLookup.text, /COALESCE\(legacy_account\.is_active, TRUE\) = TRUE/);
+  assert.match(chargeMappingLookup.text, /LOWER\(BTRIM\(account\.code\)\) = LOWER\(BTRIM\(legacy_account\.code\)\)/);
+  assert.doesNotMatch(chargeMappingLookup.text, /account\.is_active = TRUE|account\.sub_type = 'Account'/);
+  assert.ok(mocked.seen.indexOf(chargeProvision) < mocked.seen.indexOf(chargeMappingLookup));
+});
+
+test('applied charges require an account selected in Accounts Mapping', async () => {
+  const mocked = mockPurchaseInvoiceVoucher('Approved', {
+    grandTotal: '130.5000',
+    loadingCost: '5.0000',
+    applyLoadingCostInventory: true,
+  }, false);
+  const chargeMappingQuery = mocked.seen;
+
+  await assert.rejects(
+    finance.getPurchaseInvoiceVoucher(request()),
+    (error) => error.statusCode === 409 && /Loading Cost/.test(error.message),
+  );
+  assert.ok(chargeMappingQuery.some(({ text }) => text.includes('FROM public.account_mappings mapping')));
 });
 
 test('posting a draft purchase invoice is rejected without saving a journal', async () => {

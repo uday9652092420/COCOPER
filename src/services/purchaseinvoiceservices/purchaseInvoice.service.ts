@@ -30,9 +30,13 @@ export interface PurchaseInvoiceDTO {
   invoiceDate: string;
   mode: string;
   loadingCost: number;
+  applyLoadingCostInventory?: boolean;
   marketCess: number;
+  applyMarketCessInventory?: boolean;
   bagsAndSticks: number;
+  applyBagsAndSticksInventory?: boolean;
   freight: number;
+  applyFreightInventory?: boolean;
   grandTotal: number;
   outstandingAmount: number;
   status?: "Draft" | "Approved" | "Posted";
@@ -50,9 +54,13 @@ export interface PurchaseInvoicePayload {
   invoiceDate?: string;
   mode?: string;
   loadingCost?: number;
+  applyLoadingCostInventory?: boolean;
   marketCess?: number;
+  applyMarketCessInventory?: boolean;
   bagsAndSticks?: number;
+  applyBagsAndSticksInventory?: boolean;
   freight?: number;
+  applyFreightInventory?: boolean;
   grandTotal?: number;
   outstandingAmount?: number;
     status?: "Draft" | "Approved";

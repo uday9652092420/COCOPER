@@ -27,6 +27,10 @@ export interface PurchaseInvoiceRow {
   invoiceDate: string
   mode: string
   loadingCost: number
+  applyLoadingCostInventory: boolean
+  applyMarketCessInventory: boolean
+  applyBagsAndSticksInventory: boolean
+  applyFreightInventory: boolean
   supplierPaymentReceiptStatus: boolean
   bagsAndSticks: number
   freight: number
@@ -46,6 +50,10 @@ export interface PurchaseInvoiceCreateDTO {
   invoiceDate?: string
   mode?: string
   loadingCost?: number
+  applyLoadingCostInventory?: boolean
+  applyMarketCessInventory?: boolean
+  applyBagsAndSticksInventory?: boolean
+  applyFreightInventory?: boolean
   marketCess?: number
   bagsAndSticks?: number
   freight?: number

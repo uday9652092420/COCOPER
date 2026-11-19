@@ -146,6 +146,18 @@ following files in dependency order:
   existing posted purchase-invoice vouchers to the active inventory account
   configured in the Inventory Adjustments mapping. Fresh installs include it;
   existing databases should apply it through the numbered migration runner.
+- `migrate/60_purchase_invoice_apply_inventory_flags.sql` adds the per-charge
+  Apply Inventory status fields to purchase invoices. Fresh installs include
+  it; existing databases should apply it through the numbered migration runner.
+- `migrate/61_default_purchase_charge_account_mappings.sql` adds Loading Cost,
+  Market Cess, Bags & Sticks and Freight to the default Business Unit account
+  mappings. Fresh installs include it; existing databases should apply it
+  through the numbered migration runner.
+- `migrate/62_null_default_purchase_charge_account_mappings.sql` leaves those
+  four account links unset by default, while preserving any account selected
+  manually. It also clears links to the system-generated `SYS-PI-*` accounts
+  from the earlier provisioning behavior. Fresh installs include it; existing
+  databases should apply it through the numbered migration runner.
 - `27_branch_attendance_geofence.sql` adds per-branch geofence settings,
   the nullable legacy `organization_users.branch_id` field when absent,
   organization-scoped user-branch assignment constraints, optional

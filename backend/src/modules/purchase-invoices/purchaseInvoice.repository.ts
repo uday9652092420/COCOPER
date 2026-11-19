@@ -20,7 +20,12 @@ async function ensurePurchaseInvoiceSchema(): Promise<void> {
   if (!purchaseInvoiceSchemaReady) {
     purchaseInvoiceSchemaReady = pool
       .query(
-        `ALTER TABLE purchase_invoice_items
+      `ALTER TABLE purchase_invoices
+       ADD COLUMN IF NOT EXISTS apply_loading_cost_inventory BOOLEAN NOT NULL DEFAULT FALSE,
+       ADD COLUMN IF NOT EXISTS apply_market_cess_inventory BOOLEAN NOT NULL DEFAULT FALSE,
+       ADD COLUMN IF NOT EXISTS apply_bags_and_sticks_inventory BOOLEAN NOT NULL DEFAULT FALSE,
+       ADD COLUMN IF NOT EXISTS apply_freight_inventory BOOLEAN NOT NULL DEFAULT FALSE;
+       ALTER TABLE purchase_invoice_items
          ADD COLUMN IF NOT EXISTS pieces_percentage NUMERIC DEFAULT 0,
          ADD COLUMN IF NOT EXISTS pieces NUMERIC DEFAULT 0,
          ADD COLUMN IF NOT EXISTS base_cost NUMERIC DEFAULT 0`
@@ -46,9 +51,13 @@ const PI_SELECT = `
     pi.invoice_date AS "invoiceDate",
     pi.mode,
     pi.loading_cost AS "loadingCost",
+    COALESCE(pi.apply_loading_cost_inventory, false) AS "applyLoadingCostInventory",
     pi.market_cess AS "marketCess",
+    COALESCE(pi.apply_market_cess_inventory, false) AS "applyMarketCessInventory",
     pi.bags_and_sticks AS "bagsAndSticks",
+    COALESCE(pi.apply_bags_and_sticks_inventory, false) AS "applyBagsAndSticksInventory",
     pi.freight,
+    COALESCE(pi.apply_freight_inventory, false) AS "applyFreightInventory",
     pi.grand_total AS "grandTotal",
     COALESCE(pi.outstanding_amount, pi.grand_total, 0) AS "outstandingAmount",
     pi.status,
@@ -464,9 +473,11 @@ export async function createPurchaseInvoiceRepo(
     await client.query(
       `INSERT INTO purchase_invoices
         (id, invoice_no, organization_id, supplier_id, branch_id, invoice_date, mode,
-        loading_cost, market_cess, bags_and_sticks, freight, grand_total, outstanding_amount,
+        loading_cost, apply_loading_cost_inventory, market_cess, apply_market_cess_inventory,
+        bags_and_sticks, apply_bags_and_sticks_inventory, freight, apply_freight_inventory,
+        grand_total, outstanding_amount,
         supplier_payment_receipt_status, status, purchase_order_id)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
       [
         id,
         payload.invoiceNo,
@@ -476,9 +487,13 @@ export async function createPurchaseInvoiceRepo(
         payload.invoiceDate ?? "",
         payload.mode ?? "tonage",
         payload.loadingCost ?? 0,
+        payload.applyLoadingCostInventory ?? false,
         payload.marketCess ?? 0,
+        payload.applyMarketCessInventory ?? false,
         payload.bagsAndSticks ?? 0,
+        payload.applyBagsAndSticksInventory ?? false,
         payload.freight ?? 0,
+        payload.applyFreightInventory ?? false,
         payload.grandTotal ?? 0,
         payload.outstandingAmount ?? payload.grandTotal ?? 0,
         payload.supplierPaymentReceiptStatus ?? true,
@@ -624,15 +639,19 @@ export async function updatePurchaseInvoiceRepo(
         invoice_date = COALESCE($5, invoice_date),
         mode = COALESCE($6, mode),
         loading_cost = COALESCE($7, loading_cost),
-        market_cess = COALESCE($8, market_cess),
-        bags_and_sticks = COALESCE($9, bags_and_sticks),
-        freight = COALESCE($10, freight),
-        grand_total = COALESCE($11, grand_total),
-        outstanding_amount = COALESCE($12, outstanding_amount),
-        status = COALESCE($13, status),
-        purchase_order_id = COALESCE($14, purchase_order_id),
-        supplier_payment_receipt_status = COALESCE($15, supplier_payment_receipt_status)
-             WHERE id = $1 AND ($16::uuid IS NULL OR organization_id = $16)`,
+        apply_loading_cost_inventory = COALESCE($8, apply_loading_cost_inventory),
+        market_cess = COALESCE($9, market_cess),
+        apply_market_cess_inventory = COALESCE($10, apply_market_cess_inventory),
+        bags_and_sticks = COALESCE($11, bags_and_sticks),
+        apply_bags_and_sticks_inventory = COALESCE($12, apply_bags_and_sticks_inventory),
+        freight = COALESCE($13, freight),
+        apply_freight_inventory = COALESCE($14, apply_freight_inventory),
+        grand_total = COALESCE($15, grand_total),
+        outstanding_amount = COALESCE($16, outstanding_amount),
+        status = COALESCE($17, status),
+        purchase_order_id = COALESCE($18, purchase_order_id),
+        supplier_payment_receipt_status = COALESCE($19, supplier_payment_receipt_status)
+             WHERE id = $1 AND ($20::uuid IS NULL OR organization_id = $20)`,
       [
         id,
         payload.invoiceNo,
@@ -641,9 +660,13 @@ export async function updatePurchaseInvoiceRepo(
         payload.invoiceDate,
         payload.mode,
         payload.loadingCost,
+        payload.applyLoadingCostInventory,
         payload.marketCess,
+        payload.applyMarketCessInventory,
         payload.bagsAndSticks,
+        payload.applyBagsAndSticksInventory,
         payload.freight,
+        payload.applyFreightInventory,
         payload.grandTotal,
         payload.outstandingAmount,
         payload.status,

@@ -68,3 +68,6 @@
 \ir migrate/57_customer_code_constraint_repair.sql
 \ir migrate/58_item_code_constraint_repair.sql
 \ir migrate/59_purchase_invoice_inventory_voucher.sql
+\ir migrate/60_purchase_invoice_apply_inventory_flags.sql
+\ir migrate/61_default_purchase_charge_account_mappings.sql
+\ir migrate/62_null_default_purchase_charge_account_mappings.sql

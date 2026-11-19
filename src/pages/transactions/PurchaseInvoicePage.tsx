@@ -106,9 +106,13 @@ interface PurchaseInvoiceFormValues extends FieldValues {
     locked?: boolean
   }[]
   loadingCost: number
+  applyLoadingCostInventory: boolean
   marketCess: number
+  applyMarketCessInventory: boolean
   bagsAndSticks: number
+  applyBagsAndSticksInventory: boolean
   freight: number
+  applyFreightInventory: boolean
 }
 
 /**
@@ -172,9 +176,13 @@ const PurchaseInvoiceModal: React.FC<{
             { itemId: '', quantity: '', discount: '', piecesPercentage: '', pieces: '', actualQuantity: 0, purchaseCost: '', purchaseAmount: 0 },
           ],
         loadingCost: Number(existing.loadingCost) || 0,
+        applyLoadingCostInventory: Boolean(existing.applyLoadingCostInventory),
         marketCess: Number(existing.marketCess) || 0,
+        applyMarketCessInventory: Boolean(existing.applyMarketCessInventory),
         bagsAndSticks: Number(existing.bagsAndSticks) || 0,
+        applyBagsAndSticksInventory: Boolean(existing.applyBagsAndSticksInventory),
         freight: Number(existing.freight) || 0,
+        applyFreightInventory: Boolean(existing.applyFreightInventory),
       }
     }
     return {
@@ -185,9 +193,13 @@ const PurchaseInvoiceModal: React.FC<{
       invoiceDate: todayDDMMYYYY(),
       lines: [{ itemId: '', quantity: '', discount: '', piecesPercentage: '', pieces: '', actualQuantity: 0, purchaseCost: '', purchaseAmount: 0 }],
       loadingCost: 0,
+      applyLoadingCostInventory: false,
       marketCess: 0,
+      applyMarketCessInventory: false,
       bagsAndSticks: 0,
+      applyBagsAndSticksInventory: false,
       freight: 0,
+      applyFreightInventory: false,
     }
   }
 
@@ -375,9 +387,13 @@ const PurchaseInvoiceModal: React.FC<{
       status: existing?.status ?? 'Draft',
       mode,
       loadingCost: Number(values.loadingCost) || 0,
+      applyLoadingCostInventory: values.applyLoadingCostInventory,
       marketCess: Number(values.marketCess) || 0,
+      applyMarketCessInventory: values.applyMarketCessInventory,
       bagsAndSticks: Number(values.bagsAndSticks) || 0,
+      applyBagsAndSticksInventory: values.applyBagsAndSticksInventory,
       freight: Number(values.freight) || 0,
+      applyFreightInventory: values.applyFreightInventory,
     }
 
     onSave(invoice)
@@ -664,18 +680,34 @@ const PurchaseInvoiceModal: React.FC<{
             <div>
               <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Loading Cost')}</label>
               <input type="number" step="any" disabled={isApproved} className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs disabled:bg-slate-100" {...register('loadingCost', { valueAsNumber: true })} />
+              <label className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-600">
+                <input type="checkbox" disabled={isApproved} {...register('applyLoadingCostInventory')} />
+                {t('Apply Inventory')}
+              </label>
             </div>
             <div>
               <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Market Cess')}</label>
               <input type="number" step="any" disabled={isApproved} className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs disabled:bg-slate-100" {...register('marketCess', { valueAsNumber: true })} />
+              <label className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-600">
+                <input type="checkbox" disabled={isApproved} {...register('applyMarketCessInventory')} />
+                {t('Apply Inventory')}
+              </label>
             </div>
             <div>
               <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Bags & Sticks')}</label>
               <input type="number" step="any" disabled={isApproved} className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs disabled:bg-slate-100" {...register('bagsAndSticks', { valueAsNumber: true })} />
+              <label className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-600">
+                <input type="checkbox" disabled={isApproved} {...register('applyBagsAndSticksInventory')} />
+                {t('Apply Inventory')}
+              </label>
             </div>
             <div>
               <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Freight')}</label>
               <input type="number" step="any" disabled={isApproved} className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs disabled:bg-slate-100" {...register('freight', { valueAsNumber: true })} />
+              <label className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-600">
+                <input type="checkbox" disabled={isApproved} {...register('applyFreightInventory')} />
+                {t('Apply Inventory')}
+              </label>
             </div>
           </div>
 
@@ -782,12 +814,11 @@ const PurchaseInvoiceVoucherModal: React.FC<{
               </div>
 
               <div className="overflow-x-auto rounded-md border border-slate-200">
-                <table className="w-full min-w-[640px] text-left text-xs">
+                <table className="w-full min-w-[520px] text-left text-xs">
                   <thead className="bg-slate-50 text-slate-500">
                     <tr>
                       <th className="px-4 py-3 font-medium">{t('S.No')}</th>
                       <th className="px-4 py-3 font-medium">{t('Account Name')}</th>
-                      <th className="px-4 py-3 font-medium">{t('Cost Center')}</th>
                       <th className="px-4 py-3 text-right font-medium">{t('Debit')}</th>
                       <th className="px-4 py-3 text-right font-medium">{t('Credit')}</th>
                     </tr>
@@ -797,7 +828,6 @@ const PurchaseInvoiceVoucherModal: React.FC<{
                       <tr key={`${line.accountId}-${index}`} className="border-t border-slate-200 text-slate-700">
                         <td className="px-4 py-3">{index + 1}</td>
                         <td className="px-4 py-3">{line.accountName}</td>
-                        <td className="px-4 py-3">{line.costCenter || '-'}</td>
                         <td className="px-4 py-3 text-right">{Number(line.debit) ? formatCurrency(Number(line.debit)) : '-'}</td>
                         <td className="px-4 py-3 text-right">{Number(line.credit) ? formatCurrency(Number(line.credit)) : '-'}</td>
                       </tr>
@@ -805,7 +835,7 @@ const PurchaseInvoiceVoucherModal: React.FC<{
                   </tbody>
                   <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold text-slate-800">
                     <tr>
-                      <td colSpan={3} className="px-4 py-3 text-right">{t('Total')}:</td>
+                      <td colSpan={2} className="px-4 py-3 text-right">{t('Total')}:</td>
                       <td className="px-4 py-3 text-right">{formatCurrency(Number(voucher.debitTotal))}</td>
                       <td className="px-4 py-3 text-right">{formatCurrency(Number(voucher.creditTotal))}</td>
                     </tr>
@@ -1165,9 +1195,13 @@ const PurchaseInvoicePage: React.FC = () => {
         invoiceDate: invoice.invoiceDate,
         mode: invoice.mode ?? 'tonage',
         loadingCost: invoice.loadingCost ?? 0,
+        applyLoadingCostInventory: invoice.applyLoadingCostInventory ?? false,
         marketCess: invoice.marketCess ?? 0,
+        applyMarketCessInventory: invoice.applyMarketCessInventory ?? false,
         bagsAndSticks: invoice.bagsAndSticks ?? 0,
+        applyBagsAndSticksInventory: invoice.applyBagsAndSticksInventory ?? false,
         freight: invoice.freight ?? 0,
+        applyFreightInventory: invoice.applyFreightInventory ?? false,
         purchaseOrderId: invoice.purchaseOrderId ?? null,
         grandTotal: invoice.grandTotal,
         outstandingAmount: invoice.outstandingAmount ?? invoice.grandTotal,

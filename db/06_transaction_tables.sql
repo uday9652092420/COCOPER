@@ -113,9 +113,13 @@ CREATE TABLE IF NOT EXISTS purchase_invoices (
   invoice_date TEXT,
   mode TEXT DEFAULT 'tonage',
   loading_cost NUMERIC DEFAULT 0,
+  apply_loading_cost_inventory BOOLEAN NOT NULL DEFAULT FALSE,
   market_cess NUMERIC DEFAULT 0,
+  apply_market_cess_inventory BOOLEAN NOT NULL DEFAULT FALSE,
   bags_and_sticks NUMERIC DEFAULT 0,
+  apply_bags_and_sticks_inventory BOOLEAN NOT NULL DEFAULT FALSE,
   freight NUMERIC DEFAULT 0,
+  apply_freight_inventory BOOLEAN NOT NULL DEFAULT FALSE,
   grand_total NUMERIC DEFAULT 0,
   outstanding_amount NUMERIC NOT NULL DEFAULT 0,
   supplier_payment_receipt_status BOOLEAN NOT NULL DEFAULT TRUE,
@@ -145,9 +149,13 @@ ALTER TABLE purchase_invoices ADD COLUMN IF NOT EXISTS purchase_order_id TEXT RE
 ALTER TABLE purchase_invoices ADD COLUMN IF NOT EXISTS invoice_date TEXT;
 ALTER TABLE purchase_invoices ADD COLUMN IF NOT EXISTS mode TEXT DEFAULT 'tonage';
 ALTER TABLE purchase_invoices ADD COLUMN IF NOT EXISTS loading_cost NUMERIC DEFAULT 0;
+ALTER TABLE purchase_invoices ADD COLUMN IF NOT EXISTS apply_loading_cost_inventory BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE purchase_invoices ADD COLUMN IF NOT EXISTS market_cess NUMERIC DEFAULT 0;
+ALTER TABLE purchase_invoices ADD COLUMN IF NOT EXISTS apply_market_cess_inventory BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE purchase_invoices ADD COLUMN IF NOT EXISTS bags_and_sticks NUMERIC DEFAULT 0;
+ALTER TABLE purchase_invoices ADD COLUMN IF NOT EXISTS apply_bags_and_sticks_inventory BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE purchase_invoices ADD COLUMN IF NOT EXISTS freight NUMERIC DEFAULT 0;
+ALTER TABLE purchase_invoices ADD COLUMN IF NOT EXISTS apply_freight_inventory BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE purchase_invoices ADD COLUMN IF NOT EXISTS outstanding_amount NUMERIC NOT NULL DEFAULT 0;
 ALTER TABLE purchase_invoices ADD COLUMN IF NOT EXISTS supplier_payment_receipt_status BOOLEAN NOT NULL DEFAULT TRUE;
 ALTER TABLE purchase_invoices ALTER COLUMN status TYPE TEXT USING status::text;

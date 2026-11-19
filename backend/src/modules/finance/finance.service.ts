@@ -4,6 +4,7 @@ import { pool } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
 import { resolveRequestOrganizationScope } from '../../utils/requestScope.js';
 import type { Request } from 'express';
+import { provisionPurchaseChargeAccountMappings } from './defaultPurchaseChargeMappings.js';
 import { decimalToUnits, requiredText, unitsToDecimal, validDate, validateAllocationAmount, validateJournalLines, type JournalLineInput } from './finance.validation.js';
 import {
   buildParentAccountOptionsQuery,
@@ -751,6 +752,14 @@ type PurchaseInvoiceVoucherSource = {
   invoiceNo: string;
   invoiceDate: string;
   grandTotal: string;
+  loadingCost: string;
+  applyLoadingCostInventory: boolean;
+  marketCess: string;
+  applyMarketCessInventory: boolean;
+  bagsAndSticks: string;
+  applyBagsAndSticksInventory: boolean;
+  freight: string;
+  applyFreightInventory: boolean;
   status: string;
   supplierId: string;
   supplierName: string;
@@ -790,6 +799,14 @@ async function getPurchaseInvoiceVoucherSource(
   const { rows } = await client.query(
     `SELECT pi.id, pi.invoice_no AS "invoiceNo", pi.invoice_date AS "invoiceDate",
             pi.grand_total::text AS "grandTotal", pi.status,
+            COALESCE(pi.loading_cost, 0)::text AS "loadingCost",
+            COALESCE(pi.apply_loading_cost_inventory, FALSE) AS "applyLoadingCostInventory",
+            COALESCE(pi.market_cess, 0)::text AS "marketCess",
+            COALESCE(pi.apply_market_cess_inventory, FALSE) AS "applyMarketCessInventory",
+            COALESCE(pi.bags_and_sticks, 0)::text AS "bagsAndSticks",
+            COALESCE(pi.apply_bags_and_sticks_inventory, FALSE) AS "applyBagsAndSticksInventory",
+            COALESCE(pi.freight, 0)::text AS freight,
+            COALESCE(pi.apply_freight_inventory, FALSE) AS "applyFreightInventory",
             pi.supplier_id AS "supplierId",
             COALESCE(s.name, pi.supplier_id) AS "supplierName",
             pi.branch_id AS "branchId", COALESCE(b.branch_name, pi.branch_id) AS "branchName"
@@ -824,6 +841,19 @@ async function buildPurchaseInvoiceVoucherPreview(
     throw new AppError('Purchase invoice total must be greater than zero.', 409);
   }
   const amount = unitsToDecimal(amountUnits);
+  const charges = [
+    { mappingId: 44, name: 'Loading Cost', amount: invoice.loadingCost, applyToInventory: invoice.applyLoadingCostInventory },
+    { mappingId: 45, name: 'Market Cess', amount: invoice.marketCess, applyToInventory: invoice.applyMarketCessInventory },
+    { mappingId: 46, name: 'Bags & Sticks', amount: invoice.bagsAndSticks, applyToInventory: invoice.applyBagsAndSticksInventory },
+    { mappingId: 47, name: 'Freight', amount: invoice.freight, applyToInventory: invoice.applyFreightInventory },
+  ].map((charge) => ({ ...charge, amountUnits: decimalToUnits(charge.amount) }));
+  const appliedCharges = charges.filter((charge) => charge.applyToInventory && charge.amountUnits > 0n);
+  const appliedChargeUnits = appliedCharges.reduce((sum, charge) => sum + charge.amountUnits, 0n);
+  const inventoryUnits = amountUnits - appliedChargeUnits;
+  if (inventoryUnits < 0n) {
+    throw new AppError('Applied inventory charges exceed the purchase invoice total.', 409);
+  }
+
   const { rows: mappings } = await client.query(
     `SELECT inventory.id AS "debitAccountId", inventory.code AS "debitAccountCode",
             inventory.name AS "debitAccountName", credit.id AS "creditAccountId",
@@ -853,9 +883,86 @@ async function buildPurchaseInvoiceVoucherPreview(
     );
   }
 
+  const chargeAccounts = new Map<number, { accountId: string; accountCode: string; accountName: string }>();
+  if (appliedCharges.length > 0) {
+    const { rows: businessUnits } = await client.query(
+      `SELECT id
+       FROM public.business_units
+       WHERE org_id = $1
+       ORDER BY id
+       LIMIT 1`,
+      [scope.organizationId],
+    );
+    if (!businessUnits[0]?.id) {
+      throw new AppError('A Business Unit is required to resolve the applied inventory charges.', 409);
+    }
+    await provisionPurchaseChargeAccountMappings(client, String(businessUnits[0].id));
+    const { rows: mappedCharges } = await client.query(
+      `SELECT mapping.account_mapping_id AS "mappingId",
+              account.id AS "accountId", account.code AS "accountCode",
+              account.name AS "accountName"
+       FROM public.account_mappings mapping
+       JOIN public.business_units business_unit
+         ON business_unit.id = mapping.business_unit_id
+        AND business_unit.org_id = $1
+       LEFT JOIN public.chart_of_accounts legacy_account
+         ON legacy_account.id = mapping.account_id
+        AND legacy_account.business_unit_id = business_unit.id
+        AND legacy_account.org_id = $1
+        AND COALESCE(legacy_account.is_group, FALSE) = FALSE
+        AND COALESCE(legacy_account.is_active, TRUE) = TRUE
+       LEFT JOIN public.finance_accounts account
+         ON account.organization_id = $1
+        AND LOWER(BTRIM(account.code)) = LOWER(BTRIM(legacy_account.code))
+       WHERE mapping.business_unit_id = business_unit.id
+         AND mapping.account_mapping_id = ANY($2::integer[])`,
+      [scope.organizationId, appliedCharges.map((charge) => charge.mappingId)],
+    );
+    for (const chargeMapping of mappedCharges) {
+      if (chargeMapping.accountId) {
+        chargeAccounts.set(Number(chargeMapping.mappingId), {
+          accountId: chargeMapping.accountId,
+          accountCode: chargeMapping.accountCode,
+          accountName: chargeMapping.accountName,
+        });
+      }
+    }
+    const missingAccount = appliedCharges.find((charge) => !chargeAccounts.has(charge.mappingId));
+    if (missingAccount) {
+      throw new AppError(
+        `Select an active Accounts Mapping account for ${missingAccount.name} before posting this invoice.`,
+        409,
+      );
+    }
+  }
+
   const narration = `Purchase Invoice ${invoice.invoiceNo}`;
+  const debitLines: Array<JournalLineInput & { accountCode: string; accountName: string }> = [];
+  if (inventoryUnits > 0n) {
+    debitLines.push({
+      accountId: mapping.debitAccountId,
+      branchId,
+      narration,
+      debit: unitsToDecimal(inventoryUnits),
+      credit: '0',
+      accountCode: mapping.debitAccountCode,
+      accountName: mapping.debitAccountName,
+    });
+  }
+  for (const charge of appliedCharges) {
+    const account = chargeAccounts.get(charge.mappingId)!;
+    debitLines.push({
+      accountId: account.accountId,
+      branchId,
+      narration: `${narration} - ${charge.name}`,
+      debit: unitsToDecimal(charge.amountUnits),
+      credit: '0',
+      accountCode: account.accountCode,
+      accountName: account.accountName,
+    });
+  }
   const lines = validateJournalLines([
-    { accountId: mapping.debitAccountId, branchId, narration, debit: amount, credit: '0' },
+    ...debitLines,
     { accountId: mapping.creditAccountId, branchId, narration, debit: '0', credit: amount },
   ]);
   const voucherNumber = await nextVoucherNumber(client, scope.organizationId);
@@ -873,8 +980,16 @@ async function buildPurchaseInvoiceVoucherPreview(
     status: 'Draft',
     canPost: true,
     lines: [
-      { ...lines[0], accountCode: mapping.debitAccountCode, accountName: mapping.debitAccountName },
-      { ...lines[1], accountCode: mapping.creditAccountCode, accountName: mapping.creditAccountName },
+      ...debitLines.map((line, index) => ({
+        ...lines[index],
+        accountCode: line.accountCode,
+        accountName: line.accountName,
+      })),
+      {
+        ...lines[lines.length - 1],
+        accountCode: mapping.creditAccountCode,
+        accountName: mapping.creditAccountName,
+      },
     ],
     debitTotal: amount,
     creditTotal: amount,
@@ -2262,6 +2377,7 @@ export async function listBusinessUnitAccountMappings(req: Request) {
     if (result[0]?.success !== true) {
       throw new AppError('Default account mappings could not be created for this Business Unit.', 500);
     }
+    await provisionPurchaseChargeAccountMappings(client, databaseBusinessUnitId);
 
     const { rows } = await client.query(
       `SELECT mapping.account_mapping_id::text AS account_mapping_id,

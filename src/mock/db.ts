@@ -171,9 +171,13 @@ export interface PurchaseInvoice {
   supplierPaymentReceiptStatus?: boolean
   mode?: 'tonage' | 'tonagePercentage' | 'lessing'
   loadingCost?: number
+  applyLoadingCostInventory?: boolean
   marketCess?: number
+  applyMarketCessInventory?: boolean
   bagsAndSticks?: number
+  applyBagsAndSticksInventory?: boolean
   freight?: number
+  applyFreightInventory?: boolean
 
   /**
    * @description Friendly invoice number (duplicate of invoiceNo) for UI usage.

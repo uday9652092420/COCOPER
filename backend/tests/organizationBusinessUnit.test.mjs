@@ -44,6 +44,12 @@ test('organization registration adopts the trigger-created Business Unit before 
       if (text.includes('finance_sync_legacy_coa_accounts')) {
         return { rows: [{ finance_sync_legacy_coa_accounts: 12 }], rowCount: 1 };
       }
+      if (text.includes('fn_create_default_account_mappings')) {
+        return { rows: [{ fn_create_default_account_mappings: true }], rowCount: 1 };
+      }
+      if (text.includes('INSERT INTO public.account_mappings')) {
+        return { rows: [], rowCount: 4 };
+      }
       if (
         text.includes('INSERT INTO business_units') ||
         text.includes('finance_provision_default_accounts') ||
@@ -81,6 +87,8 @@ test('organization registration adopts the trigger-created Business Unit before 
   const businessUnitUpdate = statements.find((entry) => entry.text.includes('UPDATE business_units'));
   const coaCloneCall = statements.find((entry) => entry.text.includes('finance_clone_default_coa_accounts'));
   const coaSyncCall = statements.find((entry) => entry.text.includes('finance_sync_legacy_coa_accounts'));
+  const accountMappingsCall = statements.find((entry) => entry.text.includes('fn_create_default_account_mappings'));
+  const purchaseChargeMappingsCall = statements.find((entry) => entry.text.includes('INSERT INTO public.account_mappings'));
   const financeDefaultsCall = statements.find((entry) => entry.text.includes('finance_provision_default_accounts'));
   const rolesInsert = statements.find((entry) => entry.text.includes('INSERT INTO roles'));
 
@@ -88,6 +96,8 @@ test('organization registration adopts the trigger-created Business Unit before 
   assert.ok(businessUnitUpdate);
   assert.ok(coaCloneCall);
   assert.ok(coaSyncCall);
+  assert.ok(accountMappingsCall);
+  assert.ok(purchaseChargeMappingsCall);
   assert.ok(financeDefaultsCall);
   assert.ok(rolesInsert);
   assert.ok(organizationInsert.values[0]);
@@ -98,10 +108,14 @@ test('organization registration adopts the trigger-created Business Unit before 
   ]);
   assert.deepEqual(coaCloneCall.values, [organizationInsert.values[0], organizationInsert.values[0]]);
   assert.deepEqual(coaSyncCall.values, [organizationInsert.values[0]]);
+  assert.deepEqual(accountMappingsCall.values, [organizationInsert.values[0]]);
+  assert.deepEqual(purchaseChargeMappingsCall.values, [organizationInsert.values[0]]);
   assert.deepEqual(financeDefaultsCall.values, [organizationInsert.values[0]]);
   assert.ok(statements.indexOf(businessUnitUpdate) < statements.indexOf(coaCloneCall));
   assert.ok(statements.indexOf(coaCloneCall) < statements.indexOf(coaSyncCall));
-  assert.ok(statements.indexOf(coaSyncCall) < statements.indexOf(financeDefaultsCall));
+  assert.ok(statements.indexOf(coaSyncCall) < statements.indexOf(accountMappingsCall));
+  assert.ok(statements.indexOf(accountMappingsCall) < statements.indexOf(purchaseChargeMappingsCall));
+  assert.ok(statements.indexOf(purchaseChargeMappingsCall) < statements.indexOf(financeDefaultsCall));
   assert.ok(statements.indexOf(financeDefaultsCall) < statements.indexOf(rolesInsert));
   assert.ok(statements.indexOf(businessUnitUpdate) < statements.indexOf(rolesInsert));
   assert.equal(statements.at(-1).text, 'COMMIT');
@@ -166,6 +180,12 @@ test('organization registration rolls back when Finance defaults cannot be provi
       }
       if (text.includes('finance_sync_legacy_coa_accounts')) {
         return { rows: [{ finance_sync_legacy_coa_accounts: 12 }], rowCount: 1 };
+      }
+      if (text.includes('fn_create_default_account_mappings')) {
+        return { rows: [{ fn_create_default_account_mappings: true }], rowCount: 1 };
+      }
+      if (text.includes('INSERT INTO public.account_mappings')) {
+        return { rows: [], rowCount: 4 };
       }
       if (text.includes('finance_provision_default_accounts')) {
         throw new Error('Finance defaults are not installed');

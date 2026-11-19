@@ -58,8 +58,12 @@ function mockTransaction(handler) {
 
 test('mapping grid provisions defaults and returns per-Business-Unit mapping rows', async () => {
   const statements = mockTransaction((text) => {
+    if (text.includes('SELECT org_id AS "organizationId"')) {
+      return { rows: [{ organizationId }], rowCount: 1 };
+    }
     if (text.includes('FROM public.business_units')) return { rows: [{ id: businessUnitId }], rowCount: 1 };
     if (text.includes('fn_create_default_account_mappings')) return { rows: [{ success: true }], rowCount: 1 };
+    if (text.includes('INSERT INTO public.account_mappings')) return { rows: [], rowCount: 4 };
     if (text.includes('FROM public.account_mappings mapping')) {
       return {
         rows: [{
@@ -80,8 +84,15 @@ test('mapping grid provisions defaults and returns per-Business-Unit mapping row
   const provision = statements.find(({ text }) => text.includes('fn_create_default_account_mappings'));
   assert.ok(provision);
   assert.deepEqual(provision.values, [businessUnitId]);
+  const purchaseChargeProvision = statements.find(({ text }) => text.includes('INSERT INTO public.account_mappings'));
+  assert.ok(purchaseChargeProvision);
+  assert.deepEqual(purchaseChargeProvision.values, [businessUnitId]);
+  assert.match(purchaseChargeProvision.text, /\(44, 'Loading Cost'\)/);
+  assert.match(purchaseChargeProvision.text, /SELECT defaults\.account_mapping_id, defaults\.account_type, NULL, \$1/);
   const mappingsQuery = statements.find(({ text }) => text.includes('FROM public.account_mappings mapping'));
   assert.ok(mappingsQuery);
+  assert.ok(statements.indexOf(provision) < statements.indexOf(purchaseChargeProvision));
+  assert.ok(statements.indexOf(purchaseChargeProvision) < statements.indexOf(mappingsQuery));
   assert.deepEqual(mappingsQuery.values, [businessUnitId, organizationId]);
   assert.ok(statements.some(({ text }) => text === 'COMMIT'));
 });
@@ -152,9 +163,11 @@ test('rejects invalid mapping identifiers before any database update', async () 
   assert.equal(statements.length, 0);
 });
 
-test('installs and includes the Business Unit mapping schema in deployments', async () => {
-  const [migration, freshDeploy] = await Promise.all([
+test('installs and includes the Business Unit mapping schema and purchase charge defaults', async () => {
+  const [migration, purchaseChargeMigration, nullDefaultMigration, freshDeploy] = await Promise.all([
     readFile(new URL('../../db/migrate/49_business_unit_account_mappings.sql', import.meta.url), 'utf8'),
+    readFile(new URL('../../db/migrate/61_default_purchase_charge_account_mappings.sql', import.meta.url), 'utf8'),
+    readFile(new URL('../../db/migrate/62_null_default_purchase_charge_account_mappings.sql', import.meta.url), 'utf8'),
     readFile(new URL('../../db/deploy_fresh.sql', import.meta.url), 'utf8'),
   ]);
 
@@ -162,4 +175,16 @@ test('installs and includes the Business Unit mapping schema in deployments', as
   assert.match(migration, /CREATE OR REPLACE FUNCTION public\.fn_create_default_account_mappings/);
   assert.match(migration, /ON CONFLICT \(business_unit_id, account_mapping_id\) DO NOTHING/);
   assert.match(freshDeploy, /\\ir migrate\/49_business_unit_account_mappings\.sql/);
+  assert.match(purchaseChargeMigration, /'Loading Cost'/);
+  assert.match(purchaseChargeMigration, /'Market Cess'/);
+  assert.match(purchaseChargeMigration, /'Bags & Sticks'/);
+  assert.match(purchaseChargeMigration, /'Freight'/);
+  assert.match(purchaseChargeMigration, /\(44, 'Loading Cost', NULL\)/);
+  assert.match(purchaseChargeMigration, /\(45, 'Market Cess', NULL\)/);
+  assert.match(purchaseChargeMigration, /\(46, 'Bags & Sticks', NULL\)/);
+  assert.match(purchaseChargeMigration, /\(47, 'Freight', NULL\)/);
+  assert.match(nullDefaultMigration, /\(44, 'Loading Cost', NULL\)/);
+  assert.match(nullDefaultMigration, /SET account_id = NULL[\s\S]*SYS-PI-%/);
+  assert.match(freshDeploy, /\\ir migrate\/61_default_purchase_charge_account_mappings\.sql/);
+  assert.match(freshDeploy, /\\ir migrate\/62_null_default_purchase_charge_account_mappings\.sql/);
 });

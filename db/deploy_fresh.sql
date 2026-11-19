@@ -73,3 +73,4 @@
 \ir migrate/62_null_default_purchase_charge_account_mappings.sql
 \ir migrate/63_backfill_finance_default_account_mappings.sql
 \ir migrate/64_install_legacy_coa_registration_schema.sql
+\ir migrate/65_business_unit_registration_trigger_identity.sql

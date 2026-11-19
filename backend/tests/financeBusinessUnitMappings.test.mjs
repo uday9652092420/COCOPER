@@ -170,6 +170,7 @@ test('installs and includes the Business Unit mapping schema and purchase charge
     nullDefaultMigration,
     financeDefaultsMigration,
     legacyCoaMigration,
+    businessUnitIdentityMigration,
     freshDeploy,
   ] = await Promise.all([
     readFile(new URL('../../db/migrate/49_business_unit_account_mappings.sql', import.meta.url), 'utf8'),
@@ -177,6 +178,7 @@ test('installs and includes the Business Unit mapping schema and purchase charge
     readFile(new URL('../../db/migrate/62_null_default_purchase_charge_account_mappings.sql', import.meta.url), 'utf8'),
     readFile(new URL('../../db/migrate/63_backfill_finance_default_account_mappings.sql', import.meta.url), 'utf8'),
     readFile(new URL('../../db/migrate/64_install_legacy_coa_registration_schema.sql', import.meta.url), 'utf8'),
+    readFile(new URL('../../db/migrate/65_business_unit_registration_trigger_identity.sql', import.meta.url), 'utf8'),
     readFile(new URL('../../db/deploy_fresh.sql', import.meta.url), 'utf8'),
   ]);
 
@@ -199,8 +201,11 @@ test('installs and includes the Business Unit mapping schema and purchase charge
   assert.match(legacyCoaMigration, /CREATE TABLE IF NOT EXISTS public\.coa_templates/);
   assert.match(legacyCoaMigration, /CREATE TABLE IF NOT EXISTS public\.coa_template_accounts/);
   assert.match(legacyCoaMigration, /public\.finance_clone_default_coa_accounts\(business_unit\.id, business_unit\.org_id\)/);
+  assert.match(businessUnitIdentityMigration, /VALUES\s*\(\s*NEW\.id,\s*NEW\.organization_code,\s*NEW\.id,/);
+  assert.doesNotMatch(businessUnitIdentityMigration, /gen_random_uuid\(\)/);
   assert.match(freshDeploy, /\\ir migrate\/61_default_purchase_charge_account_mappings\.sql/);
   assert.match(freshDeploy, /\\ir migrate\/62_null_default_purchase_charge_account_mappings\.sql/);
   assert.match(freshDeploy, /\\ir migrate\/63_backfill_finance_default_account_mappings\.sql/);
   assert.match(freshDeploy, /\\ir migrate\/64_install_legacy_coa_registration_schema\.sql/);
+  assert.match(freshDeploy, /\\ir migrate\/65_business_unit_registration_trigger_identity\.sql/);
 });

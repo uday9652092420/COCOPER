@@ -74,3 +74,4 @@
 \ir migrate/63_backfill_finance_default_account_mappings.sql
 \ir migrate/64_install_legacy_coa_registration_schema.sql
 \ir migrate/65_business_unit_registration_trigger_identity.sql
+\ir migrate/66_seed_default_coa_template_accounts.sql

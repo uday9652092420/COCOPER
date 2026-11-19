@@ -171,6 +171,7 @@ test('installs and includes the Business Unit mapping schema and purchase charge
     financeDefaultsMigration,
     legacyCoaMigration,
     businessUnitIdentityMigration,
+    defaultCoaSeedMigration,
     freshDeploy,
   ] = await Promise.all([
     readFile(new URL('../../db/migrate/49_business_unit_account_mappings.sql', import.meta.url), 'utf8'),
@@ -179,6 +180,7 @@ test('installs and includes the Business Unit mapping schema and purchase charge
     readFile(new URL('../../db/migrate/63_backfill_finance_default_account_mappings.sql', import.meta.url), 'utf8'),
     readFile(new URL('../../db/migrate/64_install_legacy_coa_registration_schema.sql', import.meta.url), 'utf8'),
     readFile(new URL('../../db/migrate/65_business_unit_registration_trigger_identity.sql', import.meta.url), 'utf8'),
+    readFile(new URL('../../db/migrate/66_seed_default_coa_template_accounts.sql', import.meta.url), 'utf8'),
     readFile(new URL('../../db/deploy_fresh.sql', import.meta.url), 'utf8'),
   ]);
 
@@ -203,9 +205,14 @@ test('installs and includes the Business Unit mapping schema and purchase charge
   assert.match(legacyCoaMigration, /public\.finance_clone_default_coa_accounts\(business_unit\.id, business_unit\.org_id\)/);
   assert.match(businessUnitIdentityMigration, /VALUES\s*\(\s*NEW\.id,\s*NEW\.organization_code,\s*NEW\.id,/);
   assert.doesNotMatch(businessUnitIdentityMigration, /gen_random_uuid\(\)/);
+  assert.match(defaultCoaSeedMigration, /WHERE is_default = TRUE[\s\S]*ORDER BY created_at, id/);
+  assert.match(defaultCoaSeedMigration, /'SYS-ASSET'/);
+  assert.match(defaultCoaSeedMigration, /ON CONFLICT \(template_id, code\) DO NOTHING/);
+  assert.match(defaultCoaSeedMigration, /finance_clone_default_coa_accounts\(business_unit\.id, business_unit\.org_id\)/);
   assert.match(freshDeploy, /\\ir migrate\/61_default_purchase_charge_account_mappings\.sql/);
   assert.match(freshDeploy, /\\ir migrate\/62_null_default_purchase_charge_account_mappings\.sql/);
   assert.match(freshDeploy, /\\ir migrate\/63_backfill_finance_default_account_mappings\.sql/);
   assert.match(freshDeploy, /\\ir migrate\/64_install_legacy_coa_registration_schema\.sql/);
   assert.match(freshDeploy, /\\ir migrate\/65_business_unit_registration_trigger_identity\.sql/);
+  assert.match(freshDeploy, /\\ir migrate\/66_seed_default_coa_template_accounts\.sql/);
 });

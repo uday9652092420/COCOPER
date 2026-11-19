@@ -66,18 +66,18 @@ BEGIN
 END;
 $$;
 
-UPDATE public.account_mappings mapping
-SET account_id = NULL
-FROM public.chart_of_accounts account
-WHERE account.id = mapping.account_id
-  AND mapping.account_mapping_id BETWEEN 44 AND 47
-  AND account.code LIKE 'SYS-PI-%';
-
 DO $$
 DECLARE
   business_unit RECORD;
 BEGIN
   IF to_regclass('public.chart_of_accounts') IS NOT NULL THEN
+    UPDATE public.account_mappings mapping
+    SET account_id = NULL
+    FROM public.chart_of_accounts account
+    WHERE account.id = mapping.account_id
+      AND mapping.account_mapping_id BETWEEN 44 AND 47
+      AND account.code LIKE 'SYS-PI-%';
+
     FOR business_unit IN
       SELECT id FROM public.business_units ORDER BY id
     LOOP

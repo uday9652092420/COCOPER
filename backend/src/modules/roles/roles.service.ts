@@ -14,11 +14,11 @@ import {
   updateRoleRepo,
 } from './roles.repository.js';
 
-export async function listRoles(organizationId?: string | null): Promise<Role[]> {
-  return listRolesRepo(organizationId ?? null);
+export async function listRoles(organizationId: string): Promise<Role[]> {
+  return listRolesRepo(organizationId);
 }
 
-export async function getRoleById(id: string, organizationId?: string | null): Promise<Role | null> {
+export async function getRoleById(id: string, organizationId: string): Promise<Role | null> {
   return getRoleByIdRepo(id, organizationId);
 }
 
@@ -31,7 +31,7 @@ export async function createRole(payload: RoleCreateDTO, organizationId: string)
   });
 }
 
-export async function updateRole(id: string, payload: RoleUpdateDTO, organizationId?: string | null): Promise<Role | null> {
+export async function updateRole(id: string, payload: RoleUpdateDTO, organizationId: string): Promise<Role | null> {
   return updateRoleRepo(id, {
     role_name: String(payload.role_name).trim(),
     description: payload.description ?? null,
@@ -39,15 +39,15 @@ export async function updateRole(id: string, payload: RoleUpdateDTO, organizatio
   }, organizationId);
 }
 
-export async function deleteRole(id: string, organizationId?: string | null): Promise<boolean> {
+export async function deleteRole(id: string, organizationId: string): Promise<boolean> {
   return deleteRoleRepo(id, organizationId);
 }
 
-export async function getRolePermissions(id: string): Promise<string[]> {
-  return getRolePermissionsRepo(id);
+export async function getRolePermissions(id: string, organizationId: string): Promise<string[] | null> {
+  return getRolePermissionsRepo(id, organizationId);
 }
 
-export async function setRolePermissions(id: string, permissionCodes: string[]): Promise<string[]> {
+export async function setRolePermissions(id: string, permissionCodes: string[], organizationId: string): Promise<string[] | null> {
   const unique = Array.from(new Set(permissionCodes.map((c) => String(c).trim()).filter(Boolean)));
-  return setRolePermissionsRepo(id, unique);
+  return setRolePermissionsRepo(id, unique, organizationId);
 }

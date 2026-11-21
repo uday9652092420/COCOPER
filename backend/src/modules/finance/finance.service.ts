@@ -225,7 +225,16 @@ export async function listAccounts(req: Request) {
   const { organizationId } = await getScope(req);
   const { rows } = await pool.query(
     `SELECT id, code, name, account_type AS "accountType", sub_type AS "subType",
-            parent_id AS "parentId", description, is_active AS "isActive",
+            parent_id AS "parentId",
+            COALESCE(NULLIF(finance_accounts.description, ''), (
+              SELECT NULLIF(legacy.description, '')
+              FROM public.chart_of_accounts legacy
+              WHERE legacy.org_id = finance_accounts.organization_id
+                AND legacy.code = finance_accounts.code
+              ORDER BY legacy.business_unit_id NULLS FIRST, legacy.id
+              LIMIT 1
+            ), '') AS description,
+            is_active AS "isActive",
             COALESCE((
               SELECT legacy.name_ar FROM public.chart_of_accounts legacy
               WHERE legacy.org_id = finance_accounts.organization_id
@@ -847,11 +856,14 @@ async function buildPurchaseInvoiceVoucherPreview(
     { mappingId: 46, name: 'Bags & Sticks', amount: invoice.bagsAndSticks, applyToInventory: invoice.applyBagsAndSticksInventory },
     { mappingId: 47, name: 'Freight', amount: invoice.freight, applyToInventory: invoice.applyFreightInventory },
   ].map((charge) => ({ ...charge, amountUnits: decimalToUnits(charge.amount) }));
-  const appliedCharges = charges.filter((charge) => charge.applyToInventory && charge.amountUnits > 0n);
-  const appliedChargeUnits = appliedCharges.reduce((sum, charge) => sum + charge.amountUnits, 0n);
-  const inventoryUnits = amountUnits - appliedChargeUnits;
-  if (inventoryUnits < 0n) {
-    throw new AppError('Applied inventory charges exceed the purchase invoice total.', 409);
+  const appliedChargeUnits = charges
+    .filter((charge) => charge.applyToInventory && charge.amountUnits > 0n)
+    .reduce((sum, charge) => sum + charge.amountUnits, 0n);
+  const nonInventoryCharges = charges.filter((charge) => !charge.applyToInventory && charge.amountUnits > 0n);
+  const nonInventoryChargeUnits = nonInventoryCharges.reduce((sum, charge) => sum + charge.amountUnits, 0n);
+  const inventoryUnits = amountUnits - nonInventoryChargeUnits;
+  if (inventoryUnits < 0n || appliedChargeUnits > inventoryUnits) {
+    throw new AppError('Purchase invoice charges exceed the purchase invoice total.', 409);
   }
 
   const { rows: mappings } = await client.query(
@@ -884,7 +896,7 @@ async function buildPurchaseInvoiceVoucherPreview(
   }
 
   const chargeAccounts = new Map<number, { accountId: string; accountCode: string; accountName: string }>();
-  if (appliedCharges.length > 0) {
+  if (nonInventoryCharges.length > 0) {
     const { rows: businessUnits } = await client.query(
       `SELECT id
        FROM public.business_units
@@ -894,7 +906,7 @@ async function buildPurchaseInvoiceVoucherPreview(
       [scope.organizationId],
     );
     if (!businessUnits[0]?.id) {
-      throw new AppError('A Business Unit is required to resolve the applied inventory charges.', 409);
+       throw new AppError('A Business Unit is required to resolve non-inventory charge accounts.', 409);
     }
     await provisionPurchaseChargeAccountMappings(client, String(businessUnits[0].id));
     const { rows: mappedCharges } = await client.query(
@@ -916,7 +928,7 @@ async function buildPurchaseInvoiceVoucherPreview(
         AND LOWER(BTRIM(account.code)) = LOWER(BTRIM(legacy_account.code))
        WHERE mapping.business_unit_id = business_unit.id
          AND mapping.account_mapping_id = ANY($2::integer[])`,
-      [scope.organizationId, appliedCharges.map((charge) => charge.mappingId)],
+       [scope.organizationId, nonInventoryCharges.map((charge) => charge.mappingId)],
     );
     for (const chargeMapping of mappedCharges) {
       if (chargeMapping.accountId) {
@@ -927,7 +939,7 @@ async function buildPurchaseInvoiceVoucherPreview(
         });
       }
     }
-    const missingAccount = appliedCharges.find((charge) => !chargeAccounts.has(charge.mappingId));
+    const missingAccount = nonInventoryCharges.find((charge) => !chargeAccounts.has(charge.mappingId));
     if (missingAccount) {
       throw new AppError(
         `Select an active Accounts Mapping account for ${missingAccount.name} before posting this invoice.`,
@@ -949,7 +961,7 @@ async function buildPurchaseInvoiceVoucherPreview(
       accountName: mapping.debitAccountName,
     });
   }
-  for (const charge of appliedCharges) {
+  for (const charge of nonInventoryCharges) {
     const account = chargeAccounts.get(charge.mappingId)!;
     debitLines.push({
       accountId: account.accountId,
@@ -1125,6 +1137,8 @@ type DirectSaleVoucherSource = {
   directSaleNo: string;
   invoiceDate: string;
   totalAmount: string;
+  loadingCharges: string;
+  applyLoadingChargesToCustomer: boolean;
   approved: boolean;
   customerId: string;
   customerName: string;
@@ -1165,6 +1179,8 @@ async function getDirectSaleVoucherSource(
     `SELECT ds.id, ds.invoice_no AS "directSaleNo",
             TO_CHAR(ds.sale_date, 'YYYY-MM-DD') AS "invoiceDate",
             ds.total_amount::text AS "totalAmount", ds.approved,
+            COALESCE(ds.loading_charges, 0)::text AS "loadingCharges",
+            COALESCE(ds.apply_loading_charges_to_customer, TRUE) AS "applyLoadingChargesToCustomer",
             ds.customer_id AS "customerId",
             COALESCE(NULLIF(TRIM(c.name), ''), ds.customer_id::text) AS "customerName",
             ds.branch_id AS "branchId",
@@ -1179,6 +1195,48 @@ async function getDirectSaleVoucherSource(
     [saleId, organizationId],
   );
   return rows[0] ?? null;
+}
+
+async function getDirectSaleMappedAccounts(
+  client: PoolClient,
+  organizationId: string,
+  mappingIds: number[],
+): Promise<Map<number, { accountId: string; accountCode: string; accountName: string }>> {
+  const { rows: businessUnits } = await client.query(
+    `SELECT id
+     FROM public.business_units
+     WHERE org_id = $1
+     ORDER BY id
+     LIMIT 1`,
+    [organizationId],
+  );
+  if (!businessUnits[0]?.id) {
+    throw new AppError('A Business Unit is required to resolve Direct Sales accounts.', 409);
+  }
+
+  const { rows: mappedAccounts } = await client.query(
+    `SELECT mapping.account_mapping_id AS "mappingId",
+            account.id AS "accountId", account.code AS "accountCode",
+            account.name AS "accountName"
+     FROM public.account_mappings mapping
+     JOIN public.business_units business_unit
+       ON business_unit.id = mapping.business_unit_id
+      AND business_unit.org_id = $1
+     JOIN public.chart_of_accounts legacy_account
+       ON legacy_account.id = mapping.account_id
+      AND legacy_account.business_unit_id = business_unit.id
+      AND legacy_account.org_id = $1
+      AND COALESCE(legacy_account.is_group, FALSE) = FALSE
+      AND COALESCE(legacy_account.is_active, TRUE) = TRUE
+     JOIN public.finance_accounts account
+       ON account.organization_id = $1
+      AND LOWER(BTRIM(account.code)) = LOWER(BTRIM(legacy_account.code))
+      AND account.is_active = TRUE
+     WHERE mapping.business_unit_id = $2
+       AND mapping.account_mapping_id = ANY($3::integer[])`,
+    [organizationId, businessUnits[0].id, mappingIds],
+  );
+  return new Map(mappedAccounts.map((account) => [Number(account.mappingId), account]));
 }
 
 async function buildDirectSaleVoucherPreview(
@@ -1196,41 +1254,115 @@ async function buildDirectSaleVoucherPreview(
     throw new AppError('Direct sale total must be greater than zero.', 409);
   }
   const amount = unitsToDecimal(amountUnits);
-  const { rows: mappings } = await client.query(
+  const { rows: receivables } = await client.query(
     `SELECT receivable.id AS "debitAccountId", receivable.code AS "debitAccountCode",
-            receivable.name AS "debitAccountName", inventory.id AS "creditAccountId",
-            inventory.code AS "creditAccountCode", inventory.name AS "creditAccountName"
+            receivable.name AS "debitAccountName"
      FROM customers customer
      LEFT JOIN finance_account_mappings sales_mapping
        ON sales_mapping.organization_id = customer.organization_id
       AND sales_mapping.transaction_type = 'Sales'
-     JOIN finance_account_mappings inventory_mapping
-       ON inventory_mapping.organization_id = customer.organization_id
-      AND inventory_mapping.transaction_type = 'Inventory Adjustments'
      JOIN finance_accounts receivable
        ON receivable.id = COALESCE(customer.account_receivable_id, sales_mapping.debit_account_id)
       AND receivable.organization_id = customer.organization_id
-     JOIN finance_accounts inventory
-       ON inventory.id = inventory_mapping.credit_account_id
-      AND inventory.organization_id = customer.organization_id
      WHERE customer.id = $2 AND customer.organization_id = $1
-       AND receivable.is_active = TRUE AND inventory.is_active = TRUE
+       AND receivable.is_active = TRUE
      LIMIT 1`,
     [scope.organizationId, sale.customerId],
   );
-  const mapping = mappings[0];
-  if (!mapping) {
+  const receivable = receivables[0];
+  if (!receivable) {
     throw new AppError(
-      'Configure an active customer receivable account and Inventory Adjustments account before posting this direct sale.',
+      'Configure an active customer receivable account before posting this direct sale.',
       409,
     );
   }
 
+  const loadingUnits = decimalToUnits(sale.loadingCharges);
+  const loadingIsNotBilled = !sale.applyLoadingChargesToCustomer && loadingUnits > 0n;
+  const mappingIds = [7, 2, 4];
+  if (loadingIsNotBilled) mappingIds.push(44);
+  const accountsByMappingId = await getDirectSaleMappedAccounts(
+    client,
+    scope.organizationId,
+    mappingIds,
+  );
+  const salesAccount = accountsByMappingId.get(7);
+  if (!salesAccount) {
+    throw new AppError('Select an active Default Sales Account in Accounts Mapping before posting this direct sale.', 409);
+  }
+  const loadingAccount = loadingIsNotBilled ? accountsByMappingId.get(44) : undefined;
+  if (loadingIsNotBilled && !loadingAccount) {
+    throw new AppError('Select an active Loading Cost account in Accounts Mapping before posting this direct sale.', 409);
+  }
+  const costOfGoodsAccount = accountsByMappingId.get(2);
+  const inventoryAccount = accountsByMappingId.get(4);
+  if (!costOfGoodsAccount || !inventoryAccount) {
+    throw new AppError('Select active Cost of Goods Sold and Inventory accounts in Accounts Mapping before posting this direct sale.', 409);
+  }
+
   const narration = `Direct Sale ${sale.directSaleNo}`;
-  const lines = validateJournalLines([
-    { accountId: mapping.debitAccountId, branchId, narration, debit: amount, credit: '0' },
-    { accountId: mapping.creditAccountId, branchId, narration, debit: '0', credit: amount },
-  ]);
+  const draftLines: Array<JournalLineInput & { accountCode: string; accountName: string }> = [
+    { accountId: receivable.debitAccountId, branchId, narration, debit: amount, credit: '0',
+      accountCode: receivable.debitAccountCode, accountName: receivable.debitAccountName },
+  ];
+  if (loadingIsNotBilled && loadingAccount) {
+    draftLines.push({
+      accountId: loadingAccount.accountId,
+      branchId,
+      narration: `${narration} - Loading Cost`,
+      debit: unitsToDecimal(loadingUnits),
+      credit: '0',
+      accountCode: loadingAccount.accountCode,
+      accountName: loadingAccount.accountName,
+    });
+  }
+  draftLines.push({
+    accountId: costOfGoodsAccount.accountId,
+    branchId,
+    narration: `${narration} - Cost of Goods Sold`,
+    debit: '0',
+    credit: '0',
+    accountCode: costOfGoodsAccount.accountCode,
+    accountName: costOfGoodsAccount.accountName,
+  });
+  const salesCreditUnits = amountUnits + (loadingIsNotBilled ? loadingUnits : 0n);
+  draftLines.push({
+    accountId: salesAccount.accountId,
+    branchId,
+    narration,
+    debit: '0',
+    credit: unitsToDecimal(salesCreditUnits),
+    accountCode: salesAccount.accountCode,
+    accountName: salesAccount.accountName,
+  });
+  draftLines.push({
+    accountId: inventoryAccount.accountId,
+    branchId,
+    narration: `${narration} - Inventory`,
+    debit: '0',
+    credit: '0',
+    accountCode: inventoryAccount.accountCode,
+    accountName: inventoryAccount.accountName,
+  });
+  const postingLineIndexes: number[] = [];
+  const postingLines: JournalLineInput[] = [];
+  draftLines.forEach((line, index) => {
+    if (decimalToUnits(line.debit) === 0n && decimalToUnits(line.credit) === 0n) return;
+    postingLineIndexes.push(index);
+    postingLines.push(line);
+  });
+  const validatedPostingLines = validateJournalLines(postingLines);
+  let postingIndex = 0;
+  const lines = draftLines.map((line, index) => {
+    if (!postingLineIndexes.includes(index)) return line;
+    const validatedLine = validatedPostingLines[postingIndex++];
+    return {
+      ...validatedLine,
+      accountCode: line.accountCode,
+      accountName: line.accountName,
+    };
+  });
+  const totalUnits = amountUnits + (loadingIsNotBilled ? loadingUnits : 0n);
   return {
     id: null,
     saleId: sale.id,
@@ -1244,12 +1376,13 @@ async function buildDirectSaleVoucherPreview(
     description: `Direct Sale through ${sale.directSaleNo}`,
     status: 'Draft',
     canPost: true,
-    lines: [
-      { ...lines[0], accountCode: mapping.debitAccountCode, accountName: mapping.debitAccountName },
-      { ...lines[1], accountCode: mapping.creditAccountCode, accountName: mapping.creditAccountName },
-    ],
-    debitTotal: amount,
-    creditTotal: amount,
+    lines: lines.map((line, index) => ({
+      ...line,
+      accountCode: draftLines[index].accountCode,
+      accountName: draftLines[index].accountName,
+    })),
+    debitTotal: unitsToDecimal(totalUnits),
+    creditTotal: unitsToDecimal(totalUnits),
   };
 }
 
@@ -1289,6 +1422,36 @@ async function getSavedDirectSaleVoucher(
     }),
     { debit: 0n, credit: 0n },
   );
+  const mappedAccounts = await getDirectSaleMappedAccounts(client, organizationId, [2, 4]);
+  const displayLines = [...storedLines];
+  const costOfGoodsAccount = mappedAccounts.get(2);
+  const inventoryAccount = mappedAccounts.get(4);
+  if (costOfGoodsAccount && !displayLines.some((line) => line.accountId === costOfGoodsAccount.accountId)) {
+    const salesIndex = displayLines.findIndex((line) => decimalToUnits(line.credit) > 0n);
+    displayLines.splice(salesIndex < 0 ? displayLines.length : salesIndex, 0, {
+      accountId: costOfGoodsAccount.accountId,
+      accountCode: costOfGoodsAccount.accountCode,
+      accountName: costOfGoodsAccount.accountName,
+      branchId: sale.branchId,
+      costCenter: null,
+      narration: `Direct Sale ${sale.directSaleNo} - Cost of Goods Sold`,
+      debit: '0',
+      credit: '0',
+    });
+  }
+  if (inventoryAccount && !displayLines.some((line) => line.accountId === inventoryAccount.accountId)) {
+    const salesIndex = displayLines.findIndex((line) => decimalToUnits(line.credit) > 0n);
+    displayLines.splice(salesIndex < 0 ? displayLines.length : salesIndex + 1, 0, {
+      accountId: inventoryAccount.accountId,
+      accountCode: inventoryAccount.accountCode,
+      accountName: inventoryAccount.accountName,
+      branchId: sale.branchId,
+      costCenter: null,
+      narration: `Direct Sale ${sale.directSaleNo} - Inventory`,
+      debit: '0',
+      credit: '0',
+    });
+  }
   return {
     id: journal.id,
     saleId: sale.id,
@@ -1302,7 +1465,7 @@ async function getSavedDirectSaleVoucher(
     description: journal.description,
     status: journal.status,
     canPost: journal.status === 'Draft',
-    lines: storedLines,
+    lines: displayLines,
     debitTotal: unitsToDecimal(totals.debit),
     creditTotal: unitsToDecimal(totals.credit),
   };
@@ -1355,7 +1518,10 @@ export async function postDirectSaleVoucher(req: Request) {
       [journalId, organizationId, preview.branchId, preview.voucherNumber, preview.date,
         preview.reference, preview.description, saleId, userId],
     );
-    await insertJournalLines(client, organizationId, journalId, validateJournalLines(preview.lines));
+    const postingLines = preview.lines.filter(
+      (line) => decimalToUnits(line.debit) > 0n || decimalToUnits(line.credit) > 0n,
+    );
+    await insertJournalLines(client, organizationId, journalId, validateJournalLines(postingLines));
     return { ...preview, id: journals[0].id, status: 'Posted', canPost: false };
   });
 }
@@ -1639,16 +1805,42 @@ export async function getFinanceReport(req: Request) {
   const report = String(req.params.report ?? '');
   const from = req.query.from ? validDate(req.query.from, 'From date') : null;
   const to = req.query.to ? validDate(req.query.to, 'To date') : null;
-  const branchIds = await getAccessibleBranchIds(req, scope, req.query.branchId);
+  const branchIds = await getAccessibleBranchIds(
+    req,
+    scope,
+    req.query.branchId,
+    undefined,
+    undefined,
+    report === 'general-ledger',
+  );
   const accountId = req.query.accountId ? String(req.query.accountId) : null;
   const costCenterValue = String(req.query.costCenter ?? '').trim();
   if (costCenterValue.length > 120) throw new AppError('Cost center must be at most 120 characters.', 400);
   const costCenter = costCenterValue || null;
   if (from && to && from > to) throw new AppError('From date must not be after to date.', 400);
   if (report === 'general-ledger') {
+    const parsePageValue = (
+      value: unknown,
+      label: string,
+      fallback: number,
+      min: number,
+      max: number,
+    ): number => {
+      if (value === undefined || value === null || value === '') return fallback;
+      const text = String(value);
+      if (!/^\d+$/.test(text)) throw new AppError(`${label} must be a whole number.`, 400);
+      const parsed = Number(text);
+      if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) {
+        throw new AppError(`${label} must be between ${min} and ${max}.`, 400);
+      }
+      return parsed;
+    };
+    const limit = parsePageValue(req.query.limit, 'Limit', 100, 1, 500);
+    const offset = parsePageValue(req.query.offset, 'Offset', 0, 0, 2_147_483_647);
     const { rows } = await pool.query(
       `WITH ledger AS (
-         SELECT j.entry_date AS date, j.voucher_number AS "voucherNumber", a.code AS "accountCode",
+         SELECT l.id AS "lineId", l.line_number AS "lineNumber",
+                j.entry_date AS date, j.voucher_number AS "voucherNumber", a.code AS "accountCode",
                 a.name AS "accountName", j.description, l.narration, l.debit::text, l.credit::text,
                 l.account_id AS "accountId", l.branch_id AS "branchId", j.source_type AS "sourceType",
                 j.source_id AS "sourceId",
@@ -1664,14 +1856,33 @@ export async function getFinanceReport(req: Request) {
            AND ($4::uuid[] IS NULL OR l.branch_id = ANY($4))
            AND ($5::uuid IS NULL OR l.account_id = $5)
            AND ($6::text IS NULL OR l.cost_center = $6)
+       ),
+       period_rows AS (
+         SELECT * FROM ledger
+         WHERE ($2::date IS NULL OR date >= $2)
+           AND ($3::date IS NULL OR date <= $3)
+       ),
+       totals AS (
+         SELECT COUNT(*)::integer AS "totalCount",
+                COALESCE(SUM(debit::numeric - credit::numeric), 0)::text AS "periodNetChange"
+         FROM period_rows
        )
-       SELECT * FROM ledger
-       WHERE ($2::date IS NULL OR date >= $2)
-         AND ($3::date IS NULL OR date <= $3)
-       ORDER BY date, "voucherNumber", "accountCode"`,
-      [organizationId, from, to, branchIds, accountId, costCenter],
+       SELECT page.*, totals."totalCount", totals."periodNetChange"
+       FROM totals
+       LEFT JOIN LATERAL (
+         SELECT * FROM period_rows
+         ORDER BY date, "voucherNumber", "accountCode", "lineNumber"
+         LIMIT $7 OFFSET $8
+       ) page ON TRUE
+       ORDER BY page.date NULLS LAST, page."voucherNumber" NULLS LAST,
+                page."accountCode" NULLS LAST, page."lineNumber" NULLS LAST`,
+      [organizationId, from, to, branchIds, accountId, costCenter, limit, offset],
     );
-    return rows;
+    return {
+      data: rows.filter((row) => row.accountId !== null),
+      total: Number(rows[0]?.totalCount ?? 0),
+      period_net_change: String(rows[0]?.periodNetChange ?? '0'),
+    };
   }
   if (report === 'tax-summary') {
     const { rows } = await pool.query(

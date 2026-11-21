@@ -20,28 +20,29 @@ export async function createWarehouse(payload: WarehouseCreateDTO): Promise<Ware
 
 export async function updateWarehouse(
   id: string,
-  payload: WarehouseCreateDTO
+  payload: WarehouseCreateDTO,
+  organizationId: string,
 ): Promise<Warehouse | null> {
   // Business rules
   payload.code = String(payload.code).trim();
   payload.name = String(payload.name).trim();
 
-  return updateWarehouseRepo(id, payload);
+  return updateWarehouseRepo(id, payload, organizationId);
 }
 
-export async function getWarehouseById(id: string): Promise<Warehouse | null> {
-  return getWarehouseByIdRepo(id);
+export async function getWarehouseById(id: string, organizationId: string): Promise<Warehouse | null> {
+  return getWarehouseByIdRepo(id, organizationId);
 }
 
-export async function listWarehouses(organizationId?: string | null): Promise<Warehouse[]> {
-  return listWarehousesRepo(organizationId ?? null);
+export async function listWarehouses(organizationId: string): Promise<Warehouse[]> {
+  return listWarehousesRepo(organizationId);
 }
-export async function getNextWarehouseCode(): Promise<string> {
-  return getNextWarehouseCodeRepo();
+export async function getNextWarehouseCode(organizationId: string): Promise<string> {
+  return getNextWarehouseCodeRepo(organizationId);
 }
 
-export async function deleteWarehouse(id: string) {
-  const usedIn = await checkWarehouseUsageRepo(id);
+export async function deleteWarehouse(id: string, organizationId: string) {
+  const usedIn = await checkWarehouseUsageRepo(id, organizationId);
 
   if (usedIn.length > 0) {
     throw new Error(
@@ -49,5 +50,5 @@ export async function deleteWarehouse(id: string) {
     );
   }
 
-  return deleteWarehouseRepo(id);
+  return deleteWarehouseRepo(id, organizationId);
 }

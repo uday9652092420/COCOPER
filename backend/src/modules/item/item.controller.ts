@@ -19,11 +19,12 @@ interface ItemParams {
   id: string;
 }
 
-function resolveOrganizationId(req: Request<any>): string | undefined {
-  return (
+function resolveOrganizationId(req: Request<any>): string {
+  const organizationId =
     (req.query.organizationId as string | undefined) ||
-    req.header("x-organization-id")
-  );
+    req.header("x-organization-id");
+  if (!organizationId) throw new AppError("Organization is required", 400);
+  return organizationId;
 }
 
 /**
@@ -52,7 +53,7 @@ export async function createItemHandler(
     const created = await createItemService({
       ...payload,
       branch_wise_stock: payload.branch_wise_stock ?? payload.branchWiseStock ?? 0,
-      organization_id: payload.organization_id ?? organizationId ?? null,
+      organization_id: organizationId,
       // Items are organization-scoped (not branch-scoped) now.
       branch_id: null,
     });
@@ -120,7 +121,7 @@ export async function getItemHandler(
   next: NextFunction
 ) {
   try {
-    const item = await getItemByIdService(req.params.id);
+    const item = await getItemByIdService(req.params.id, resolveOrganizationId(req));
 
     if (!item) {
       return next(new AppError("Item not found", 404));
@@ -159,7 +160,8 @@ export async function updateItemHandler(
   try {
     const updated = await updateItemService(
       req.params.id,
-      { ...payload, branch_wise_stock: payload.branch_wise_stock ?? payload.branchWiseStock ?? 0 }
+      { ...payload, branch_wise_stock: payload.branch_wise_stock ?? payload.branchWiseStock ?? 0 },
+      resolveOrganizationId(req),
     );
 
     if (!updated) {
@@ -185,7 +187,7 @@ export async function deleteItemHandler(
   next: NextFunction
 ) {
   try {
-    const result = await deleteItemService(req.params.id);
+    const result = await deleteItemService(req.params.id, resolveOrganizationId(req));
 
     return res.status(200).json(result);
   } catch (error: any) {
@@ -209,11 +211,8 @@ export async function listItemStockHandler(
   res: Response,
   next: NextFunction
 ) {
-  const organizationId = resolveOrganizationId(req);
-  if (!organizationId) {
-    return next(new AppError("Organization is required", 400));
-  }
   try {
+    const organizationId = resolveOrganizationId(req);
     const rows = await listItemBranchStock(req.params.id, organizationId);
     return res.status(200).json(rows);
   } catch (error) {
@@ -226,9 +225,11 @@ export async function replaceItemStockHandler(
   res: Response,
   next: NextFunction
 ) {
-  const organizationId = resolveOrganizationId(req);
-  if (!organizationId) {
-    return next(new AppError("Organization is required", 400));
+  let organizationId: string;
+  try {
+    organizationId = resolveOrganizationId(req);
+  } catch (error) {
+    return next(error);
   }
   const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
   if (rows.some((row: any) =>
@@ -242,7 +243,7 @@ export async function replaceItemStockHandler(
   }
   try {
     const itemResult = await pool.query(
-      "SELECT id, code FROM items WHERE id = $1 AND (organization_id = $2 OR organization_id IS NULL)",
+      "SELECT id, code FROM items WHERE id = $1 AND organization_id = $2",
       [req.params.id, organizationId]
     );
     const item = itemResult.rows[0];

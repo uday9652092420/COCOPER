@@ -11,6 +11,8 @@ export interface CustomerReceipt {
   invoice_no?: string | null;
   amount: number;
   payment_mode: CustomerReceiptPaymentMode;
+  bank_account_id?: string | null;
+  journal_id?: string | null;
   remarks?: string | null;
   approved?: boolean;
   attachment_names?: string | null;
@@ -27,6 +29,7 @@ export interface CreateCustomerReceiptInput {
   invoice_no?: string | null;
   amount: number;
   payment_mode?: CustomerReceiptPaymentMode;
+  bank_account_id?: string | null;
   remarks?: string | null;
   approved?: boolean;
   attachment_names?: string | null;
@@ -35,3 +38,37 @@ export interface CreateCustomerReceiptInput {
 }
 
 export interface UpdateCustomerReceiptInput extends CreateCustomerReceiptInput {}
+
+export interface SupplierReceipt {
+  id: string;
+  receipt_no: string;
+  supplier_id: string;
+  supplier_name?: string | null;
+  receipt_date: string;
+  invoice_mode: CustomerReceiptInvoiceMode;
+  invoice_no?: string | null;
+  amount: number;
+  payment_mode: CustomerReceiptPaymentMode;
+  bank_account_id?: string | null;
+  journal_id?: string | null;
+  remarks?: string | null;
+  approved?: boolean;
+  attachment_names?: string | null;
+  attachment_files?: string | null;
+  organization_id: string;
+  created_at?: string;
+}
+
+export interface SupplierReceiptInput {
+  receipt_no: string;
+  supplier_id: string;
+  receipt_date: string;
+  invoice_mode?: CustomerReceiptInvoiceMode;
+  invoice_no?: string | null;
+  amount: number;
+  payment_mode?: CustomerReceiptPaymentMode;
+  bank_account_id?: string | null;
+  remarks?: string | null;
+  attachment_names?: string | null;
+  attachment_files?: string | null;
+}

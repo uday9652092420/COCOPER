@@ -292,6 +292,21 @@ its shared SQL definition at `db/27_branch_attendance_geofence.sql` and
 `db/29_labour_attendance_schema.sql`, and
 `db/30_startup_schema_compatibility.sql`.
 
+The Customer/Supplier Receipt feature also requires
+`db/migrate/68_supplier_receipts.sql` and
+`db/migrate/69_receipt_bank_accounts.sql`. The deployment workflow applies these
+versioned migrations before starting the updated backend; do not use
+`db/deploy_fresh.sql` to upgrade an existing UAT database.
+
+Supplier Payment customer refunds require
+`db/migrate/70_supplier_payment_customers.sql`, which adds customer party
+support while preserving existing supplier payments. The deployment workflow
+applies this migration before starting the updated backend.
+
+Supplier Payment journal posting also requires
+`db/migrate/71_supplier_payment_bank_accounts.sql`; apply it through the normal
+migration runner before approving payments in the updated application.
+
 Before deploying, back up UAT and inspect assignment/attendance conflicts. The
 migration aborts without changing historical attendance if existing
 cross-organization `user_branches`, duplicate user-to-labour mappings, multiple

@@ -121,7 +121,7 @@ const PO_SELECT = `
             FROM sales_order_items soi
             LEFT JOIN items item
               ON item.id = soi.item_id
-              AND (item.organization_id = so.organization_id OR item.organization_id IS NULL)
+              AND item.organization_id = so.organization_id
             WHERE soi.sales_order_id = so.id
           ),
           '[]'::json
@@ -130,7 +130,7 @@ const PO_SELECT = `
       FROM sales_orders so
       LEFT JOIN customers customer
         ON customer.id = so.customer_id
-        AND (customer.organization_id = so.organization_id OR customer.organization_id IS NULL)
+        AND customer.organization_id = so.organization_id
       WHERE so.source_po_id = po.id
         AND so.organization_id = po.organization_id
       ORDER BY so.created_at DESC NULLS LAST, so.id DESC
@@ -197,7 +197,7 @@ async function updateItemStockForPurchaseOrder(
     const item = await client.query(
       `SELECT code
        FROM items
-       WHERE id = $1 AND (organization_id = $2 OR organization_id IS NULL)`,
+       WHERE id = $1 AND organization_id = $2`,
       [itemId, organizationId]
     );
     if (!item.rows[0]) continue;
@@ -217,7 +217,7 @@ async function updateItemStockForPurchaseOrder(
     await client.query(
       `UPDATE items
        SET branch_wise_stock = COALESCE(branch_wise_stock, 0) + $1
-       WHERE id = $2 AND (organization_id = $3 OR organization_id IS NULL)`,
+       WHERE id = $2 AND organization_id = $3`,
       [delta, itemId, organizationId]
     );
   }

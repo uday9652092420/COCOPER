@@ -171,21 +171,12 @@ export async function createSupplierRepo(
  */
 export async function listSuppliersRepo(organizationId?: string | null)
 : Promise<Supplier[]> {
-
-  const params: string[] = [];
-  let where = "";
-
-  if (organizationId) {
-    params.push(organizationId);
-    where = "WHERE organization_id = $1";
-  }
-
   const { rows } = await pool.query(`
     SELECT *
     FROM suppliers
-    ${where}
+    WHERE organization_id = $1
     ORDER BY created_at DESC
-  `, params);
+  `, [organizationId ?? null]);
 
 
 

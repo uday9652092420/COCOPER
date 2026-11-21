@@ -25,6 +25,7 @@ export interface GeneralLedgerResponse {
 }
 
 interface FinanceReportRow {
+  lineId: string
   date: string
   voucherNumber: string
   accountCode: string
@@ -36,6 +37,12 @@ interface FinanceReportRow {
   balance: number | string
   accountId: string
   sourceId: string | null
+}
+
+interface FinanceReportData {
+  data: FinanceReportRow[]
+  total: number
+  period_net_change: number | string
 }
 
 export async function getGeneralLedger(
@@ -54,22 +61,22 @@ export async function getGeneralLedger(
 
   const params = new URLSearchParams()
   if (filters?.businessUnitId) params.set('businessUnitId', filters.businessUnitId)
-  const branchId = filters?.branchId ??
-    (typeof localStorage === 'undefined' ? null : localStorage.getItem('cocoper_branch_id'))
   if (filters?.accountId) params.set('accountId', filters.accountId)
   if (filters?.dateFrom) params.set('from', filters.dateFrom)
   if (filters?.dateTo) params.set('to', filters.dateTo)
-  if (branchId) params.set('branchId', branchId)
+  if (filters?.branchId) params.set('branchId', filters.branchId)
+  if (filters?.limit !== undefined) params.set('limit', String(filters.limit))
+  if (filters?.offset !== undefined) params.set('offset', String(filters.offset))
   const query = params.toString()
-  const response = await apiFetch<{ success: boolean; data: FinanceReportRow[] }>(
+  const response = await apiFetch<{ success: boolean; data: FinanceReportData }>(
     `/finance/reports/general-ledger${query ? `?${query}` : ''}`,
   )
-  if (!response?.success || !Array.isArray(response.data)) {
+  if (!response?.success || !response.data || !Array.isArray(response.data.data)) {
     throw new Error('COCOPER returned an invalid General Ledger report response.')
   }
 
-  const rows = response.data.map((row): GeneralLedgerEntry => ({
-    id: `${row.voucherNumber}:${row.accountId}:${row.date}`,
+  const rows = response.data.data.map((row): GeneralLedgerEntry => ({
+    id: row.lineId,
     voucher_no: row.voucherNumber,
     transaction_no: row.sourceId ?? row.voucherNumber,
     date: row.date,
@@ -86,7 +93,7 @@ export async function getGeneralLedger(
   return {
     success: true,
     data: rows,
-    total: rows.length,
-    period_net_change: rows.reduce((total, row) => total + row.debit - row.credit, 0),
+    total: Number(response.data.total),
+    period_net_change: Number(response.data.period_net_change),
   }
 }

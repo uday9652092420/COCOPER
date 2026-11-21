@@ -117,8 +117,9 @@ export interface PurchaseOrder {
   branchId?: string
   warehouseId: string
   remarks: string
-  status: 'Draft' | 'Approved'
+  status: 'Draft' | 'Approved' | 'Invoiced'
   organizationId?: string | null
+  purchaseOrderInvoiceStatus?: boolean
   convertedToSalesOrder?: boolean
   mode?: 'tonage' | 'tonagePercentage' | 'lessing'
   lines: PurchaseOrderLine[]
@@ -240,6 +241,7 @@ export interface DirectSales {
     transportation: number
     loadingCharges: number
   }
+  applyLoadingChargesToCustomer?: boolean
   invoiceTotal: number
   approved?: boolean
   voucherPosted?: boolean
@@ -298,11 +300,17 @@ export interface SupplierPayment {
   id: string
   organizationId?: string | null
   paymentNumber: string
-  supplierId: string
+  partyType?: 'Supplier' | 'Customer'
+  supplierId?: string | null
+  customerId?: string | null
+  partyName?: string | null
+  supplierName?: string | null
   invoiceMode?: 'Invoice by Invoice' | 'Cumulative' | 'Advance'
   date: string
   paymentMode: 'Cash' | 'Bank' | 'UPI'
   amount: number
+  bankAccountId?: string | null
+  journalId?: string | null
   remarks: string
   approved?: boolean
   attachments?: File[]
@@ -312,6 +320,7 @@ export interface SupplierPayment {
    * @description Optional related purchase invoice id for this payment (supports partial payments).
    */
   purchaseInvoiceId?: string
+  customerInvoiceId?: string
 }
 
 /**

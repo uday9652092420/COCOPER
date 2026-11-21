@@ -32,7 +32,8 @@ export async function createItem(
  */
 export async function updateItem(
   id: string,
-  payload: ItemCreateDTO
+  payload: ItemCreateDTO,
+  organizationId: string,
 ): Promise<Item | null> {
   // Business Rules
   payload.code = String(payload.code).trim();
@@ -40,17 +41,18 @@ export async function updateItem(
   payload.category = String(payload.category).trim();
   payload.uom = String(payload.uom).trim();
 
-  return updateItemRepo(id, payload);
+  return updateItemRepo(id, payload, organizationId);
 }
 
 /**
  * Delete Item
  */
 export async function deleteItem(
-  id: string
+  id: string,
+  organizationId: string,
 ): Promise<{ message: string }> {
   // Check whether this item is used in any module
-  const used = await checkItemUsageRepo(id);
+  const used = await checkItemUsageRepo(id, organizationId);
 
   if (used.length > 0) {
     throw new Error(
@@ -58,30 +60,31 @@ export async function deleteItem(
     );
   }
 
-  return deleteItemRepo(id);
+  return deleteItemRepo(id, organizationId);
 }
 
 /**
  * Get Item By Id
  */
 export async function getItemById(
-  id: string
+  id: string,
+  organizationId: string,
 ): Promise<Item | null> {
-  return getItemByIdRepo(id);
+  return getItemByIdRepo(id, organizationId);
 }
 
 /**
  * List All Items (organization-scoped)
  */
-export async function listItems(organizationId?: string | null): Promise<Item[]> {
-  return listItemsRepo(organizationId ?? null);
+export async function listItems(organizationId: string): Promise<Item[]> {
+  return listItemsRepo(organizationId);
 }
 
 /**
  * Generate Next Item Code (organization-scoped)
  */
-export async function getNextItemCode(organizationId?: string | null): Promise<string> {
-  return getNextItemCodeRepo(organizationId ?? null);
+export async function getNextItemCode(organizationId: string): Promise<string> {
+  return getNextItemCodeRepo(organizationId);
 }
 
 export async function listItemBranchStock(itemId: string, organizationId: string): Promise<ItemBranchStock[]> {

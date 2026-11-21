@@ -18,7 +18,9 @@ import { ConfirmDialog } from '../../components/common/ConfirmDialog'
 import PaginationControls from '../../components/common/PaginationControls'
 import { formatCurrency, formatDate } from '../../utils/format'
 import { getSuppliers, type SupplierResponse } from '../../services/supplierservices/supplier.service'
+import { getCustomers, type CustomerResponse } from '../../services/customerservices/customer.service'
 import { getPurchaseInvoices, updatePurchaseInvoice, type PurchaseInvoiceDTO } from '../../services/purchaseinvoiceservices/purchaseInvoice.service'
+import { getFinanceJournal, type FinanceJournalDetail } from '../../services/finance.service'
 import {
   approveSupplierPayment,
   createSupplierPayment,
@@ -26,7 +28,9 @@ import {
   getSupplierCumulativeSummary,
   getNextSupplierPaymentNo,
   getSupplierPayments,
+  getSupplierPaymentCustomerInvoices,
   updateSupplierPayment,
+  type SupplierPaymentCustomerInvoice,
   type SupplierCumulativeSummary,
 } from '../../services/supplierpaymentservices/supplierPayment.service'
 import { useAuthStore } from '../../store/authStore'
@@ -52,6 +56,14 @@ function toDisplayDate(value?: string | null): string {
 function toApiDate(value?: string | null): string {
   const match = /^(\d{2})[-/](\d{2})[-/](\d{4})$/.exec(value ?? '')
   return match ? `${match[3]}-${match[2]}-${match[1]}` : value ?? ''
+}
+
+function getLocalDateInput(): string {
+  const now = new Date()
+  const year = now.getFullYear()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${day}-${month}-${year}`
 }
 
 function toInvoiceSortTime(value?: string | null): number {
@@ -102,13 +114,15 @@ const SUPPLIER_PAYMENT_PAGE_SIZE = 10
  */
 interface SupplierPaymentFormValues {
   paymentNumber: string
-  supplierId: string
+  partyType: 'Supplier' | 'Customer'
+  partyId: string
   invoiceMode: 'Invoice by Invoice' | 'Cumulative' | 'Advance'
   date: string
   paymentMode: 'Cash' | 'Bank' | 'UPI'
   amount: number
   remarks: string
   purchaseInvoiceId?: string
+  customerInvoiceId?: string
   attachments?: File[]
 }
 
@@ -125,13 +139,14 @@ interface SupplierPaymentAttachment {
  */
 const SupplierPaymentPage: React.FC = () => {
   const { t } = useTranslation()
-  const { selectedOrganizationId } = useAuthStore()
+  const { selectedOrganizationId, user } = useAuthStore()
   const { can } = usePermissions()
   const canCreate = can('supplier-payment', 'create')
   const canEdit = can('supplier-payment', 'edit')
   const canApprove = can('supplier-payment', 'approve')
   const canPrint = can('supplier-payment', 'print')
   const canDelete = can('supplier-payment', 'delete')
+  const canViewFinanceJournal = can('finance-transactions', 'read')
   const [records, setRecords] = useState<SupplierPayment[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
@@ -141,8 +156,13 @@ const SupplierPaymentPage: React.FC = () => {
   const [viewing, setViewing] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState<SupplierPayment | null>(null)
   const [supplierOptions, setSupplierOptions] = useState<SupplierResponse[]>([])
+  const [customerOptions, setCustomerOptions] = useState<CustomerResponse[]>([])
   const [purchaseInvoiceOptions, setPurchaseInvoiceOptions] = useState<PurchaseInvoiceDTO[]>([])
+  const [customerInvoiceOptions, setCustomerInvoiceOptions] = useState<SupplierPaymentCustomerInvoice[]>([])
   const [cumulativeSupplierSummary, setCumulativeSupplierSummary] = useState<SupplierCumulativeSummary | null>(null)
+  const [voucherModalOpen, setVoucherModalOpen] = useState(false)
+  const [voucherLoading, setVoucherLoading] = useState(false)
+  const [paymentVoucher, setPaymentVoucher] = useState<FinanceJournalDetail | null>(null)
   const [attachments, setAttachments] = useState<SupplierPaymentAttachment[]>([])
   const attachmentInputRef = useRef<HTMLInputElement | null>(null)
   const dateInputRef = useRef<HTMLInputElement | null>(null)
@@ -156,26 +176,40 @@ const SupplierPaymentPage: React.FC = () => {
     watch,
     setValue,
     control,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<SupplierPaymentFormValues>()
 
   // Watch fields for reactive UI
-  const watchedSupplierId = watch('supplierId')
+  const watchedPartyType = watch('partyType')
+  const watchedPartyId = watch('partyId')
   const watchedInvoiceId = watch('purchaseInvoiceId')
+  const watchedCustomerInvoiceId = watch('customerInvoiceId')
   const watchedInvoiceMode = watch('invoiceMode')
+  const watchedPaymentMode = watch('paymentMode')
   const watchedAmount = Number(watch('amount') ?? 0)
 
   const loadSupplierPayments = useCallback(async () => {
     try {
       setLoading(true)
-      const [supplierResult, invoiceResult, paymentResult] = await Promise.allSettled([getSuppliers(), getPurchaseInvoices(), getSupplierPayments()])
+      const [supplierResult, customerResult, invoiceResult, paymentResult] = await Promise.allSettled([
+        getSuppliers(selectedOrganizationId ?? user?.organizationId ?? undefined),
+        getCustomers(),
+        getPurchaseInvoices(),
+        getSupplierPayments(),
+      ])
       if (supplierResult.status === 'rejected') {
         throw supplierResult.reason
       }
       const suppliers = supplierResult.value
+      const customers = customerResult.status === 'fulfilled' ? customerResult.value : []
       const supplierIds = new Set(suppliers.map((supplier) => supplier.id))
+      const customerIds = new Set(customers.map((customer) => customer.id))
       const invoices = invoiceResult.status === 'fulfilled' ? invoiceResult.value : []
       let serverPayments = paymentResult.status === 'fulfilled' ? paymentResult.value : []
+      if (customerResult.status === 'rejected') {
+        console.error(customerResult.reason)
+        toast.error(t('Unable to load customers. Customer payments are unavailable.'))
+      }
       if (invoiceResult.status === 'rejected') {
         console.error(invoiceResult.reason)
         toast.error(t('Unable to load purchase invoices. Supplier payments are still available.'))
@@ -195,7 +229,7 @@ const SupplierPaymentPage: React.FC = () => {
             }
           })
           .filter((payment, index, payments) => payments.findIndex((item) => item.id === payment.id) === index)
-          .filter((payment) => supplierIds.has(payment.supplierId) && toNumericAmount(payment.amount) > 0)
+          .filter((payment) => supplierIds.has(payment.supplierId ?? '') && toNumericAmount(payment.amount) > 0)
 
         const importedPayments = await Promise.all(legacyPayments.map(async (payment) => {
           try {
@@ -203,6 +237,7 @@ const SupplierPaymentPage: React.FC = () => {
               id: payment.id,
               paymentNumber: payment.paymentNumber,
               supplierId: payment.supplierId,
+              partyType: 'Supplier',
               supplierName: suppliers.find((supplier) => supplier.id === payment.supplierId)?.name ?? null,
               invoiceMode: payment.invoiceMode ?? 'Invoice by Invoice',
               date: toApiDate(payment.date),
@@ -219,10 +254,13 @@ const SupplierPaymentPage: React.FC = () => {
       }
       const payments = paymentResult.status === 'fulfilled' ? serverPayments : []
       const scopedPayments = payments
-        .filter((payment) => supplierIds.has(payment.supplierId))
+        .filter((payment) => (payment.partyType ?? 'Supplier') === 'Customer'
+          ? customerIds.has(payment.customerId ?? '')
+          : supplierIds.has(payment.supplierId ?? ''))
         .map((payment) => ({ ...payment, amount: toNumericAmount(payment.amount), organizationId: selectedOrganizationId })) as SupplierPayment[]
       setRecords(scopedPayments)
       setSupplierOptions(suppliers)
+      setCustomerOptions(customers)
       setPurchaseInvoiceOptions(invoices)
       if (paymentResult.status === 'rejected') {
         console.error(paymentResult.reason)
@@ -234,11 +272,25 @@ const SupplierPaymentPage: React.FC = () => {
     } finally {
       setLoading(false)
     }
-  }, [selectedOrganizationId])
+  }, [selectedOrganizationId, t])
 
   useEffect(() => {
     void loadSupplierPayments()
   }, [loadSupplierPayments])
+
+  const resolvePartyName = useCallback((payment: SupplierPayment): string => {
+    const partyType = payment.partyType ?? (payment.customerId ? 'Customer' : 'Supplier')
+    if (partyType === 'Customer') {
+      return customerOptions.find((customer) => customer.id === payment.customerId)?.name
+        ?? payment.partyName
+        ?? payment.supplierName
+        ?? ''
+    }
+    return supplierOptions.find((supplier) => supplier.id === payment.supplierId)?.name
+      ?? payment.partyName
+      ?? payment.supplierName
+      ?? ''
+  }, [customerOptions, supplierOptions])
 
   /**
    * @description Filter list by search query.
@@ -247,14 +299,14 @@ const SupplierPaymentPage: React.FC = () => {
     () =>
       records.filter((p) => {
         const q = search.toLowerCase()
-        const supplier = supplierOptions.find((s) => s.id === p.supplierId)
+        const partyName = resolvePartyName(p)
         const matchesSearch =
           !q ||
           p.paymentNumber.toLowerCase().includes(q) ||
-          supplier?.name.toLowerCase().includes(q)
+          partyName.toLowerCase().includes(q)
         return matchesSearch
       }),
-    [records, search, supplierOptions]
+    [records, resolvePartyName, search]
   )
 
   useEffect(() => {
@@ -277,8 +329,8 @@ const SupplierPaymentPage: React.FC = () => {
     },
     {
       key: 'supplierId',
-      label: t('Supplier'),
-      render: (row) => supplierOptions.find((s) => s.id === row.supplierId)?.name ?? '',
+      label: t('Supplier / Customer'),
+      render: (row) => resolvePartyName(row),
     },
     { key: 'invoiceMode', label: t('Invoice Mode'), render: (row) => row.invoiceMode ?? 'Invoice by Invoice' },
     { key: 'paymentMode', label: t('Mode') },
@@ -293,7 +345,7 @@ const SupplierPaymentPage: React.FC = () => {
 
   const getExportValue = (row: SupplierPayment, key: string): string => {
     if (key === 'date') return formatDate(row.date)
-    if (key === 'supplierId') return supplierOptions.find((supplier) => supplier.id === row.supplierId)?.name ?? ''
+    if (key === 'supplierId') return resolvePartyName(row)
     if (key === 'invoiceMode') return row.invoiceMode ?? 'Invoice by Invoice'
     if (key === 'amount') return formatCurrency(toNumericAmount(row.amount))
     return String(row[key as keyof SupplierPayment] ?? '')
@@ -342,13 +394,15 @@ const SupplierPaymentPage: React.FC = () => {
     })
     reset({
       paymentNumber: nextPaymentNumber,
-      supplierId: '',
+      partyType: 'Supplier',
+      partyId: '',
       invoiceMode: 'Invoice by Invoice',
-      date: toDisplayDate(new Date().toISOString().slice(0, 10)),
+      date: getLocalDateInput(),
       paymentMode: 'Cash',
       amount: 0,
       remarks: '',
       purchaseInvoiceId: undefined,
+      customerInvoiceId: undefined,
       attachments: [],
     })
     setModalOpen(true)
@@ -370,9 +424,11 @@ const SupplierPaymentPage: React.FC = () => {
       data,
       type: data.startsWith('data:application/pdf') ? 'application/pdf' : 'image/*',
     })))
+    const partyType = row.partyType ?? (row.customerId ? 'Customer' : 'Supplier')
     reset({
       paymentNumber: row.paymentNumber,
-      supplierId: row.supplierId,
+      partyType,
+      partyId: partyType === 'Customer' ? row.customerId ?? '' : row.supplierId ?? '',
       invoiceMode: row.invoiceMode ?? 'Invoice by Invoice',
       date: toDisplayDate(row.date),
       paymentMode: row.paymentMode,
@@ -380,6 +436,7 @@ const SupplierPaymentPage: React.FC = () => {
       remarks: row.remarks ?? '',
       attachments: [],
       purchaseInvoiceId: (row as any).purchaseInvoiceId ?? undefined,
+      customerInvoiceId: row.customerInvoiceId ?? undefined,
     })
     setModalOpen(true)
   }
@@ -388,26 +445,46 @@ const SupplierPaymentPage: React.FC = () => {
     openEdit(row, true)
   }
 
+  const handlePartyTypeChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const partyType = event.currentTarget.value === 'Customer' ? 'Customer' : 'Supplier'
+    setValue('partyId', '', { shouldDirty: true })
+    setValue('purchaseInvoiceId', undefined, { shouldDirty: true })
+    setValue('customerInvoiceId', undefined, { shouldDirty: true })
+    setValue('invoiceMode', 'Invoice by Invoice', { shouldDirty: true })
+  }
+
   /**
    * @function onSubmit
   * @description Save a supplier payment through the backend API.
    */
   const onSubmit = async (values: SupplierPaymentFormValues) => {
-    if (!values.supplierId || toNumericAmount(values.amount) <= 0) {
-      toast.error(t('Supplier and amount greater than zero are required.'))
+    if (!values.partyId || toNumericAmount(values.amount) <= 0) {
+      toast.error(t('Supplier or customer and amount greater than zero are required.'))
       return
     }
-    const supplier = supplierOptions.find((item) => item.id === values.supplierId)
+
+    const partyType = values.partyType ?? 'Supplier'
+    if (partyType === 'Customer' && values.invoiceMode === 'Invoice by Invoice' && !values.customerInvoiceId) {
+      toast.error(t('Select a customer invoice for Invoice by Invoice mode.'))
+      return
+    }
+    const partyName = partyType === 'Customer'
+      ? customerOptions.find((item) => item.id === values.partyId)?.name
+      : supplierOptions.find((item) => item.id === values.partyId)?.name
     const payload = {
       paymentNumber: values.paymentNumber,
-      supplierId: values.supplierId,
-      supplierName: supplier?.name ?? null,
+      partyType,
+      supplierId: partyType === 'Supplier' ? values.partyId : null,
+      customerId: partyType === 'Customer' ? values.partyId : null,
+      partyName: partyName ?? null,
+      supplierName: partyName ?? null,
       invoiceMode: values.invoiceMode,
       date: toApiDate(values.date),
       paymentMode: values.paymentMode,
       amount: toNumericAmount(values.amount),
       remarks: values.remarks || null,
-      purchaseInvoiceId: values.invoiceMode === 'Invoice by Invoice' ? values.purchaseInvoiceId || null : null,
+      purchaseInvoiceId: partyType === 'Supplier' && values.invoiceMode === 'Invoice by Invoice' ? values.purchaseInvoiceId || null : null,
+      customerInvoiceId: partyType === 'Customer' && values.invoiceMode === 'Invoice by Invoice' ? values.customerInvoiceId || null : null,
       attachmentNames: JSON.stringify(attachments.map((file) => file.name)),
       attachmentFiles: JSON.stringify(attachments.map((file) => file.data)),
     }
@@ -486,8 +563,8 @@ const SupplierPaymentPage: React.FC = () => {
 
   const handleApprove = async (row: SupplierPayment, makeReadOnlyOnSuccess = false) => {
     try {
-      await approveSupplierPayment(row.id)
-      const approvedPayment = { ...row, approved: true }
+      const approval = await approveSupplierPayment(row.id)
+      const approvedPayment = { ...row, approved: true, journalId: approval.journalId }
       setRecords((current) => current.map((payment) => payment.id === row.id ? approvedPayment : payment))
       if (makeReadOnlyOnSuccess) {
         setEditing(approvedPayment)
@@ -499,14 +576,30 @@ const SupplierPaymentPage: React.FC = () => {
     }
   }
 
+  const handleOpenVoucherDetails = async (journalId?: string | null) => {
+    if (!journalId || voucherLoading) return
+    setVoucherModalOpen(true)
+    setVoucherLoading(true)
+    setPaymentVoucher(null)
+    try {
+      setPaymentVoucher(await getFinanceJournal(journalId))
+    } catch (error) {
+      setVoucherModalOpen(false)
+      toast.error(error instanceof Error ? error.message : t('Unable to load journal details.'))
+    } finally {
+      setVoucherLoading(false)
+    }
+  }
+
   const printSupplierPayment = (row: SupplierPayment) => {
     const win = window.open('', '_blank', 'width=900,height=700')
     if (!win) {
       toast.error(t('Popup blocked. Please allow popups and try again.'))
       return
     }
-    const supplier = supplierOptions.find((item) => item.id === row.supplierId)?.name ?? row.supplierId
-    win.document.write(`<!DOCTYPE html><html><head><title>Supplier Payment ${escapeHtml(row.paymentNumber)}</title><style>body{font-family:Arial,sans-serif;margin:32px;color:#172033}h1{font-size:24px}.card{border:1px solid #dbe2ea;border-radius:12px;padding:16px;margin-top:18px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #dfe7f0;padding:9px;text-align:left;font-size:12px}th{background:#f8fafc}.right{text-align:right;font-size:16px;font-weight:700}</style></head><body><h1>Supplier Payment</h1><div class="card"><table><tbody><tr><th>Payment No</th><td>${escapeHtml(row.paymentNumber)}</td></tr><tr><th>Date</th><td>${escapeHtml(formatDate(row.date))}</td></tr><tr><th>Supplier</th><td>${escapeHtml(supplier)}</td></tr><tr><th>Invoice Mode</th><td>${escapeHtml(row.invoiceMode ?? 'Invoice by Invoice')}</td></tr><tr><th>Payment Mode</th><td>${escapeHtml(row.paymentMode)}</td></tr><tr><th>Amount</th><td class="right">${escapeHtml(formatCurrency(toNumericAmount(row.amount)))}</td></tr><tr><th>Remarks</th><td>${escapeHtml(row.remarks ?? '-')}</td></tr></tbody></table></div></body></html>`)
+    const partyType = row.partyType ?? (row.customerId ? 'Customer' : 'Supplier')
+    const partyName = resolvePartyName(row) || row.supplierId || row.customerId || ''
+    win.document.write(`<!DOCTYPE html><html><head><title>Supplier Payment ${escapeHtml(row.paymentNumber)}</title><style>body{font-family:Arial,sans-serif;margin:32px;color:#172033}h1{font-size:24px}.card{border:1px solid #dbe2ea;border-radius:12px;padding:16px;margin-top:18px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #dfe7f0;padding:9px;text-align:left;font-size:12px}th{background:#f8fafc}.right{text-align:right;font-size:16px;font-weight:700}</style></head><body><h1>Supplier Payment</h1><div class="card"><table><tbody><tr><th>Payment No</th><td>${escapeHtml(row.paymentNumber)}</td></tr><tr><th>Date</th><td>${escapeHtml(formatDate(row.date))}</td></tr><tr><th>${escapeHtml(partyType)}</th><td>${escapeHtml(partyName)}</td></tr><tr><th>Invoice Mode</th><td>${escapeHtml(row.invoiceMode ?? 'Invoice by Invoice')}</td></tr><tr><th>Payment Mode</th><td>${escapeHtml(row.paymentMode)}</td></tr><tr><th>Amount</th><td class="right">${escapeHtml(formatCurrency(toNumericAmount(row.amount)))}</td></tr><tr><th>Remarks</th><td>${escapeHtml(row.remarks ?? '-')}</td></tr></tbody></table></div></body></html>`)
     win.document.close()
     win.focus()
     setTimeout(() => win.print(), 300)
@@ -516,10 +609,10 @@ const SupplierPaymentPage: React.FC = () => {
    * @description Approved invoices for the currently selected supplier.
    */
   const approvedInvoicesForSupplier = useMemo<PurchaseInvoiceDTO[]>(
-    () => (watchedSupplierId
-      ? purchaseInvoiceOptions.filter((inv) => inv.supplierId === watchedSupplierId && inv.status === 'Approved')
+    () => (watchedPartyType === 'Supplier' && watchedPartyId
+      ? purchaseInvoiceOptions.filter((inv) => inv.supplierId === watchedPartyId && inv.status === 'Approved')
       : []),
-    [purchaseInvoiceOptions, watchedSupplierId]
+    [purchaseInvoiceOptions, watchedPartyId, watchedPartyType]
   )
 
   const paymentsForBalance = useMemo(
@@ -530,7 +623,7 @@ const SupplierPaymentPage: React.FC = () => {
   )
 
   const supplierInvoiceBalances = useMemo(() => {
-    if (!watchedSupplierId) return []
+    if (watchedPartyType !== 'Supplier' || !watchedPartyId) return []
 
     const invoices = [...approvedInvoicesForSupplier].sort((a, b) => {
       return toInvoiceSortTime(a.invoiceDate) - toInvoiceSortTime(b.invoiceDate) || String(a.id).localeCompare(String(b.id))
@@ -540,7 +633,7 @@ const SupplierPaymentPage: React.FC = () => {
     let cumulativePaid = 0
 
     paymentsForBalance
-      .filter((payment) => payment.supplierId === watchedSupplierId)
+      .filter((payment) => (payment.partyType ?? 'Supplier') === 'Supplier' && payment.supplierId === watchedPartyId)
       .forEach((payment) => {
         const amount = toCents(payment.amount)
         const purchaseInvoiceId = (payment as SupplierPayment & { purchaseInvoiceId?: string }).purchaseInvoiceId
@@ -560,7 +653,7 @@ const SupplierPaymentPage: React.FC = () => {
       const outstanding = Math.max(0, total - paid)
       return { invoice, total: fromCents(total), paid: fromCents(paid), outstanding: fromCents(outstanding) }
     })
-  }, [approvedInvoicesForSupplier, paymentsForBalance, watchedSupplierId])
+  }, [approvedInvoicesForSupplier, paymentsForBalance, watchedPartyId, watchedPartyType])
 
   /**
    * @description Show approved invoices that still have an outstanding balance.
@@ -578,10 +671,10 @@ const SupplierPaymentPage: React.FC = () => {
   }, [approvedInvoicesForSupplier, supplierInvoiceBalances])
 
   useEffect(() => {
-    if (!viewing && !editing && watchedInvoiceId && !invoicesForSupplier.some((invoice) => invoice.id === watchedInvoiceId)) {
+    if (!viewing && !editing && watchedPartyType === 'Supplier' && watchedInvoiceId && !invoicesForSupplier.some((invoice) => invoice.id === watchedInvoiceId)) {
       setValue('purchaseInvoiceId', undefined, { shouldDirty: true })
     }
-  }, [editing, invoicesForSupplier, setValue, viewing, watchedInvoiceId])
+  }, [editing, invoicesForSupplier, setValue, viewing, watchedInvoiceId, watchedPartyType])
 
   /**
    * @description Selected invoice and computed outstanding amounts.
@@ -611,8 +704,63 @@ const SupplierPaymentPage: React.FC = () => {
       : Math.max(0, outstandingBefore - Number(watchedAmount || 0))
   }, [outstandingBefore, viewing, watchedAmount])
 
+  const customerInvoicesForPayment = useMemo(
+    () => customerInvoiceOptions.filter((invoice) => invoice.outstanding > 0.01
+      || invoice.id === watchedCustomerInvoiceId),
+    [customerInvoiceOptions, watchedCustomerInvoiceId],
+  )
+
+  const selectedCustomerInvoice = useMemo(
+    () => customerInvoiceOptions.find((invoice) => invoice.id === watchedCustomerInvoiceId),
+    [customerInvoiceOptions, watchedCustomerInvoiceId],
+  )
+
+  const customerCumulativeSummary = useMemo(
+    () => customerInvoiceOptions.reduce((summary, invoice) => ({
+      totalInvoices: summary.totalInvoices + invoice.total,
+      paid: summary.paid + invoice.paid,
+      outstanding: summary.outstanding + invoice.outstanding,
+    }), { totalInvoices: 0, paid: 0, outstanding: 0 }),
+    [customerInvoiceOptions],
+  )
+
+  const customerOutstandingAfter = useMemo(() => {
+    if (viewing) {
+      return watchedInvoiceMode === 'Invoice by Invoice'
+        ? selectedCustomerInvoice?.outstanding ?? 0
+        : customerCumulativeSummary.outstanding
+    }
+    const outstanding = watchedInvoiceMode === 'Invoice by Invoice'
+      ? selectedCustomerInvoice?.outstanding ?? 0
+      : customerCumulativeSummary.outstanding
+    return Math.max(0, outstanding - watchedAmount)
+  }, [customerCumulativeSummary.outstanding, selectedCustomerInvoice, viewing, watchedAmount, watchedInvoiceMode])
+
   useEffect(() => {
-    if (!watchedSupplierId || watchedInvoiceMode !== 'Cumulative') {
+    if (watchedPartyType !== 'Customer' || !watchedPartyId) {
+      setCustomerInvoiceOptions([])
+      return
+    }
+    const controller = new AbortController()
+    const excludePaymentId = editing && !viewing ? editing.id : undefined
+    void getSupplierPaymentCustomerInvoices(watchedPartyId, excludePaymentId, controller.signal)
+      .then(setCustomerInvoiceOptions)
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        console.error(error)
+        toast.error(error instanceof Error ? error.message : t('Unable to load customer invoices.'))
+      })
+    return () => controller.abort()
+  }, [editing, records, t, viewing, watchedPartyId, watchedPartyType])
+
+  useEffect(() => {
+    if (watchedPartyType === 'Customer' && watchedInvoiceMode !== 'Invoice by Invoice' && watchedCustomerInvoiceId) {
+      setValue('customerInvoiceId', undefined, { shouldDirty: true })
+    }
+  }, [setValue, watchedCustomerInvoiceId, watchedInvoiceMode, watchedPartyType])
+
+  useEffect(() => {
+    if (watchedPartyType !== 'Supplier' || !watchedPartyId || watchedInvoiceMode !== 'Cumulative') {
       setCumulativeSupplierSummary(null)
       return
     }
@@ -620,7 +768,7 @@ const SupplierPaymentPage: React.FC = () => {
     const controller = new AbortController()
     const excludePaymentId = editing && !viewing ? editing.id : undefined
     setCumulativeSupplierSummary(null)
-    void getSupplierCumulativeSummary(watchedSupplierId, excludePaymentId, controller.signal)
+    void getSupplierCumulativeSummary(watchedPartyId, excludePaymentId, controller.signal)
       .then(setCumulativeSupplierSummary)
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
@@ -629,7 +777,7 @@ const SupplierPaymentPage: React.FC = () => {
       })
 
     return () => controller.abort()
-  }, [editing, records, t, viewing, watchedInvoiceMode, watchedSupplierId])
+  }, [editing, records, t, viewing, watchedInvoiceMode, watchedPartyId, watchedPartyType])
 
   const cumulativeOutstandingAfter = useMemo(() => {
     if (!cumulativeSupplierSummary) return null
@@ -671,7 +819,13 @@ const SupplierPaymentPage: React.FC = () => {
         onEdit={canEdit ? openEdit : undefined}
         onApprove={canApprove ? handleApprove : undefined}
         isRowApproved={(row) => row.approved === true}
-        onDelete={canDelete ? (row) => setConfirmDelete(row) : undefined}
+        onDelete={canDelete ? (row) => {
+          if (row.approved) {
+            toast.error(t('Approved supplier payments cannot be deleted.'))
+            return
+          }
+          setConfirmDelete(row)
+        } : undefined}
         onPrint={canPrint ? printSupplierPayment : undefined}
       />
       <PaginationControls currentPage={safeCurrentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
@@ -744,25 +898,44 @@ const SupplierPaymentPage: React.FC = () => {
                   </div>
                 </div>
                 <div>
+                  <div className="mb-2 flex items-center gap-4">
+                    <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
+                      <input
+                        type="radio"
+                        value="Supplier"
+                        disabled={viewing}
+                        {...register('partyType', { required: true, onChange: handlePartyTypeChange })}
+                      />
+                      {t('Supplier')}
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
+                      <input
+                        type="radio"
+                        value="Customer"
+                        disabled={viewing}
+                        {...register('partyType', { required: true, onChange: handlePartyTypeChange })}
+                      />
+                      {t('Customer')}
+                    </label>
+                  </div>
                   <label className="mb-1 block text-[11px] font-medium text-slate-700">
-                    {t('Supplier')}
+                    {watchedPartyType === 'Customer' ? t('Customer') : t('Supplier')}
                   </label>
                   <select
                     disabled={viewing}
                     className="w-full rounded-full border border-slate-200 px-3 py-1.5"
-                    {...register('supplierId', {
-                      required: true,
-                      onChange: () => setValue('purchaseInvoiceId', undefined, { shouldDirty: true }),
-                    })}
+                    {...register('partyId', { required: true })}
                   >
-                    <option value="">{t('Select supplier')}</option>
-                    {supplierOptions.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
+                    <option value="">{watchedPartyType === 'Customer' ? t('Select customer') : t('Select supplier')}</option>
+                    {watchedPartyType === 'Customer'
+                      ? customerOptions.map((customer) => (
+                        <option key={customer.id} value={customer.id}>{customer.name}</option>
+                      ))
+                      : supplierOptions.map((supplier) => (
+                        <option key={supplier.id} value={supplier.id}>{supplier.name}</option>
+                      ))}
                   </select>
-                  {errors.supplierId ? (
+                  {errors.partyId ? (
                     <p className="mt-1 text-[10px] text-rose-500">{t('Required')}</p>
                   ) : null}
                 </div>
@@ -787,7 +960,7 @@ const SupplierPaymentPage: React.FC = () => {
                     <option value="Cumulative">{t('Cumulative')}</option>
                     <option value="Advance">{t('Advance')}</option>
                   </select>
-                  {watchedInvoiceMode === 'Cumulative' && cumulativeSupplierSummary ? (
+                  {watchedPartyType === 'Supplier' && watchedInvoiceMode === 'Cumulative' && cumulativeSupplierSummary ? (
                     <p className="mt-1 text-[11px] text-slate-600">
                       {t('Total Invoices:')} <span className="font-medium">{formatRoundedCurrency(cumulativeSupplierSummary.totalInvoices)}</span>
                       {' • '}
@@ -796,36 +969,88 @@ const SupplierPaymentPage: React.FC = () => {
                       Outstanding: <span className="font-semibold text-rose-600">{formatRoundedCurrency(cumulativeSupplierSummary.outstanding)}</span>
                     </p>
                   ) : null}
-                </div>
-
-                {watchedInvoiceMode === 'Invoice by Invoice' ? (
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-slate-700">
-                    {t('Purchase Invoice (optional)')}
-                  </label>
-                  <select
-                    disabled={viewing}
-                    className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs"
-                    {...register('purchaseInvoiceId')}
-                  >
-                    <option value="">{t('-- No invoice --')}</option>
-                    {invoiceOptions.map((inv) => (
-                      <option key={inv.id} value={inv.id}>
-                        {inv.invoiceNo} — {formatRoundedCurrency(inv.grandTotal ?? 0)}
-                      </option>
-                    ))}
-                  </select>
-
-                  {selectedInvoice ? (
+                  {watchedPartyType === 'Customer' && watchedInvoiceMode === 'Cumulative' && watchedPartyId ? (
                     <p className="mt-1 text-[11px] text-slate-600">
-                      {t('Invoice Total:')} <span className="font-medium">{formatRoundedCurrency(selectedInvoice.grandTotal ?? 0)}</span>
+                      {t('Total Invoices:')} <span className="font-medium">{formatRoundedCurrency(customerCumulativeSummary.totalInvoices)}</span>
                       {' • '}
-                      Paid: <span className="font-medium text-slate-700">{formatRoundedCurrency(paidBefore)}</span>
+                      Paid: <span className="font-medium text-slate-700">{formatRoundedCurrency(customerCumulativeSummary.paid)}</span>
                       {' • '}
-                      Outstanding: <span className="font-semibold text-rose-600">{formatRoundedCurrency(outstandingBefore)}</span>
+                      Outstanding: <span className="font-semibold text-rose-600">{formatRoundedCurrency(customerCumulativeSummary.outstanding)}</span>
                     </p>
                   ) : null}
                 </div>
+
+                {watchedPartyType !== 'Customer' && watchedInvoiceMode === 'Invoice by Invoice' ? (
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-700">
+                      {t('Purchase Invoice (optional)')}
+                    </label>
+                    <select
+                      disabled={viewing}
+                      className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs"
+                      {...register('purchaseInvoiceId')}
+                    >
+                      <option value="">{t('-- No invoice --')}</option>
+                      {invoiceOptions.map((inv) => (
+                        <option key={inv.id} value={inv.id}>
+                          {inv.invoiceNo} — {formatRoundedCurrency(inv.grandTotal ?? 0)}
+                        </option>
+                      ))}
+                    </select>
+
+                    {selectedInvoice ? (
+                      <p className="mt-1 text-[11px] text-slate-600">
+                        {t('Invoice Total:')} <span className="font-medium">{formatRoundedCurrency(selectedInvoice.grandTotal ?? 0)}</span>
+                        {' • '}
+                        Paid: <span className="font-medium text-slate-700">{formatRoundedCurrency(paidBefore)}</span>
+                        {' • '}
+                        Outstanding: <span className="font-semibold text-rose-600">{formatRoundedCurrency(outstandingBefore)}</span>
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {watchedPartyType === 'Customer' && watchedInvoiceMode === 'Invoice by Invoice' ? (
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-700">
+                      {t('Customer Invoice')}
+                    </label>
+                    <select
+                      disabled={viewing || !watchedPartyId}
+                      className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs"
+                      {...register('customerInvoiceId', {
+                        required: true,
+                        onChange: (event) => {
+                          const invoice = customerInvoiceOptions.find((item) => item.id === event.target.value)
+                          setValue('amount', invoice ? Math.round(invoice.outstanding) : 0, { shouldDirty: true })
+                        },
+                      })}
+                    >
+                      <option value="">
+                        {watchedPartyId ? t('Select customer invoice') : t('Select a customer first')}
+                      </option>
+                      {customerInvoicesForPayment.length === 0 && watchedPartyId ? (
+                        <option value="" disabled>{t('No outstanding customer invoices.')}</option>
+                      ) : null}
+                      {customerInvoicesForPayment.map((invoice) => (
+                        <option key={invoice.id} value={invoice.id}>
+                          {invoice.invoiceNo} — {formatRoundedCurrency(invoice.total)} ({t('Outstanding:')} {formatRoundedCurrency(invoice.outstanding)})
+                        </option>
+                      ))}
+                    </select>
+                    {errors.customerInvoiceId ? (
+                      <p className="mt-1 text-[10px] text-rose-500">{t('Required')}</p>
+                    ) : null}
+                    {selectedCustomerInvoice ? (
+                      <p className="mt-1 text-[11px] text-slate-600">
+                        {t('Invoice Total:')} <span className="font-medium">{formatRoundedCurrency(selectedCustomerInvoice.total)}</span>
+                        {' • '}
+                        Paid: <span className="font-medium text-slate-700">{formatRoundedCurrency(selectedCustomerInvoice.paid)}</span>
+                        {' • '}
+                        Outstanding: <span className="font-semibold text-rose-600">{formatRoundedCurrency(selectedCustomerInvoice.outstanding)}</span>
+                      </p>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
 
@@ -837,7 +1062,9 @@ const SupplierPaymentPage: React.FC = () => {
                   <select
                     disabled={viewing}
                     className="w-full rounded-full border border-slate-200 px-3 py-1.5"
-                    {...register('paymentMode', { required: true })}
+                    {...register('paymentMode', {
+                      required: true,
+                    })}
                   >
                     <option value="Cash">{t('Cash')}</option>
                     <option value="Bank">{t('Bank')}</option>
@@ -882,6 +1109,22 @@ const SupplierPaymentPage: React.FC = () => {
                       Outstanding after this payment:{' '}
                       <span className="font-semibold text-emerald-700">
                         {formatRoundedCurrency(cumulativeOutstandingAfter)}
+                      </span>
+                    </p>
+                  ) : null}
+                  {watchedInvoiceMode === 'Invoice by Invoice' && watchedPartyType === 'Customer' && selectedCustomerInvoice ? (
+                    <p className="mt-1 text-[11px] text-slate-600">
+                      {t('Outstanding after this payment:')}{' '}
+                      <span className="font-semibold text-emerald-700">
+                        {formatRoundedCurrency(customerOutstandingAfter)}
+                      </span>
+                    </p>
+                  ) : null}
+                  {watchedInvoiceMode === 'Cumulative' && watchedPartyType === 'Customer' && watchedPartyId ? (
+                    <p className="mt-1 text-[11px] text-slate-600">
+                      {t('Outstanding after this payment:')}{' '}
+                      <span className="font-semibold text-emerald-700">
+                        {formatRoundedCurrency(customerOutstandingAfter)}
                       </span>
                     </p>
                   ) : null}
@@ -941,10 +1184,22 @@ const SupplierPaymentPage: React.FC = () => {
               </div>
 
               <div className="mt-3 flex justify-end gap-2 border-t border-slate-100 pt-3 text-xs">
+                {viewing && editing?.approved && editing.journalId && canViewFinanceJournal ? (
+                  <button
+                    type="button"
+                    onClick={() => { void handleOpenVoucherDetails(editing.journalId) }}
+                    className="rounded-full bg-blue-700 px-4 py-1.5 font-semibold text-white shadow-sm hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={voucherLoading}
+                  >
+                    {voucherLoading ? t('Loading...') : t('Voucher Details')}
+                  </button>
+                ) : null}
                 {!viewing && editing && canApprove ? <button
                   type="button"
                   onClick={() => { void handleApprove(editing, true) }}
-                  className="rounded-full bg-emerald-600 px-4 py-1.5 font-semibold text-white shadow-sm hover:bg-emerald-700"
+                  className="rounded-full bg-emerald-600 px-4 py-1.5 font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={isDirty}
+                  title={isDirty ? t('Save your changes before approving.') : undefined}
                 >{t('Approve')}</button> : null}
                 {!viewing ? <button
                   type="submit"
@@ -952,6 +1207,93 @@ const SupplierPaymentPage: React.FC = () => {
                 >{editing ? t('Save Changes') : t('Save')}</button> : null}
               </div>
             </form>
+          </div>
+        </div>
+      ) : null}
+
+      {voucherModalOpen ? (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-3 py-4">
+          <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <h2 className="text-sm font-semibold text-slate-900">{t('Voucher Details')}</h2>
+              <button
+                type="button"
+                onClick={() => { setVoucherModalOpen(false); setPaymentVoucher(null) }}
+                className="text-xs text-slate-500 hover:text-slate-900"
+              >
+                {t('Close')}
+              </button>
+            </div>
+            {voucherLoading || !paymentVoucher ? (
+              <div className="px-5 py-12 text-center text-sm text-slate-500">{t('Loading voucher details...')}</div>
+            ) : (
+              <div className="space-y-5 overflow-y-auto px-5 py-5">
+                <div className="grid gap-x-8 gap-y-4 rounded-md border border-slate-200 bg-slate-50 p-4 text-xs sm:grid-cols-2">
+                  <div>
+                    <p className="text-slate-500">{t('Voucher No')}</p>
+                    <p className="mt-1 font-medium text-slate-900">{paymentVoucher.voucherNumber}</p>
+                  </div>
+                  <div>
+                    <p className="text-slate-500">{t('Voucher Date')}</p>
+                    <p className="mt-1 font-medium text-slate-900">{formatDate(paymentVoucher.date)}</p>
+                  </div>
+                  <div>
+                    <p className="text-slate-500">{t('Branch')}</p>
+                    <p className="mt-1 font-medium text-slate-900">{paymentVoucher.branchName || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-slate-500">{t('Reference')}</p>
+                    <p className="mt-1 font-medium text-slate-900">{paymentVoucher.reference || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-slate-500">{t('Description')}</p>
+                    <p className="mt-1 font-medium text-slate-900">{paymentVoucher.description || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-slate-500">{t('Status')}</p>
+                    <p className="mt-1 font-medium text-slate-900">{paymentVoucher.status}</p>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto rounded-md border border-slate-200">
+                  <table className="w-full min-w-[600px] text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-500">
+                      <tr>
+                        <th className="px-4 py-3 font-medium">{t('S.No')}</th>
+                        <th className="px-4 py-3 font-medium">{t('Account')}</th>
+                        <th className="px-4 py-3 font-medium">{t('Narration')}</th>
+                        <th className="px-4 py-3 text-right font-medium">{t('Debit')}</th>
+                        <th className="px-4 py-3 text-right font-medium">{t('Credit')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {paymentVoucher.lines.map((line, index) => (
+                        <tr key={line.id} className="border-t border-slate-200 text-slate-700">
+                          <td className="px-4 py-3">{index + 1}</td>
+                          <td className="px-4 py-3">
+                            <span className="font-medium">{line.accountCode}</span> - {line.accountName}
+                          </td>
+                          <td className="px-4 py-3">{line.narration || '-'}</td>
+                          <td className="px-4 py-3 text-right">{formatCurrency(Number(line.debit))}</td>
+                          <td className="px-4 py-3 text-right">{formatCurrency(Number(line.credit))}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold text-slate-800">
+                      <tr>
+                        <td colSpan={3} className="px-4 py-3 text-right">{t('Total')}</td>
+                        <td className="px-4 py-3 text-right">
+                          {formatCurrency(paymentVoucher.lines.reduce((sum, line) => sum + Number(line.debit), 0))}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {formatCurrency(paymentVoucher.lines.reduce((sum, line) => sum + Number(line.credit), 0))}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       ) : null}

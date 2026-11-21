@@ -91,6 +91,7 @@ interface DirectSalesFormValues extends FieldValues {
     amount: number
   }[]
   loadingCharges: number
+  applyLoadingChargesToCustomer: boolean
 }
 
 interface DirectSalesCharges {
@@ -184,6 +185,7 @@ const DirectSalesModal: React.FC<{
         lines: [{ itemId: '', quantity: 0, discount: 0, piecesPercentage: 0, pieces: 0, actualQuantity: 0, salesPrice: 0, salesAmount: 0 }],
         gunnyBags: [{ bagTypeId: '', quantity: 0, rate: 0, amount: 0 }],
         loadingCharges: 0,
+        applyLoadingChargesToCustomer: true,
       } as DirectSalesFormValues),
   })
 
@@ -193,6 +195,7 @@ const DirectSalesModal: React.FC<{
   const lines = watch('lines') ?? []
   const gunny = watch('gunnyBags') ?? []
   const loadingCharges = watch('loadingCharges') || 0
+  const applyLoadingChargesToCustomer = watch('applyLoadingChargesToCustomer') ?? true
   const customerId = watch('customerId') ?? ''
   const selectedSalesOrderNo = watch('salesOrderNo') ?? ''
   const isApproved = !!existing?.approved || viewOnly
@@ -254,6 +257,7 @@ const DirectSalesModal: React.FC<{
                 }))
               : [{ bagTypeId: '', bagBharthi: '', quantity: 0, rate: 0, amount: 0 }],
             loadingCharges: Number(existing.charges?.loadingCharges ?? 0),
+            applyLoadingChargesToCustomer: existing.applyLoadingChargesToCustomer ?? true,
           }
         : {
             directSaleNo: generateDirectSaleNo(),
@@ -264,6 +268,7 @@ const DirectSalesModal: React.FC<{
             lines: [{ itemId: '', quantity: 0, discount: 0, piecesPercentage: 0, pieces: 0, actualQuantity: 0, salesPrice: 0, salesAmount: 0 }],
             gunnyBags: [{ bagTypeId: '', bagBharthi: '', quantity: 0, rate: 0, amount: 0 }],
             loadingCharges: 0,
+            applyLoadingChargesToCustomer: true,
           }
     )
     setMode(existing?.mode === 'lessing' ? 'lessing' : 'tonage')
@@ -405,7 +410,9 @@ const DirectSalesModal: React.FC<{
       loadingCharges: Number(values.loadingCharges || 0),
     }
 
-    const invoiceTotal = linesOut.reduce((sum, l) => sum + l.salesAmount, 0) + gunnyTotal + Number(values.loadingCharges || 0)
+    const invoiceTotal = linesOut.reduce((sum, l) => sum + l.salesAmount, 0)
+      + gunnyTotal
+      + (values.applyLoadingChargesToCustomer ? Number(values.loadingCharges || 0) : 0)
 
     const customer = customers.find((c) => c.id === values.customerId)
     const invoice: DirectSales = {
@@ -431,6 +438,7 @@ const DirectSalesModal: React.FC<{
         transportation: chargesOut.transportation,
         loadingCharges: chargesOut.loadingCharges,
       },
+      applyLoadingChargesToCustomer: values.applyLoadingChargesToCustomer,
       invoiceTotal,
     }
 
@@ -446,7 +454,9 @@ const DirectSalesModal: React.FC<{
     ? calculatedGunnyTotal
     : Number(existing?.charges?.gunnyBags ?? calculatedGunnyTotal)
   const gunnyQuantityTotal = gunny?.reduce((sum, g) => sum + Number(g.quantity || 0), 0) ?? 0
-  const calculatedInvoiceTotal = lineTotal + gunnyTotal + Number(loadingCharges || 0)
+  const calculatedInvoiceTotal = lineTotal
+    + gunnyTotal
+    + (applyLoadingChargesToCustomer ? Number(loadingCharges || 0) : 0)
   const invoiceTotal = calculatedInvoiceTotal
   const getItemName = (itemId: string) => items.find((it) => it.id === itemId)?.name ?? (itemId || 'Select item')
 
@@ -780,6 +790,15 @@ const DirectSalesModal: React.FC<{
                   className="w-full rounded-full border border-slate-200 px-3 py-1.5 text-xs disabled:bg-slate-100"
                   {...register('loadingCharges', { valueAsNumber: true })}
                 />
+                <label className="mt-2 flex items-center gap-2 text-[11px] text-slate-700">
+                  <input
+                    type="checkbox"
+                    disabled={isReadOnly}
+                    className="rounded border-slate-300 disabled:opacity-60"
+                    {...register('applyLoadingChargesToCustomer')}
+                  />
+                  {t('Apply to customer')}
+                </label>
               </div>
             </div>
           </div>
@@ -1267,8 +1286,11 @@ const DirectSalesPage: React.FC = () => {
 
     const lineTotal = row.lines.reduce((sum, line) => sum + Number(line.salesAmount ?? 0), 0)
     const gunnyTotal = Number(row.charges?.gunnyBags ?? 0)
-    const otherCharges = Number(row.charges?.loadingCharges ?? 0) + Number(row.charges?.transportation ?? 0)
-    const total = lineTotal + gunnyTotal + otherCharges
+    const loadingCharges = row.applyLoadingChargesToCustomer === false
+      ? 0
+      : Number(row.charges?.loadingCharges ?? 0)
+    const otherCharges = loadingCharges + Number(row.charges?.transportation ?? 0)
+    const total = Number(row.invoiceTotal ?? lineTotal + gunnyTotal + otherCharges)
 
     win.document.write(`<!DOCTYPE html>
 <html>

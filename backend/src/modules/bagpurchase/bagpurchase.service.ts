@@ -48,10 +48,11 @@ export async function getBagPurchasesService(organizationId?: string | null, bra
  * ============================================================
  */
 export async function getBagPurchaseService(
-  id: string
+  id: string,
+  organizationId: string
 ) {
   const purchase =
-    await getBagPurchaseRepo(id);
+    await getBagPurchaseRepo(id, organizationId);
 
   if (!purchase) {
     throw new Error(
@@ -108,9 +109,11 @@ export async function updateBagPurchaseService(
  * ============================================================
  */
 export async function deleteBagPurchaseService(
-  id: string
+  id: string,
+  organizationId: string
 ) {
   return deleteBagPurchaseRepo(
-    id
+    id,
+    organizationId
   );
 }

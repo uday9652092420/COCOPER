@@ -6,6 +6,8 @@ import {
   deleteSupplierPaymentHandler,
   getCumulativeSupplierPaymentSummaryHandler,
   getNextSupplierPaymentNoHandler,
+  listSupplierPaymentBankAccountsHandler,
+  listSupplierPaymentCustomerInvoicesHandler,
   listSupplierPaymentsHandler,
   updateSupplierPaymentHandler,
 } from './supplierPayment.controller.js';
@@ -13,6 +15,8 @@ import {
 const router = Router();
 
 router.get('/', requireModulePermission('supplier-payment', 'read'), listSupplierPaymentsHandler);
+router.get('/bank-accounts', requireModulePermission('supplier-payment', 'read'), listSupplierPaymentBankAccountsHandler);
+router.get('/customer-invoices/:customerId', requireModulePermission('supplier-payment', 'read'), listSupplierPaymentCustomerInvoicesHandler);
 router.get('/next-no', requireModulePermission('supplier-payment', 'read'), getNextSupplierPaymentNoHandler);
 router.get('/cumulative/:supplierId', requireModulePermission('supplier-payment', 'read'), getCumulativeSupplierPaymentSummaryHandler);
 router.post('/', requireModulePermission('supplier-payment', 'create'), createSupplierPaymentHandler);

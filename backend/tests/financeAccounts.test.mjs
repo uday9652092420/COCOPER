@@ -8,6 +8,7 @@ const [{ pool }, { generateAuthToken }, finance] = await Promise.all([
   import('../src/modules/auth/auth.token.ts'),
   import('../src/modules/finance/finance.service.ts'),
 ]);
+const { isDefaultFinanceChartAccount } = await import('../../src/utils/financeAccounts.ts');
 
 const originalQuery = pool.query;
 const originalConnect = pool.connect;
@@ -35,6 +36,13 @@ function request(params = {}, body = {}) {
 afterEach(() => {
   pool.query = originalQuery;
   pool.connect = originalConnect;
+});
+
+test('hides seeded Finance defaults from Chart of Accounts without hiding regular accounts', () => {
+  assert.equal(isDefaultFinanceChartAccount('SYS-ASSET', 'Default Assets'), true);
+  assert.equal(isDefaultFinanceChartAccount('EX7010', 'Default inventory adjustment mapping account.'), true);
+  assert.equal(isDefaultFinanceChartAccount('EX7000', 'Direct Expenses'), false);
+  assert.equal(isDefaultFinanceChartAccount('EX7010', 'Inventory Adjustments'), false);
 });
 
 function mockTransaction(queryHandler) {

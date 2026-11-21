@@ -226,7 +226,8 @@ export async function getGunnyBagHandler(
   try {
     const gunnyBag =
       await getGunnyBagService(
-        req.params.id
+        req.params.id,
+        resolveOrganizationId(req) ?? ""
       );
 
     return res.status(200).json({
@@ -312,7 +313,8 @@ export async function deleteGunnyBagHandler(
   try {
     const result =
       await deleteGunnyBagService(
-        req.params.id
+        req.params.id,
+        resolveOrganizationId(req) ?? ""
       );
 
     return res.status(200).json({

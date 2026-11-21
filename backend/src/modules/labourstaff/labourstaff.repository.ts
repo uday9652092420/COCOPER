@@ -15,14 +15,6 @@ import type {
  * Get all labour staff
  */
 export async function listLabourStaffRepository(organizationId?: string | null): Promise<LabourStaff[]> {
-  const params: string[] = [];
-  let where = "";
-
-  if (organizationId) {
-    params.push(organizationId);
-    where = "WHERE organization_id = $1";
-  }
-
   const { rows } = await pool.query(
     `
     SELECT
@@ -44,10 +36,10 @@ export async function listLabourStaffRepository(organizationId?: string | null):
       organization_id,
       created_at
     FROM labours
-    ${where}
+    WHERE organization_id = $1
     ORDER BY created_at DESC, labour_name ASC
     `,
-    params
+    [organizationId ?? null]
   );
 
   return rows;

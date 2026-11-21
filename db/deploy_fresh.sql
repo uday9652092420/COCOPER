@@ -75,3 +75,10 @@
 \ir migrate/64_install_legacy_coa_registration_schema.sql
 \ir migrate/65_business_unit_registration_trigger_identity.sql
 \ir migrate/66_seed_default_coa_template_accounts.sql
+\ir migrate/67_legacy_loading_dispatch_organization_scope.sql
+\ir migrate/68_supplier_receipts.sql
+\ir migrate/69_receipt_bank_accounts.sql
+\ir migrate/70_supplier_payment_customers.sql
+\ir migrate/71_supplier_payment_bank_accounts.sql
+\ir migrate/72_supplier_payment_customer_invoice.sql
+\ir migrate/73_direct_sale_loading_charge_customer.sql

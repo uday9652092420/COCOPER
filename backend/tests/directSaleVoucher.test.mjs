@@ -26,12 +26,15 @@ const source = {
   directSaleNo: 'MDS-01',
   invoiceDate: '2026-11-17',
   totalAmount: '120.00',
+  loadingCharges: '10.00',
+  applyLoadingChargesToCustomer: false,
   approved: true,
   customerId: 'customer-1',
   customerName: 'Customer One',
   branchId,
   branchName: 'Main Branch',
 };
+const defaultSource = { ...source };
 
 function request() {
   return {
@@ -77,11 +80,22 @@ function previewQueries(text, values) {
         debitAccountId: 'receivable-account',
         debitAccountCode: 'AS-100',
         debitAccountName: 'Customer Receivable',
-        creditAccountId: 'inventory-account',
-        creditAccountCode: 'AS-200',
-        creditAccountName: 'Inventory',
       }],
       rowCount: 1,
+    };
+  }
+  if (text.includes('FROM public.business_units')) {
+    return { rows: [{ id: 'business-unit-1' }], rowCount: 1 };
+  }
+  if (text.includes('FROM public.account_mappings mapping')) {
+    return {
+      rows: [
+        { mappingId: 7, accountId: 'sales-account', accountCode: 'IN-100', accountName: 'Sales Revenue' },
+        { mappingId: 2, accountId: 'cogs-account', accountCode: 'EX-100', accountName: 'Cost of Goods Sold' },
+        { mappingId: 4, accountId: 'inventory-account', accountCode: 'AS-200', accountName: 'Inventory' },
+        { mappingId: 44, accountId: 'loading-account', accountCode: 'EX-200', accountName: 'Loading Cost' },
+      ],
+      rowCount: 4,
     };
   }
   if (text.includes('FROM finance_settings')) return { rows: [{ voucher_prefix: 'JV' }], rowCount: 1 };
@@ -90,11 +104,12 @@ function previewQueries(text, values) {
 }
 
 afterEach(() => {
+  Object.assign(source, defaultSource);
   pool.query = originalQuery;
   pool.connect = originalConnect;
 });
 
-test('previews a two-line direct sale voucher using the customer and inventory accounts', async () => {
+test('previews loading cost, sales, COGS, inventory, and customer voucher lines', async () => {
   const statements = mockTransaction(previewQueries);
   const voucher = await finance.getDirectSaleVoucher(request());
 
@@ -107,10 +122,27 @@ test('previews a two-line direct sale voucher using the customer and inventory a
     credit: Number(credit),
   })), [
     { accountId: 'receivable-account', debit: 120, credit: 0 },
-    { accountId: 'inventory-account', debit: 0, credit: 120 },
+    { accountId: 'loading-account', debit: 10, credit: 0 },
+    { accountId: 'cogs-account', debit: 0, credit: 0 },
+    { accountId: 'sales-account', debit: 0, credit: 130 },
+    { accountId: 'inventory-account', debit: 0, credit: 0 },
   ]);
   assert.equal(voucher.debitTotal, voucher.creditTotal);
+  assert.equal(voucher.debitTotal, '130.0000');
   assert.ok(statements.some((sql) => sql.includes('pg_advisory_xact_lock')));
+});
+
+test('applied loading charges are included in the customer and sales accounts', async () => {
+  Object.assign(source, { totalAmount: '130.00', applyLoadingChargesToCustomer: true });
+  mockTransaction(previewQueries);
+
+  const voucher = await finance.getDirectSaleVoucher(request());
+
+  assert.equal(voucher.lines.find(({ accountId }) => accountId === 'receivable-account')?.debit, '130.0000');
+  assert.equal(voucher.lines.find(({ accountId }) => accountId === 'sales-account')?.credit, '130.0000');
+  assert.equal(voucher.lines.some(({ accountId }) => accountId === 'loading-account'), false);
+  assert.equal(voucher.lines.find(({ accountId }) => accountId === 'cogs-account')?.debit, '0');
+  assert.equal(voucher.lines.find(({ accountId }) => accountId === 'inventory-account')?.credit, '0');
 });
 
 test('posts the voucher once and returns the saved voucher on a repeat request', async () => {
@@ -126,7 +158,10 @@ test('posts the voucher once and returns the saved voucher on a repeat request',
   const postedVoucher = await finance.postDirectSaleVoucher(request());
   assert.equal(postedVoucher.status, 'Posted');
   assert.equal(postedVoucher.canPost, false);
-  assert.equal(inserted.filter((sql) => sql.includes('INSERT INTO finance_journal_lines')).length, 2);
+  assert.equal(postedVoucher.lines.length, 5);
+  assert.equal(postedVoucher.lines.find(({ accountId }) => accountId === 'cogs-account')?.debit, '0');
+  assert.equal(postedVoucher.lines.find(({ accountId }) => accountId === 'inventory-account')?.credit, '0');
+  assert.equal(inserted.filter((sql) => sql.includes('INSERT INTO finance_journal_lines')).length, 3);
 
   const duplicate = mockTransaction((text) => {
     if (text.includes('FROM direct_sales ds')) return { rows: [source], rowCount: 1 };
@@ -146,12 +181,17 @@ test('posts the voucher once and returns the saved voucher on a repeat request',
     }
     if (text.includes('FROM finance_journal_lines line')) {
       return {
-        rows: postedVoucher.lines.map((line) => ({
-          ...line,
-          costCenter: null,
-        })),
-        rowCount: 2,
+        rows: postedVoucher.lines
+          .filter((line) => Number(line.debit) > 0 || Number(line.credit) > 0)
+          .map((line) => ({
+            ...line,
+            costCenter: null,
+          })),
+        rowCount: 3,
       };
+    }
+    if (text.includes('FROM public.business_units') || text.includes('FROM public.account_mappings mapping')) {
+      return previewQueries(text);
     }
     throw new Error(`Unexpected duplicate-post query: ${text}`);
   });
@@ -159,5 +199,8 @@ test('posts the voucher once and returns the saved voucher on a repeat request',
   const repeatedVoucher = await finance.postDirectSaleVoucher(request());
   assert.equal(repeatedVoucher.id, postedVoucher.id);
   assert.equal(repeatedVoucher.status, 'Posted');
+  assert.equal(repeatedVoucher.lines.length, 5);
+  assert.equal(repeatedVoucher.lines.find(({ accountId }) => accountId === 'cogs-account')?.debit, '0');
+  assert.equal(repeatedVoucher.lines.find(({ accountId }) => accountId === 'inventory-account')?.credit, '0');
   assert.equal(duplicate.some((sql) => sql.includes('INSERT INTO finance_journals')), false);
 });

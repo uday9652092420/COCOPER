@@ -28,6 +28,7 @@ type SalePayload = {
   invoiceDate: string
   mode?: string
   invoiceTotal?: number
+  applyLoadingChargesToCustomer?: boolean
   charges?: { gunnyBags?: number; transportation?: number; loadingCharges?: number }
   lines?: Array<{ id?: string; itemId: string; quantity: number; discount: number; piecesPercentage?: number; pieces?: number; baseCost?: number; actualQuantity?: number; salesPrice: number; salesAmount: number }>
   gunnyBags?: Array<{ bagTypeId: string; bagBharthi?: string; bharthiTypeId?: string; quantity: number; rate: number; amount: number }>
@@ -35,10 +36,6 @@ type SalePayload = {
 
 export async function listDirectSales(organizationId?: string | null) {
   await ensureDirectSaleSchema()
-  const params: string[] = []
-  const where = organizationId
-    ? (params.push(organizationId), 'WHERE ds.organization_id = $1')
-    : ''
   const { rows } = await pool.query(
     `SELECT
        ds.id,
@@ -63,6 +60,7 @@ export async function listDirectSales(organizationId?: string | null) {
       TO_CHAR(ds.sale_date, 'YYYY-MM-DD') AS "invoiceDate",
        ds.total_amount AS "invoiceTotal",
        ds.customer_receipt_status AS "customerReceiptStatus",
+       ds.apply_loading_charges_to_customer AS "applyLoadingChargesToCustomer",
       ds.approved,
       EXISTS (
         SELECT 1
@@ -111,10 +109,10 @@ export async function listDirectSales(organizationId?: string | null) {
     LEFT JOIN customers c ON c.id = ds.customer_id
     LEFT JOIN organizations o ON o.id = ds.organization_id
      LEFT JOIN direct_sale_items dsi ON dsi.direct_sale_id = ds.id
-     ${where}
+     WHERE ds.organization_id = $1
     GROUP BY ds.id, c.type, o.organization_name
     ORDER BY ds.created_at DESC, ds.id DESC, ds.sale_date DESC`,
-    params
+    [organizationId ?? null]
   )
   return rows
 }
@@ -230,9 +228,9 @@ export async function createDirectSale(payload: SalePayload) {
       }
     }
     await client.query(
-      `INSERT INTO direct_sales (id, invoice_no, sales_order_no, organization_id, branch_id, customer_id, sale_date, total_amount, gunny_bags_total, transportation_charges, loading_charges, status, mode, item_stock_posted, created_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'Posted',$12,TRUE,CURRENT_TIMESTAMP)`,
-      [id, invoiceNo, payload.salesOrderNo || null, payload.organizationId, payload.branchId, payload.customerId, parseDate(payload.invoiceDate), payload.invoiceTotal ?? 0, payload.charges?.gunnyBags ?? 0, payload.charges?.transportation ?? 0, payload.charges?.loadingCharges ?? 0, payload.mode ?? 'tonage']
+      `INSERT INTO direct_sales (id, invoice_no, sales_order_no, organization_id, branch_id, customer_id, sale_date, total_amount, gunny_bags_total, transportation_charges, loading_charges, apply_loading_charges_to_customer, status, mode, item_stock_posted, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'Posted',$13,TRUE,CURRENT_TIMESTAMP)`,
+      [id, invoiceNo, payload.salesOrderNo || null, payload.organizationId, payload.branchId, payload.customerId, parseDate(payload.invoiceDate), payload.invoiceTotal ?? 0, payload.charges?.gunnyBags ?? 0, payload.charges?.transportation ?? 0, payload.charges?.loadingCharges ?? 0, payload.applyLoadingChargesToCustomer ?? true, payload.mode ?? 'tonage']
     )
 
     for (const [index, line] of payload.lines.entries()) {
@@ -240,7 +238,7 @@ export async function createDirectSale(payload: SalePayload) {
       const actualQuantity = Number(line.actualQuantity ?? 0)
       if (!line.itemId || stockQuantity <= 0) throw new Error('Each sale line must have a valid quantity')
       const item = await client.query(
-        `SELECT id, code FROM items WHERE id = $1 AND (organization_id = $2 OR organization_id IS NULL) FOR UPDATE`,
+        `SELECT id, code FROM items WHERE id = $1 AND organization_id = $2 FOR UPDATE`,
         [line.itemId, payload.organizationId]
       )
       if (!item.rows[0]) throw new Error(`Item not found: ${line.itemId}`)
@@ -308,7 +306,7 @@ export async function createDirectSale(payload: SalePayload) {
       await client.query(
         `UPDATE sales_orders
          SET sales_invoice_status = TRUE
-         WHERE so_number = $1 AND (organization_id = $2 OR organization_id IS NULL)`,
+         WHERE so_number = $1 AND organization_id = $2`,
         [payload.salesOrderNo, payload.organizationId]
       )
     }
@@ -441,7 +439,7 @@ export async function updateDirectSale(id: string, payload: SalePayload) {
         )
         await client.query(
           `UPDATE items SET branch_wise_stock = COALESCE(branch_wise_stock, 0) + $1
-           WHERE id = $2 AND (organization_id = $3 OR organization_id IS NULL)`,
+           WHERE id = $2 AND organization_id = $3`,
           [quantity, line.itemId, payload.organizationId]
         )
       }
@@ -489,8 +487,9 @@ export async function updateDirectSale(id: string, payload: SalePayload) {
       `UPDATE direct_sales
        SET sales_order_no = $1, branch_id = $2, customer_id = $3, sale_date = $4,
            total_amount = $5, gunny_bags_total = $6, transportation_charges = $7,
-           loading_charges = $8, mode = $9, item_stock_posted = TRUE
-       WHERE id = $10 AND organization_id = $11`,
+           loading_charges = $8, apply_loading_charges_to_customer = $9,
+           mode = $10, item_stock_posted = TRUE
+       WHERE id = $11 AND organization_id = $12`,
       [
         payload.salesOrderNo || null,
         payload.branchId,
@@ -500,6 +499,7 @@ export async function updateDirectSale(id: string, payload: SalePayload) {
         payload.charges?.gunnyBags ?? 0,
         payload.charges?.transportation ?? 0,
         payload.charges?.loadingCharges ?? 0,
+        payload.applyLoadingChargesToCustomer ?? true,
         payload.mode ?? 'tonage',
         id,
         payload.organizationId,
@@ -512,7 +512,7 @@ export async function updateDirectSale(id: string, payload: SalePayload) {
       if (!line.itemId || quantity <= 0) throw new Error('Each sale line must have a valid quantity')
       const item = await client.query(
         `SELECT id, code FROM items
-         WHERE id = $1 AND (organization_id = $2 OR organization_id IS NULL)
+         WHERE id = $1 AND organization_id = $2
          FOR UPDATE`,
         [line.itemId, payload.organizationId]
       )
@@ -594,7 +594,7 @@ export async function updateDirectSale(id: string, payload: SalePayload) {
     if (existing.salesOrderNo && existing.salesOrderNo !== payload.salesOrderNo) {
       await client.query(
         `UPDATE sales_orders SET sales_invoice_status = FALSE
-         WHERE so_number = $1 AND (organization_id = $2 OR organization_id IS NULL)
+         WHERE so_number = $1 AND organization_id = $2
            AND NOT EXISTS (
              SELECT 1 FROM direct_sales
              WHERE sales_order_no = $1 AND organization_id = $2 AND id <> $3
@@ -605,7 +605,7 @@ export async function updateDirectSale(id: string, payload: SalePayload) {
     if (payload.salesOrderNo) {
       await client.query(
         `UPDATE sales_orders SET sales_invoice_status = TRUE
-         WHERE so_number = $1 AND (organization_id = $2 OR organization_id IS NULL)`,
+         WHERE so_number = $1 AND organization_id = $2`,
         [payload.salesOrderNo, payload.organizationId]
       )
     }
@@ -696,9 +696,9 @@ export async function approveDirectSale(id: string, organizationId?: string | nu
   const result = await pool.query(
     `UPDATE direct_sales
      SET approved = TRUE
-     WHERE id = $1 AND ($2::uuid IS NULL OR organization_id = $2)
+     WHERE id = $1 AND organization_id = $2
      RETURNING id`,
-    [id, organizationId ?? null]
+    [id, organizationId]
   )
   if (!result.rowCount) throw new Error('Direct sale not found')
   return { approved: true }
@@ -712,9 +712,9 @@ export async function deleteDirectSale(id: string, organizationId?: string | nul
       `SELECT sales_order_no AS "salesOrderNo", branch_id AS "branchId",
               item_stock_posted AS "itemStockPosted", approved
        FROM direct_sales
-       WHERE id = $1 AND ($2::uuid IS NULL OR organization_id = $2)
+       WHERE id = $1 AND organization_id = $2
        FOR UPDATE`,
-      [id, organizationId ?? null]
+      [id, organizationId]
     )
     const sale = saleResult.rows[0]
     if (!sale) throw new Error('Direct sale not found')
@@ -750,7 +750,7 @@ export async function deleteDirectSale(id: string, organizationId?: string | nul
         )
         await client.query(
           `UPDATE items SET branch_wise_stock = COALESCE(branch_wise_stock, 0) + $1
-           WHERE id = $2 AND (organization_id = $3 OR organization_id IS NULL)`,
+           WHERE id = $2 AND organization_id = $3`,
           [Number(line.qty) || 0, line.itemId, organizationId]
         )
       }

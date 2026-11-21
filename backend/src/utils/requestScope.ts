@@ -1,4 +1,4 @@
-import type { Request } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { verifyAuthToken, type AuthTokenClaims } from '../modules/auth/auth.token.js';
 import { AppError } from './AppError.js';
 
@@ -18,11 +18,27 @@ export async function resolveRequestOrganizationScope(
   const claims = token ? await verifyAuthToken(token) : null;
   if (!claims) throw new AppError('Authentication is required.', 401);
 
-  const requestedOrganizationIds = [
-    req.query.organizationId as string | undefined,
+  const body = req.body && typeof req.body === 'object'
+    ? req.body as Record<string, unknown>
+    : undefined;
+  const candidates = [
+    req.query.organizationId,
+    req.query.organization_id,
+    req.query.orgId,
+    req.query.org_id,
     req.header('x-organization-id'),
-    typeof bodyOrganizationId === 'string' ? bodyOrganizationId : undefined,
-  ].filter((value): value is string => Boolean(value));
+    body?.organizationId,
+    body?.organization_id,
+    body?.orgId,
+    body?.org_id,
+    bodyOrganizationId,
+  ];
+  if (candidates.some((value) => value !== undefined && value !== null && typeof value !== 'string')) {
+    throw new AppError('Organization ID must be a string.', 400);
+  }
+  const requestedOrganizationIds = candidates
+    .filter((value): value is string => typeof value === 'string' && Boolean(value.trim()))
+    .map((value) => value.trim());
   if (new Set(requestedOrganizationIds).size > 1) {
     throw new AppError('Organization access is not allowed.', 403);
   }
@@ -43,4 +59,32 @@ export async function resolveRequestOrganizationScope(
   }
 
   return { claims, organizationId: claims.organizationId };
+}
+
+export async function requireOrganizationScope(
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const { organizationId } = await resolveRequestOrganizationScope(req);
+    req.headers['x-organization-id'] = organizationId;
+
+    const bindBodyOrganization = (value: unknown) => {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return;
+      const body = value as Record<string, unknown>;
+      for (const key of ['organizationId', 'organization_id', 'orgId', 'org_id']) {
+        if (key in body) body[key] = organizationId;
+      }
+    };
+    if (Array.isArray(req.body)) {
+      req.body.forEach(bindBodyOrganization);
+    } else {
+      bindBodyOrganization(req.body);
+    }
+
+    next();
+  } catch (error) {
+    next(error);
+  }
 }

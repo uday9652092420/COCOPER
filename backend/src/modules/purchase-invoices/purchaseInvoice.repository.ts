@@ -61,7 +61,11 @@ const PI_SELECT = `
     pi.grand_total AS "grandTotal",
     COALESCE(pi.outstanding_amount, pi.grand_total, 0) AS "outstandingAmount",
     pi.status,
-    COALESCE(pi.supplier_payment_receipt_status, false) AS "supplierPaymentReceiptStatus",
+    (
+      COALESCE(pi.grand_total, 0) > 0
+      AND COALESCE(pi.outstanding_amount, pi.grand_total, 0) <= 0
+      AND COALESCE(pi.supplier_payment_receipt_status, false)
+    ) AS "supplierPaymentReceiptStatus",
     COALESCE(
       json_agg(
         json_build_object(
@@ -183,14 +187,14 @@ async function addInvoicePieceStock(
 ): Promise<void> {
   const itemResult = await client.query(
     `SELECT code FROM items
-     WHERE id = $1 AND (organization_id = $2 OR organization_id IS NULL)`,
+     WHERE id = $1 AND organization_id = $2`,
     [itemId, organizationId]
   )
   if (!itemResult.rows[0]) throw new Error(`Item not found: ${itemId}`)
 
   const branchResult = await client.query(
-    "SELECT branch_name AS \"branchName\" FROM branches WHERE id = $1",
-    [branchId]
+    "SELECT branch_name AS \"branchName\" FROM branches WHERE id = $1 AND organization_id = $2",
+    [branchId, organizationId]
   )
   if (!branchResult.rows[0]) throw new Error(`Branch not found: ${branchId}`)
 
@@ -317,14 +321,14 @@ async function addInvoiceQuantityStock(
 ): Promise<void> {
   const itemResult = await client.query(
     `SELECT code FROM items
-     WHERE id = $1 AND (organization_id = $2 OR organization_id IS NULL)`,
+     WHERE id = $1 AND organization_id = $2`,
     [itemId, organizationId]
   )
   if (!itemResult.rows[0]) throw new Error(`Item not found: ${itemId}`)
 
   const branchResult = await client.query(
-    `SELECT branch_name AS "branchName" FROM branches WHERE id::text = $1`,
-    [branchId]
+    `SELECT branch_name AS "branchName" FROM branches WHERE id::text = $1 AND organization_id = $2`,
+    [branchId, organizationId]
   )
   if (!branchResult.rows[0]) throw new Error(`Branch not found: ${branchId}`)
 
@@ -350,7 +354,7 @@ async function addInvoiceQuantityStock(
   )
   await client.query(
     `UPDATE items SET branch_wise_stock = COALESCE(branch_wise_stock, 0) + $1
-     WHERE id = $2 AND (organization_id = $3 OR organization_id IS NULL)`,
+     WHERE id = $2 AND organization_id = $3`,
     [quantity, itemId, organizationId]
   )
 }
@@ -375,7 +379,7 @@ async function removeInvoiceQuantityStock(
   const itemResult = await client.query(
     `UPDATE items
      SET branch_wise_stock = COALESCE(branch_wise_stock, 0) - $1
-     WHERE id = $2 AND (organization_id = $3 OR organization_id IS NULL)
+     WHERE id = $2 AND organization_id = $3
        AND COALESCE(branch_wise_stock, 0) >= $1`,
     [quantity, itemId, organizationId]
   )
@@ -425,15 +429,9 @@ export async function listPurchaseInvoicesRepo(
   organizationId?: string | null
 ): Promise<PurchaseInvoiceRow[]> {
   await ensurePurchaseInvoiceSchema();
-  const params: string[] = [];
-  let where = "";
-  if (organizationId) {
-    params.push(organizationId);
-    where = "WHERE pi.organization_id = $1"
-  }
   const { rows } = await pool.query(
-    `${PI_SELECT} ${where} GROUP BY pi.id ORDER BY pi.created_at DESC`,
-    params
+    `${PI_SELECT} WHERE pi.organization_id = $1 GROUP BY pi.id ORDER BY pi.created_at DESC`,
+    [organizationId ?? null]
   );
   return rows;
 }
@@ -443,15 +441,9 @@ export async function getPurchaseInvoiceByIdRepo(
   organizationId?: string | null
 ): Promise<PurchaseInvoiceRow | null> {
   await ensurePurchaseInvoiceSchema();
-  const params: string[] = [id]
-  let where = "WHERE pi.id = $1"
-  if (organizationId) {
-    params.push(organizationId)
-    where = `WHERE pi.id = $1 AND pi.organization_id = $2`
-  }
   const { rows } = await pool.query(
-    `${PI_SELECT} ${where} GROUP BY pi.id`,
-    params
+    `${PI_SELECT} WHERE pi.id = $1 AND pi.organization_id = $2 GROUP BY pi.id`,
+    [id, organizationId ?? null]
   );
   return rows[0] ?? null;
 }
@@ -496,7 +488,7 @@ export async function createPurchaseInvoiceRepo(
         payload.applyFreightInventory ?? false,
         payload.grandTotal ?? 0,
         payload.outstandingAmount ?? payload.grandTotal ?? 0,
-        payload.supplierPaymentReceiptStatus ?? true,
+        payload.supplierPaymentReceiptStatus ?? false,
         payload.status ?? "Draft",
         payload.purchaseOrderId ?? null,
       ]
@@ -561,7 +553,7 @@ export async function createPurchaseInvoiceRepo(
     if (payload.purchaseOrderId) {
       await client.query(
         `UPDATE purchase_orders SET purchase_order_invoice_status = TRUE, status = 'Invoiced'
-         WHERE id = $1 AND (organization_id = $2 OR organization_id IS NULL)`,
+         WHERE id = $1 AND organization_id = $2`,
         [payload.purchaseOrderId, payload.organizationId ?? null]
       );
     }
@@ -597,7 +589,7 @@ export async function updatePurchaseInvoiceRepo(
               purchase_order_id AS "purchaseOrderId", invoice_no AS "invoiceNo",
               invoice_date AS "invoiceDate", status
        FROM purchase_invoices
-       WHERE id = $1 AND ($2::uuid IS NULL OR organization_id = $2)
+       WHERE id = $1 AND organization_id = $2
        FOR UPDATE`,
       [id, resolvedOrganizationId ?? null]
     )
@@ -651,7 +643,7 @@ export async function updatePurchaseInvoiceRepo(
         status = COALESCE($17, status),
         purchase_order_id = COALESCE($18, purchase_order_id),
         supplier_payment_receipt_status = COALESCE($19, supplier_payment_receipt_status)
-             WHERE id = $1 AND ($20::uuid IS NULL OR organization_id = $20)`,
+             WHERE id = $1 AND organization_id = $20`,
       [
         id,
         payload.invoiceNo,
@@ -677,7 +669,7 @@ export async function updatePurchaseInvoiceRepo(
     );
 
     const updateResult = await client.query(
-      "SELECT id FROM purchase_invoices WHERE id = $1 AND ($2::uuid IS NULL OR organization_id = $2)",
+      "SELECT id FROM purchase_invoices WHERE id = $1 AND organization_id = $2",
       [id, resolvedOrganizationId ?? null]
     );
     if (updateResult.rowCount === 0) {
@@ -779,7 +771,7 @@ export async function deletePurchaseInvoiceRepo(
             `SELECT organization_id AS "organizationId", branch_id AS "branchId",
               purchase_order_id AS "purchaseOrderId", status
        FROM purchase_invoices
-       WHERE id = $1 AND ($2::uuid IS NULL OR organization_id = $2::uuid)
+       WHERE id = $1 AND organization_id = $2::uuid
        FOR UPDATE`,
       [id, organizationId ?? null]
     )
@@ -821,7 +813,10 @@ export async function deletePurchaseInvoiceRepo(
       [],
       null
     )
-    const result = await client.query("DELETE FROM purchase_invoices WHERE id = $1", [id])
+    const result = await client.query(
+      "DELETE FROM purchase_invoices WHERE id = $1 AND organization_id = $2",
+      [id, organizationId ?? null],
+    )
     await client.query("COMMIT")
     return (result.rowCount ?? 0) > 0
   } catch (error) {

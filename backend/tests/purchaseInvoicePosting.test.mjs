@@ -190,7 +190,7 @@ test('posting an approved invoice saves its posted finance journal and voucher l
   assert.ok(mocked.seen.some(({ text }) => text === 'COMMIT'));
 });
 
-test('applied invoice charges use their mapped debit accounts and increase voucher total', async () => {
+test('applied invoice charges are included in the inventory debit', async () => {
   const mocked = mockPurchaseInvoiceVoucher('Approved', {
     grandTotal: '256000.0000',
     loadingCost: '5000.0000',
@@ -204,8 +204,33 @@ test('applied invoice charges use their mapped debit accounts and increase vouch
   assert.deepEqual(
     voucher.lines.map(({ accountName, debit, credit }) => ({ accountName, debit, credit })),
     [
-      { accountName: 'Inventory', debit: '245000.0000', credit: '0' },
-      { accountName: 'Loading Cost', debit: '5000.0000', credit: '0' },
+      { accountName: 'Inventory', debit: '256000.0000', credit: '0' },
+      { accountName: 'Accounts Payable', debit: '0', credit: '256000.0000' },
+    ],
+  );
+  assert.equal(voucher.debitTotal, '256000.0000');
+  assert.equal(voucher.creditTotal, '256000.0000');
+  assert.equal(mocked.seen.some(({ text }) => text.includes('FROM public.account_mappings mapping')), false);
+});
+
+test('non-inventory charges use their mapped debit accounts and keep the inventory total separate', async () => {
+  const mocked = mockPurchaseInvoiceVoucher('Approved', {
+    grandTotal: '256000.0000',
+    loadingCost: '5000.0000',
+    applyLoadingCostInventory: true,
+    marketCess: '1000.0000',
+    applyMarketCessInventory: true,
+    bagsAndSticks: '2000.0000',
+    freight: '6000.0000',
+  });
+
+  const voucher = await finance.getPurchaseInvoiceVoucher(request());
+
+  assert.deepEqual(
+    voucher.lines.map(({ accountName, debit, credit }) => ({ accountName, debit, credit })),
+    [
+      { accountName: 'Inventory', debit: '248000.0000', credit: '0' },
+      { accountName: 'Bags & Sticks', debit: '2000.0000', credit: '0' },
       { accountName: 'Freight', debit: '6000.0000', credit: '0' },
       { accountName: 'Accounts Payable', debit: '0', credit: '256000.0000' },
     ],
@@ -215,19 +240,41 @@ test('applied invoice charges use their mapped debit accounts and increase vouch
   const chargeProvision = mocked.seen.find(({ text }) => text.includes('INSERT INTO public.account_mappings'));
   const chargeMappingLookup = mocked.seen.find(({ text }) => text.includes('FROM public.account_mappings mapping'));
   assert.ok(chargeProvision);
-  assert.deepEqual(chargeProvision.values, ['00000000-0000-4000-8000-000000000002']);
   assert.ok(chargeMappingLookup);
-  assert.match(chargeMappingLookup.text, /COALESCE\(legacy_account\.is_active, TRUE\) = TRUE/);
-  assert.match(chargeMappingLookup.text, /LOWER\(BTRIM\(account\.code\)\) = LOWER\(BTRIM\(legacy_account\.code\)\)/);
-  assert.doesNotMatch(chargeMappingLookup.text, /account\.is_active = TRUE|account\.sub_type = 'Account'/);
-  assert.ok(mocked.seen.indexOf(chargeProvision) < mocked.seen.indexOf(chargeMappingLookup));
+  assert.deepEqual(chargeMappingLookup.values[1], [46, 47]);
 });
 
-test('applied charges require an account selected in Accounts Mapping', async () => {
+test('all unapplied charges post separately using the configured Accounts Mapping accounts', async () => {
+  const mocked = mockPurchaseInvoiceVoucher('Approved', {
+    grandTotal: '256000.0000',
+    loadingCost: '5000.0000',
+    marketCess: '1000.0000',
+    bagsAndSticks: '2000.0000',
+    freight: '6000.0000',
+  });
+
+  const voucher = await finance.getPurchaseInvoiceVoucher(request());
+
+  assert.deepEqual(
+    voucher.lines.map(({ accountName, debit, credit }) => ({ accountName, debit, credit })),
+    [
+      { accountName: 'Inventory', debit: '242000.0000', credit: '0' },
+      { accountName: 'Loading Cost', debit: '5000.0000', credit: '0' },
+      { accountName: 'Market Cess', debit: '1000.0000', credit: '0' },
+      { accountName: 'Bags & Sticks', debit: '2000.0000', credit: '0' },
+      { accountName: 'Freight', debit: '6000.0000', credit: '0' },
+      { accountName: 'Accounts Payable', debit: '0', credit: '256000.0000' },
+    ],
+  );
+  const chargeMappingLookup = mocked.seen.find(({ text }) => text.includes('FROM public.account_mappings mapping'));
+  assert.ok(chargeMappingLookup);
+  assert.deepEqual(chargeMappingLookup.values[1], [44, 45, 46, 47]);
+});
+
+test('unapplied charges require an account selected in Accounts Mapping', async () => {
   const mocked = mockPurchaseInvoiceVoucher('Approved', {
     grandTotal: '130.5000',
     loadingCost: '5.0000',
-    applyLoadingCostInventory: true,
   }, false);
   const chargeMappingQuery = mocked.seen;
 

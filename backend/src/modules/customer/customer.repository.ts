@@ -26,14 +26,6 @@ export async function listCustomerReceivableAccountsRepository(organizationId: s
  * Get all customers
  */
 export async function listCustomersRepository(organizationId?: string | null): Promise<Customer[]> {
-  const params: string[] = [];
-  let where = "";
-
-  if (organizationId) {
-    params.push(organizationId);
-    where = "WHERE organization_id = $1";
-  }
-
   const { rows } = await pool.query(
     `
     SELECT
@@ -58,10 +50,10 @@ account_receivable_id,
       organization_id,
       created_at
     FROM customers
-    ${where}
+    WHERE organization_id = $1
     ORDER BY created_at DESC, code ASC
     `,
-    params
+    [organizationId ?? null]
   );
 
   return rows;
@@ -74,9 +66,6 @@ export async function getCustomerRepository(
   id: string,
   organizationId?: string | null
 ): Promise<Customer | null> {
-  const params = organizationId ? [id, organizationId] : [id];
-  const where = organizationId ? "WHERE id = $1 AND organization_id = $2" : "WHERE id = $1";
-
   const { rows } = await pool.query(
     `
     SELECT
@@ -101,9 +90,9 @@ export async function getCustomerRepository(
       organization_id,
       created_at
     FROM customers
-    ${where}
+    WHERE id = $1 AND organization_id = $2
     `,
-    params
+    [id, organizationId ?? null]
   );
 
   return rows[0] ?? null;
@@ -116,16 +105,13 @@ export async function getCustomerByCodeRepository(
   code: string,
   organizationId?: string | null
 ): Promise<Customer | null> {
-  const params = organizationId ? [code, organizationId] : [code];
-  const where = organizationId ? "WHERE code = $1 AND organization_id = $2" : "WHERE code = $1";
-
   const { rows } = await pool.query(
     `
     SELECT *
     FROM customers
-    ${where}
+    WHERE code = $1 AND organization_id = $2
     `,
-    params
+    [code, organizationId ?? null]
   );
 
   return rows[0] ?? null;
@@ -203,8 +189,7 @@ export async function updateCustomerRepository(
   payload: UpdateCustomerInput,
   organizationId?: string | null
 ): Promise<Customer> {
-  const params = organizationId
-    ? [
+  const params = [
         payload.code,
         payload.name,
         payload.type,
@@ -223,30 +208,8 @@ export async function updateCustomerRepository(
         payload.status,
         payload.account_receivable_id ?? null,
         id,
-        organizationId,
-      ]
-    : [
-        payload.code,
-        payload.name,
-        payload.type,
-        payload.state ?? "",
-        payload.address ?? "",
-        payload.mobile ?? "",
-        payload.whatsapp ?? "",
-        payload.contact_person ?? "",
-        payload.contact_person1 ?? "",
-        payload.contact_no1 ?? "",
-        payload.contact_person2 ?? "",
-        payload.contact_no2 ?? "",
-        payload.contact_person3 ?? "",
-        payload.contact_no3 ?? "",
-        payload.credit_limit,
-        payload.status,
-        payload.account_receivable_id ?? null,
-        id,
+        organizationId ?? null,
       ];
-
-  const where = organizationId ? "WHERE id=$18 AND organization_id=$19" : "WHERE id=$18";
 
   const { rows } = await pool.query(
     `
@@ -269,7 +232,7 @@ export async function updateCustomerRepository(
       credit_limit=$15,
       status=$16,
       account_receivable_id=$17
-    ${where}
+    WHERE id=$18 AND organization_id=$19
     RETURNING *
     `,
     params
@@ -285,16 +248,13 @@ export async function deleteCustomerRepository(
   id: string,
   organizationId?: string | null
 ): Promise<void> {
-  const params = organizationId ? [id, organizationId] : [id];
-  const where = organizationId ? "WHERE id=$1 AND organization_id=$2" : "WHERE id=$1";
-
   await pool.query(
     `
     DELETE
     FROM customers
-    ${where}
+    WHERE id=$1 AND organization_id=$2
     `,
-    params
+    [id, organizationId ?? null]
   );
 }
 

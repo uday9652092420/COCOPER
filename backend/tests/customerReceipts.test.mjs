@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
-const [{ pool }, receiptRepo, receiptService, receiptController] = await Promise.all([
+const [{ pool, initializeDatabase }, receiptRepo, receiptService, receiptController] = await Promise.all([
   import('../src/config/db.ts'),
   import('../src/modules/customer-receipts/customerReceipt.repository.ts'),
   import('../src/modules/customer-receipts/customerReceipt.service.ts'),
@@ -17,6 +17,7 @@ function createReceiptDatabase({
   receipts: initialReceipts = [],
   directSales: initialSales = [],
   organizations = ['org-a', 'org-b'],
+  bankAccounts = [{ id: 'cash-a', accountType: 'Cash', ledgerAccountId: 'cash-ledger' }],
 } = {}) {
   const receipts = initialReceipts.map((receipt) => ({ ...receipt }));
   const directSales = initialSales.map((sale) => ({ ...sale }));
@@ -45,6 +46,21 @@ function createReceiptDatabase({
 
   pool.query = async (query, values = []) => {
     const sql = typeof query === 'string' ? query : query.text;
+    if (sql.includes('FROM finance_bank_accounts bank_account')) {
+      const automaticSelection = sql.includes('bank_account.account_type = $2');
+      const matchingAccounts = automaticSelection
+        ? bankAccounts.filter((account) =>
+          account.accountType === values[1] && account.ledgerAccountId)
+        : bankAccounts.filter((account) => account.id === values[0]);
+      return {
+        rows: matchingAccounts.map((account) => ({
+          id: account.id,
+          accountType: account.accountType,
+          ledgerAccountId: account.ledgerAccountId,
+        })),
+        rowCount: matchingAccounts.length,
+      };
+    }
     if (sql.includes('SELECT id, invoice_no, total_amount, sale_date, created_at')) {
       const rows = directSales
         .filter((sale) => sale.customer_id === values[0]
@@ -187,9 +203,10 @@ function createReceiptDatabase({
             invoice_no: values[4],
             amount: values[5],
             payment_mode: values[6],
-            remarks: values[7],
+            bank_account_id: values[7],
+            remarks: values[8],
             approved: false,
-            organization_id: values[10],
+            organization_id: values[11],
           };
           return { rows: [pendingReceipt], rowCount: 1 };
         }
@@ -215,6 +232,7 @@ function receiptPayload(overrides = {}) {
     invoice_no: null,
     amount: 5000,
     payment_mode: 'Cash',
+    bank_account_id: 'cash-a',
     organization_id: 'org-a',
     ...overrides,
   };
@@ -428,6 +446,304 @@ test('customer receipt service rejects unsupported invoice modes', async () => {
   );
 });
 
+test('receipt creation requires a bank or cash account that matches its payment mode', async () => {
+  createReceiptDatabase({
+    bankAccounts: [{ id: 'bank-a', accountType: 'Bank', ledgerAccountId: 'bank-ledger' }],
+  });
+
+  await assert.rejects(
+    receiptService.createCustomerReceiptService(
+      requestFor('org-a', receiptPayload({ bank_account_id: 'bank-a', payment_mode: 'Cash' })),
+    ),
+    /Select an active Cash account from Bank & Cash Accounts/,
+  );
+
+  await assert.rejects(
+    receiptService.createCustomerReceiptService(
+      requestFor('org-a', receiptPayload({ payment_mode: 'Wire' })),
+    ),
+    /Payment mode must be Cash or UPI/,
+  );
+});
+
+test('receipt creation automatically selects the only active account matching payment mode', async () => {
+  const cashDatabase = createReceiptDatabase();
+  const cashReceipt = await receiptService.createCustomerReceiptService(
+    requestFor('org-a', receiptPayload({ bank_account_id: null })),
+  );
+  assert.equal(cashReceipt.bank_account_id, 'cash-a');
+  assert.equal(cashDatabase.receipts[0].bank_account_id, 'cash-a');
+
+  createReceiptDatabase({
+    bankAccounts: [
+      { id: 'cash-a', accountType: 'Cash', ledgerAccountId: 'cash-ledger' },
+      { id: 'bank-a', accountType: 'Bank', ledgerAccountId: 'bank-ledger' },
+    ],
+  });
+  const bankReceipt = await receiptService.createCustomerReceiptService(
+    requestFor('org-a', receiptPayload({
+      bank_account_id: null,
+      payment_mode: 'UPI',
+    })),
+  );
+  assert.equal(bankReceipt.bank_account_id, 'bank-a');
+});
+
+test('receipt creation rejects automatic account selection when none or multiple accounts match', async () => {
+  createReceiptDatabase({ bankAccounts: [] });
+  await assert.rejects(
+    receiptService.createCustomerReceiptService(
+      requestFor('org-a', receiptPayload({ bank_account_id: null })),
+    ),
+    /No active Cash account with a valid ledger is configured in Bank & Cash Accounts/,
+  );
+
+  createReceiptDatabase({
+    bankAccounts: [
+      { id: 'cash-a', accountType: 'Cash', ledgerAccountId: 'cash-ledger-a' },
+      { id: 'cash-b', accountType: 'Cash', ledgerAccountId: 'cash-ledger-b' },
+    ],
+  });
+  await assert.rejects(
+    receiptService.createCustomerReceiptService(
+      requestFor('org-a', receiptPayload({ bank_account_id: null })),
+    ),
+    /More than one active Cash account is configured/,
+  );
+});
+
+test('receipt approval posts one balanced finance journal and retries are idempotent', async () => {
+  const receipt = {
+    id: 'receipt-a',
+    receipt_no: 'RCP-01',
+    customer_id: 'customer-a',
+    customer_name: 'Customer A',
+    receipt_date: '2026-10-27',
+    amount: '700.0000',
+    payment_mode: 'Cash',
+    bank_account_id: 'cash-a',
+    approved: false,
+    invoice_mode: 'Cumulative',
+    invoice_no: null,
+    remarks: null,
+    attachment_names: null,
+    attachment_files: null,
+    organization_id: 'org-a',
+    created_at: '2026-10-27 12:00:00',
+  };
+  const journals = [];
+  const journalLines = [];
+  const approvalInput = {
+    id: receipt.id,
+    organizationId: 'org-a',
+    userId: 'user-a',
+    branchId: 'branch-a',
+  };
+
+  pool.connect = async () => ({
+    async query(query, values = []) {
+      const sql = typeof query === 'string' ? query : query.text;
+      if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) return { rows: [], rowCount: 0 };
+      if (sql.includes('FROM customer_receipts receipt')) {
+        return { rows: [{ ...receipt }], rowCount: 1 };
+      }
+      if (sql.includes('SELECT id, status FROM finance_journals')) {
+        const found = journals.filter((journal) =>
+          journal.organizationId === values[0]
+          && journal.sourceType === values[1]
+          && journal.sourceId === values[2]);
+        return {
+          rows: found.map((journal) => ({ id: journal.id, status: journal.status })),
+          rowCount: found.length,
+        };
+      }
+      if (sql.includes('FROM finance_bank_accounts bank_account')) {
+        return {
+          rows: [{
+            id: 'cash-a',
+            name: 'Cash Drawer',
+            accountType: 'Cash',
+            currencyId: 'inr',
+            ledgerAccountId: 'cash-ledger',
+            ledgerAccountCode: '1001',
+            ledgerAccountName: 'Cash',
+          }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('FROM customers party')) {
+        return {
+          rows: [{
+            partyName: 'Customer A',
+            accountId: 'receivable-ledger',
+            accountCode: '1200',
+            accountName: 'Accounts Receivable',
+          }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('FROM finance_periods')) return { rows: [], rowCount: 0 };
+      if (sql.includes('pg_advisory_xact_lock')) return { rows: [], rowCount: 1 };
+      if (sql.includes('SELECT voucher_prefix FROM finance_settings')) return { rows: [], rowCount: 0 };
+      if (sql.includes('SELECT COALESCE(MAX(NULLIF(substring(voucher_number')) {
+        return { rows: [{ next: 1 }], rowCount: 1 };
+      }
+      if (sql.includes('INSERT INTO finance_journals')) {
+        journals.push({
+          id: values[0],
+          organizationId: values[1],
+          branchId: values[2],
+          voucherNumber: values[3],
+          status: 'Posted',
+          sourceType: values[7],
+          sourceId: values[8],
+        });
+        return { rows: [], rowCount: 1 };
+      }
+      if (sql.includes('INSERT INTO finance_journal_lines')) {
+        journalLines.push(values);
+        return { rows: [], rowCount: 1 };
+      }
+      if (sql.includes('UPDATE customer_receipts')) {
+        receipt.approved = true;
+        return { rows: [{ ...receipt }], rowCount: 1 };
+      }
+      throw new Error(`Unexpected receipt approval SQL: ${sql}`);
+    },
+    release() {},
+  });
+
+  const approved = await receiptRepo.approveCustomerReceiptRepo(approvalInput);
+  assert.equal(approved.approved, true);
+  assert.equal(journals.length, 1);
+  assert.equal(approved.journal_id, journals[0].id);
+  assert.equal(journals[0].sourceType, 'customer-receipt');
+  assert.equal(journals[0].sourceId, receipt.id);
+  assert.equal(journalLines.length, 2);
+  assert.deepEqual(
+    journalLines.map((line) => ({ accountId: line[3], debit: line[7], credit: line[8] })),
+    [
+      { accountId: 'cash-ledger', debit: '700.0000', credit: '0' },
+      { accountId: 'receivable-ledger', debit: '0', credit: '700.0000' },
+    ],
+  );
+
+  await receiptRepo.approveCustomerReceiptRepo(approvalInput);
+  assert.equal(journals.length, 1);
+  assert.equal(journalLines.length, 2);
+});
+
+test('supplier receipt approval credits the supplier payable account', async () => {
+  const receipt = {
+    id: 'supplier-receipt-a',
+    receipt_no: 'SRCP-01',
+    supplier_id: 'supplier-a',
+    supplier_name: 'Supplier A',
+    receipt_date: '2026-10-27',
+    amount: '250.0000',
+    payment_mode: 'UPI',
+    bank_account_id: 'bank-a',
+    approved: false,
+    invoice_mode: 'Advance',
+    invoice_no: null,
+    remarks: null,
+    attachment_names: null,
+    attachment_files: null,
+    organization_id: 'org-a',
+    created_at: '2026-10-27 12:00:00',
+  };
+  const journals = [];
+  const journalLines = [];
+
+  pool.connect = async () => ({
+    async query(query, values = []) {
+      const sql = typeof query === 'string' ? query : query.text;
+      if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) return { rows: [], rowCount: 0 };
+      if (sql.includes('FROM supplier_receipts receipt')) {
+        return { rows: [{ ...receipt }], rowCount: 1 };
+      }
+      if (sql.includes('SELECT id, status FROM finance_journals')) {
+        const found = journals.filter((journal) =>
+          journal.organizationId === values[0]
+          && journal.sourceType === values[1]
+          && journal.sourceId === values[2]);
+        return {
+          rows: found.map((journal) => ({ id: journal.id, status: journal.status })),
+          rowCount: found.length,
+        };
+      }
+      if (sql.includes('FROM finance_bank_accounts bank_account')) {
+        return {
+          rows: [{
+            id: 'bank-a',
+            name: 'Operating Bank',
+            accountType: 'Bank',
+            currencyId: 'inr',
+            ledgerAccountId: 'bank-ledger',
+            ledgerAccountCode: '1002',
+            ledgerAccountName: 'Bank',
+          }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('FROM suppliers party')) {
+        return {
+          rows: [{
+            partyName: 'Supplier A',
+            accountId: 'payable-ledger',
+            accountCode: '2100',
+            accountName: 'Accounts Payable',
+          }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('FROM finance_periods')) return { rows: [], rowCount: 0 };
+      if (sql.includes('pg_advisory_xact_lock')) return { rows: [], rowCount: 1 };
+      if (sql.includes('SELECT voucher_prefix FROM finance_settings')) return { rows: [], rowCount: 0 };
+      if (sql.includes('SELECT COALESCE(MAX(NULLIF(substring(voucher_number')) {
+        return { rows: [{ next: 1 }], rowCount: 1 };
+      }
+      if (sql.includes('INSERT INTO finance_journals')) {
+        journals.push({
+          id: values[0],
+          organizationId: values[1],
+          status: 'Posted',
+          sourceType: values[7],
+          sourceId: values[8],
+        });
+        return { rows: [], rowCount: 1 };
+      }
+      if (sql.includes('INSERT INTO finance_journal_lines')) {
+        journalLines.push(values);
+        return { rows: [], rowCount: 1 };
+      }
+      if (sql.includes('UPDATE supplier_receipts')) {
+        receipt.approved = true;
+        return { rows: [{ ...receipt }], rowCount: 1 };
+      }
+      throw new Error(`Unexpected supplier receipt approval SQL: ${sql}`);
+    },
+    release() {},
+  });
+
+  await receiptRepo.approveSupplierReceiptRepo({
+    id: receipt.id,
+    organizationId: 'org-a',
+    userId: 'user-a',
+    branchId: null,
+  });
+
+  assert.equal(journals[0].sourceType, 'supplier-receipt');
+  assert.equal(journals[0].sourceId, receipt.id);
+  assert.deepEqual(
+    journalLines.map((line) => ({ accountId: line[3], debit: line[7], credit: line[8] })),
+    [
+      { accountId: 'bank-ledger', debit: '250.0000', credit: '0' },
+      { accountId: 'payable-ledger', debit: '0', credit: '250.0000' },
+    ],
+  );
+});
+
 test('cumulative customer receipt summary is organization-scoped and supports excluding an edited receipt', async () => {
   createReceiptDatabase({
     directSales: [
@@ -504,4 +820,50 @@ test('advance invoice mode is constrained in the database and included in fresh 
   assert.match(migration, /'Advance'/);
   assert.match(freshSchema, /migrate\/54_customer_receipt_advance_mode\.sql/);
   assert.doesNotMatch(migration, /DROP TABLE|DROP COLUMN|DELETE\s+FROM/i);
+});
+
+test('receipt bank-account migration keeps references organization-scoped and is included in fresh installs', async () => {
+  const [migration, freshSchema] = await Promise.all([
+    readFile(fileURLToPath(new URL('../../db/migrate/69_receipt_bank_accounts.sql', import.meta.url)), 'utf8'),
+    readFile(fileURLToPath(new URL('../../db/deploy_fresh.sql', import.meta.url)), 'utf8'),
+  ]);
+
+  assert.match(migration, /customer_receipts[\s\S]*bank_account_id UUID/);
+  assert.match(migration, /supplier_receipts[\s\S]*bank_account_id UUID/);
+  assert.match(migration, /REFERENCES public\.finance_bank_accounts\(id, organization_id\)/);
+  assert.match(freshSchema, /migrate\/69_receipt_bank_accounts\.sql/);
+});
+
+test('backend startup rejects globally unique customer receipt numbers', async () => {
+  pool.query = async (query) => {
+    const sql = String(query);
+    if (sql.includes('information_schema.columns')) return { rows: [] };
+    if (sql.includes('global_code_indexes')) {
+      return {
+        rows: [{
+          has_global_supplier_code_unique: false,
+          has_supplier_scoped_code_index: true,
+          has_global_customer_code_unique: false,
+          has_customer_scoped_code_index: true,
+          has_global_item_code_unique: false,
+          has_item_scoped_code_index: true,
+          has_item_global_code_index: true,
+        }],
+      };
+    }
+    if (sql.includes('global_receipt_number_indexes')) {
+      return {
+        rows: [{
+          has_global_receipt_number_unique: true,
+          has_org_scoped_receipt_number_index: true,
+        }],
+      };
+    }
+    return { rows: [] };
+  };
+
+  await assert.rejects(
+    initializeDatabase(),
+    /Customer receipt numbers must be organization-scoped/,
+  );
 });

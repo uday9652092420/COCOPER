@@ -5,7 +5,8 @@ import { approveDirectSale, createDirectSale, deleteDirectSale, listDirectSales,
 
 export async function listDirectSalesHandler(req: Request, res: Response, next: NextFunction) {
   try {
-    const organizationId = req.query.organizationId as string | undefined || req.header('x-organization-id')
+    const organizationId = req.header('x-organization-id')
+    if (!organizationId) throw new AppError('Organization ID is required', 400)
     return res.status(200).json(await listDirectSales(organizationId))
   } catch (error) {
     return next(new AppError(error instanceof Error ? error.message : 'Failed to list direct sales', 500, { cause: error }))
@@ -35,6 +36,7 @@ export async function updateDirectSaleHandler(req: Request, res: Response, next:
 export async function approveDirectSaleHandler(req: Request, res: Response, next: NextFunction) {
   try {
     const organizationId = req.header('x-organization-id')
+    if (!organizationId) throw new AppError('Organization ID is required', 400)
     return res.status(200).json(await approveDirectSale(String(req.params.id), organizationId))
   } catch (error) {
     return next(new AppError(error instanceof Error ? error.message : 'Failed to approve direct sale', 400, { cause: error }))
@@ -59,7 +61,9 @@ export async function postDirectSaleVoucherHandler(req: Request, res: Response, 
 
 export async function deleteDirectSaleHandler(req: Request, res: Response, next: NextFunction) {
   try {
-    await deleteDirectSale(String(req.params.id), req.header('x-organization-id'))
+    const organizationId = req.header('x-organization-id')
+    if (!organizationId) throw new AppError('Organization ID is required', 400)
+    await deleteDirectSale(String(req.params.id), organizationId)
     return res.status(200).json({ success: true })
   } catch (error) {
     return next(new AppError(error instanceof Error ? error.message : 'Failed to delete direct sale', 400, { cause: error }))

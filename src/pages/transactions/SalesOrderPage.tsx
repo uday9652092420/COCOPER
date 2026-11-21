@@ -149,7 +149,11 @@ const SalesOrderPage = () => {
       ])
       setOrders(salesOrders)
       const eligiblePurchaseOrders = purchaseOrders.filter((purchaseOrder) =>
-        purchaseOrder.status.toLowerCase() === 'approved' &&
+        (
+          purchaseOrder.status.toLowerCase() === 'approved' ||
+          purchaseOrder.status.toLowerCase() === 'invoiced' ||
+          purchaseOrder.purchaseOrderInvoiceStatus === true
+        ) &&
         !purchaseOrder.convertedToSalesOrder &&
         !salesOrders.some((order) => order.sourcePOId === purchaseOrder.id),
       )

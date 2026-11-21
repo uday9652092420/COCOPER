@@ -442,20 +442,69 @@ test('general ledger filters rows by date while retaining prior activity in runn
     if (text.includes('FROM auth_sessions')) return { rows: [{}], rowCount: 1 };
     if (text.includes('FROM branches b')) return { rows: [{ id: branchId }], rowCount: 1 };
     reportQuery = { text, values };
-    return { rows: [{ balance: '125.0000' }], rowCount: 1 };
+    return {
+      rows: [{
+        accountId: 'account-a',
+        balance: '125.0000',
+        totalCount: 1,
+        periodNetChange: '25.0000',
+      }],
+      rowCount: 1,
+    };
   };
 
-  const rows = await finance.getFinanceReport(request({ report: 'general-ledger' }, {
+  const report = await finance.getFinanceReport(request({ report: 'general-ledger' }, {
     from: '2026-03-01',
     to: '2026-03-31',
     branchId,
     accountId: 'account-a',
     costCenter: 'Retail',
   }));
-  assert.equal(rows[0].balance, '125.0000');
+  assert.equal(report.data[0].balance, '125.0000');
+  assert.equal(report.total, 1);
+  assert.equal(report.period_net_change, '25.0000');
   assert.match(reportQuery.text, /WITH ledger AS/);
   assert.match(reportQuery.text, /SELECT \* FROM ledger\s+WHERE \(\$2::date IS NULL OR date >= \$2\)/);
-  assert.deepEqual(reportQuery.values, ['org-a', '2026-03-01', '2026-03-31', [branchId], 'account-a', 'Retail']);
+  assert.match(reportQuery.text, /LIMIT \$7 OFFSET \$8/);
+  assert.deepEqual(reportQuery.values, [
+    'org-a',
+    '2026-03-01',
+    '2026-03-31',
+    [branchId],
+    'account-a',
+    'Retail',
+    100,
+    0,
+  ]);
+});
+
+test('general ledger ignores the global branch header unless a report branch is selected', async () => {
+  let reportQuery;
+  pool.query = async (sql, values) => {
+    const text = typeof sql === 'string' ? sql : sql.text;
+    if (text.includes('FROM auth_sessions')) return { rows: [{}], rowCount: 1 };
+    reportQuery = { text, values };
+    return { rows: [{ accountId: null, totalCount: 0, periodNetChange: '0' }], rowCount: 1 };
+  };
+
+  const report = await finance.getFinanceReport(
+    request({ report: 'general-ledger' }, {}, {}, token, branchId),
+  );
+  assert.deepEqual(report, { data: [], total: 0, period_net_change: '0' });
+  assert.deepEqual(reportQuery.values, ['org-a', null, null, null, null, null, 100, 0]);
+});
+
+test('general ledger rejects invalid pagination parameters', async () => {
+  pool.query = async (sql) => {
+    const text = typeof sql === 'string' ? sql : sql.text;
+    if (text.includes('FROM auth_sessions')) return { rows: [{}], rowCount: 1 };
+    throw new Error(`Unexpected report query: ${text}`);
+  };
+
+  await assert.rejects(
+    finance.getFinanceReport(request({ report: 'general-ledger' }, { limit: '0' })),
+    /Limit must be between 1 and 500/,
+  );
 });
 
 test('finance report cost-center filter rejects oversized input', async () => {

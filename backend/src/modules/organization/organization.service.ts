@@ -44,23 +44,24 @@ function normalize(payload: OrganizationUpdatePayload): OrganizationUpdatePayloa
   };
 }
 
-export async function getOrganizationById(id: string): Promise<Organization | null> {
-  return getOrganizationByIdRepo(id);
+export async function getOrganizationById(id: string, organizationId: string): Promise<Organization | null> {
+  return getOrganizationByIdRepo(id, organizationId);
 }
 
 export async function getLatestOrganization(): Promise<Organization | null> {
   return getLatestOrganizationRepo();
 }
 
-export async function listOrganizations(): Promise<OrganizationSummary[]> {
-  return listOrganizationsRepo();
+export async function listOrganizations(organizationId: string): Promise<OrganizationSummary[]> {
+  return listOrganizationsRepo(organizationId);
 }
 
 export async function updateOrganization(
   id: string,
-  payload: OrganizationUpdatePayload
+  payload: OrganizationUpdatePayload,
+  organizationId: string
 ): Promise<Organization | null> {
-  return updateOrganizationRepo(id, normalize(payload));
+  return updateOrganizationRepo(id, normalize(payload), organizationId);
 }
 
 export async function listOrganizationDocuments(organizationId: string): Promise<OrganizationDocument[]> {

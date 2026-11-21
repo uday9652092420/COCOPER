@@ -21,14 +21,14 @@ interface RoleParams {
   id: string;
 }
 
-function resolveOrganizationId(req: Request<any>): string | undefined {
-  return (req.query.organizationId as string | undefined) || req.header('x-organization-id');
+function resolveOrganizationId(req: Request<any>): string {
+  const organizationId = req.header('x-organization-id');
+  if (!organizationId) throw new AppError('Organization ID is required', 400);
+  return organizationId;
 }
 
 function requireOrganizationId(req: Request<any>): string {
-  const organizationId = resolveOrganizationId(req);
-  if (!organizationId) throw new AppError('Organization ID is required', 400);
-  return organizationId;
+  return resolveOrganizationId(req);
 }
 
 export async function listPermissionsHandler(
@@ -123,7 +123,8 @@ export async function getRolePermissionsHandler(
   next: NextFunction
 ) {
   try {
-    const codes = await getRolePermissionsService(req.params.id);
+    const codes = await getRolePermissionsService(req.params.id, requireOrganizationId(req));
+    if (!codes) return next(new AppError('Role not found', 404));
     return res.status(200).json(codes);
   } catch (error) {
     return next(new AppError('Failed to retrieve role permissions', 500, { cause: error }));
@@ -137,7 +138,8 @@ export async function setRolePermissionsHandler(
 ) {
   try {
     const codes = Array.isArray(req.body?.permissions) ? req.body.permissions : [];
-    const updated = await setRolePermissionsService(req.params.id, codes);
+    const updated = await setRolePermissionsService(req.params.id, codes, requireOrganizationId(req));
+    if (!updated) return next(new AppError('Role not found', 404));
     return res.status(200).json(updated);
   } catch (error) {
     return next(new AppError('Failed to update role permissions', 500, { cause: error }));

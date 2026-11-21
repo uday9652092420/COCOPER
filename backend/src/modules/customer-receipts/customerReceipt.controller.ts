@@ -1,5 +1,20 @@
 import type { Request, Response } from 'express';
-import { approveCustomerReceiptService, createCustomerReceiptService, deleteCustomerReceiptService, getCumulativeCustomerReceiptSummaryService, getCustomerReceiptsByCustomerService, getCustomerReceiptsService, getNextCustomerReceiptNoService, updateCustomerReceiptService } from './customerReceipt.service.js';
+import {
+  approveCustomerReceiptService,
+  approveSupplierReceiptService,
+  createCustomerReceiptService,
+  createSupplierReceiptService,
+  deleteCustomerReceiptService,
+  deleteSupplierReceiptService,
+  getCumulativeCustomerReceiptSummaryService,
+  getCustomerReceiptsByCustomerService,
+  getCustomerReceiptsService,
+  getNextCustomerReceiptNoService,
+  getNextSupplierReceiptNoService,
+  listSupplierReceiptsService,
+  updateCustomerReceiptService,
+  updateSupplierReceiptService,
+} from './customerReceipt.service.js';
 import { AppError } from '../../utils/AppError.js';
 
 function handleReceiptError(
@@ -88,5 +103,59 @@ export async function getCumulativeCustomerReceiptSummaryHandler(req: Request, r
     res.json({ success: true, data });
   } catch (error: unknown) {
     handleReceiptError(res, error, 'Unable to load cumulative customer receipt summary.');
+  }
+}
+
+export async function listSupplierReceiptsHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await listSupplierReceiptsService(req);
+    res.json({ success: true, data });
+  } catch (error: unknown) {
+    handleReceiptError(res, error, 'Unable to load supplier receipts.');
+  }
+}
+
+export async function getNextSupplierReceiptNoHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await getNextSupplierReceiptNoService(req);
+    res.json({ success: true, data });
+  } catch (error: unknown) {
+    handleReceiptError(res, error, 'Unable to generate next supplier receipt number.');
+  }
+}
+
+export async function createSupplierReceiptHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await createSupplierReceiptService(req);
+    res.status(201).json({ success: true, data });
+  } catch (error: unknown) {
+    handleReceiptError(res, error, 'Unable to save supplier receipt.');
+  }
+}
+
+export async function updateSupplierReceiptHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await updateSupplierReceiptService(req);
+    res.json({ success: true, data });
+  } catch (error: unknown) {
+    handleReceiptError(res, error, 'Unable to update supplier receipt.');
+  }
+}
+
+export async function approveSupplierReceiptHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await approveSupplierReceiptService(req);
+    res.json({ success: true, data });
+  } catch (error: unknown) {
+    handleReceiptError(res, error, 'Unable to approve supplier receipt.');
+  }
+}
+
+export async function deleteSupplierReceiptHandler(req: Request, res: Response): Promise<void> {
+  try {
+    await deleteSupplierReceiptService(req);
+    res.json({ success: true, message: 'Supplier receipt deleted successfully.' });
+  } catch (error: unknown) {
+    handleReceiptError(res, error, 'Unable to delete supplier receipt.');
   }
 }

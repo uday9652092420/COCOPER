@@ -18,10 +18,7 @@ import {
 } from "../finance/finance.service.js";
 
 function resolveOrganizationId(req: Request): string | undefined {
-  return (
-    (req.query.organizationId as string | undefined) ||
-    req.header("x-organization-id")
-  );
+  return req.header("x-organization-id");
 }
 
 export async function listPurchaseInvoicesHandler(

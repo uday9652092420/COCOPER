@@ -6,11 +6,11 @@ import { getNextScopedCode } from "../../utils/codeGenerator.js";
  * Generate Next Item Code (organization-scoped).
  * Example: items for "Maiprosoft" org -> MI-01, MI-02, ...
  */
-export async function getNextItemCodeRepo(organizationId?: string | null): Promise<string> {
+export async function getNextItemCodeRepo(organizationId: string): Promise<string> {
   return getNextScopedCode({
     table: "items",
     scopeColumn: "organization_id",
-    scopeId: organizationId ?? null,
+    scopeId: organizationId,
     scopeLabelTable: "organizations",
     scopeLabelColumn: "organization_name",
     moduleLetter: "I",
@@ -25,12 +25,16 @@ export async function getNextItemCodeRepo(organizationId?: string | null): Promi
 export async function createItemRepo(
   payload: ItemCreateDTO
 ): Promise<Item> {
+  if (!payload.organization_id) {
+    throw new Error("Organization is required to create an item");
+  }
+
   const id = payload.id || `IT-${Date.now()}`;
 
   const itemCode =
     payload.code && payload.code.trim() !== ""
       ? payload.code
-      : await getNextItemCodeRepo(payload.organization_id ?? null);
+      : await getNextItemCodeRepo(payload.organization_id);
 
   const values = [
     id,
@@ -90,17 +94,7 @@ export async function createItemRepo(
 /**
  * List Items (organization-scoped)
  */
-export async function listItemsRepo(organizationId?: string | null): Promise<Item[]> {
-  const params: string[] = [];
-  const conditions: string[] = [];
-
-  if (organizationId) {
-    params.push(organizationId);
-    conditions.push(`organization_id = $${params.length}`);
-  }
-
-  const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
-
+export async function listItemsRepo(organizationId: string): Promise<Item[]> {
   const { rows } = await pool.query(
     `
     SELECT
@@ -115,10 +109,10 @@ export async function listItemsRepo(organizationId?: string | null): Promise<Ite
       branch_wise_stock,
       created_at
     FROM items
-    ${where}
+    WHERE organization_id = $1
     ORDER BY created_at DESC
     `,
-    params
+    [organizationId]
   );
 
   return rows;
@@ -128,7 +122,8 @@ export async function listItemsRepo(organizationId?: string | null): Promise<Ite
  * Get Item By Id
  */
 export async function getItemByIdRepo(
-  id: string
+  id: string,
+  organizationId: string,
 ): Promise<Item | null> {
   const { rows } = await pool.query(
     `
@@ -144,9 +139,9 @@ export async function getItemByIdRepo(
       branch_wise_stock,
       created_at
     FROM items
-    WHERE id=$1
+    WHERE id=$1 AND organization_id=$2
     `,
-    [id]
+    [id, organizationId]
   );
 
   return rows[0] ?? null;
@@ -157,7 +152,8 @@ export async function getItemByIdRepo(
  */
 export async function updateItemRepo(
   id: string,
-  payload: ItemCreateDTO
+  payload: ItemCreateDTO,
+  organizationId: string,
 ): Promise<Item | null> {
   const { rows } = await pool.query(
     `
@@ -169,7 +165,7 @@ export async function updateItemRepo(
       uom=$5,
       status=$6,
       branch_wise_stock=$7
-    WHERE id=$1
+    WHERE id=$1 AND organization_id=$8
     RETURNING
       id,
       code,
@@ -190,6 +186,7 @@ export async function updateItemRepo(
       payload.uom ?? null,
       payload.status ?? "Active",
       payload.branch_wise_stock ?? 0,
+      organizationId,
     ]
   );
 
@@ -201,7 +198,8 @@ export async function updateItemRepo(
  * (Add reference tables later)
  */
 export async function checkItemUsageRepo(
-  id: string
+  id: string,
+  _organizationId: string,
 ): Promise<string[]> {
   const usedIn: string[] = [];
 
@@ -245,15 +243,16 @@ export async function checkItemUsageRepo(
  * Delete Item
  */
 export async function deleteItemRepo(
-  id: string
+  id: string,
+  organizationId: string,
 ): Promise<{ message: string }> {
   const result = await pool.query(
     `
     DELETE FROM items
-    WHERE id=$1
+    WHERE id=$1 AND organization_id=$2
     RETURNING *
     `,
-    [id]
+    [id, organizationId]
   );
 
   if (result.rowCount === 0) {

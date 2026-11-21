@@ -29,21 +29,23 @@ import mobileRoutes from "../modules/mobile/mobile.routes.js";
 import resourcesRoutes from "../modules/resources/resources.routes.js";
 import financeRoutes from "../modules/finance/finance.routes.js";
 import { requireMobileAppCapability } from '../middleware/mobileAppCapability.js';
+import { requireOrganizationScope } from '../utils/requestScope.js';
 
 const router = Router();
 
 router.use(requireMobileAppCapability);
 
 router.use('/health', healthRoutes);
-router.use('/warehouses', warehouseRoutes);
-router.use("/items", itemRoutes);
-router.use("/gunny-bags", gunnyBagRoutes);
-router.use("/suppliers", supplierRoutes);
-router.use("/customers", customerRoutes);
-router.use("/customer-receipts", customerReceiptRoutes);
-router.use( "/labour-staff",labourStaffRoutes);
+router.use('/warehouses', requireOrganizationScope, warehouseRoutes);
+router.use("/items", requireOrganizationScope, itemRoutes);
+router.use("/gunny-bags", requireOrganizationScope, gunnyBagRoutes);
+router.use("/suppliers", requireOrganizationScope, supplierRoutes);
+router.use("/customers", requireOrganizationScope, customerRoutes);
+router.use("/customer-receipts", requireOrganizationScope, customerReceiptRoutes);
+router.use( "/labour-staff", requireOrganizationScope, labourStaffRoutes);
 router.use(
   "/bag-purchases",
+  requireOrganizationScope,
   bagPurchaseRoutes
 );
 router.use(
@@ -56,18 +58,22 @@ router.use(
 );
 router.use(
   "/organizations",
+  requireOrganizationScope,
   organizationRoutes
 );
 router.use(
   "/roles",
+  requireOrganizationScope,
   rolesRoutes
 );
 router.use(
   "/branches",
+  requireOrganizationScope,
   branchesRoutes
 );
 router.use(
   "/users",
+  requireOrganizationScope,
   usersRoutes
 );
 router.use(
@@ -76,24 +82,27 @@ router.use(
 );
 router.use(
   "/purchase-orders",
+  requireOrganizationScope,
   purchaseOrderRoutes
 );
 router.use(
   "/purchase-invoices",
+  requireOrganizationScope,
   purchaseInvoiceRoutes
 );
 router.use(
   "/sales-orders",
+  requireOrganizationScope,
   salesOrderRoutes
 );
-router.use("/direct-sales", directSaleRoutes);
-router.use("/supplier-payments", supplierPaymentRoutes);
-router.use("/accounts-payable/payments", accountsPayablePaymentRoutes);
-router.use("/labour-attendance", labourAttendanceRoutes);
-router.use("/loading-dispatch", loadingDispatchRoutes);
-router.use("/cash-bank-expenses", cashBankExpenseRoutes);
-router.use("/profit-loss", profitLossRoutes);
-router.use("/mobile", mobileRoutes);
-router.use("/resources", resourcesRoutes);
-router.use("/finance", financeRoutes);
+router.use("/direct-sales", requireOrganizationScope, directSaleRoutes);
+router.use("/supplier-payments", requireOrganizationScope, supplierPaymentRoutes);
+router.use("/accounts-payable/payments", requireOrganizationScope, accountsPayablePaymentRoutes);
+router.use("/labour-attendance", requireOrganizationScope, labourAttendanceRoutes);
+router.use("/loading-dispatch", requireOrganizationScope, loadingDispatchRoutes);
+router.use("/cash-bank-expenses", requireOrganizationScope, cashBankExpenseRoutes);
+router.use("/profit-loss", requireOrganizationScope, profitLossRoutes);
+router.use("/mobile", requireOrganizationScope, mobileRoutes);
+router.use("/resources", requireOrganizationScope, resourcesRoutes);
+router.use("/finance", requireOrganizationScope, financeRoutes);
 export default router;

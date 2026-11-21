@@ -20,7 +20,7 @@ import { useTranslation } from '../../i18n/useTranslation'
 import { useAuth } from '../../context/AuthContext'
 import { useUserPermissions } from '../../hooks/useUserPermissions'
 import { useGlobalSearchTarget } from '../../hooks/useGlobalSearchTarget'
-import { isSystemFinanceAccount } from '@/utils/financeAccounts'
+import { isDefaultFinanceChartAccount, isSystemFinanceAccount } from '@/utils/financeAccounts'
 import { useChartOfAccountsStore, type AccountType } from '../../stores/chartOfAccountsStore'
 import type { BusinessUnitData } from '../../services/businessUnitsApi'
 import { loadBusinessUnitsForUser } from '../../services/userScopedUnitsLoader'
@@ -142,6 +142,7 @@ export default function ChartOfAccountsPage() {
 
   const filteredAccounts = accounts
     .filter(acc =>
+      !isDefaultFinanceChartAccount(acc.code, acc.description) &&
       visibleBusinessUnitIds.has(String(acc.businessUnitId)) &&
       String(acc.businessUnitId) === String(selectedBusinessUnit) &&
       (acc.name.toLowerCase().includes(searchTerm.toLowerCase()) ||

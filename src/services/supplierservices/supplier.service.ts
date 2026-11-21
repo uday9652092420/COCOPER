@@ -187,7 +187,12 @@ export async function getSuppliers(organizationId?: string)
     : ''
   const response = await fetch(
     `${API}/suppliers${query}`,
-    { headers: getOrgHeader() }
+    {
+      headers: {
+        ...getOrgHeader(),
+        ...(organizationId ? { 'x-organization-id': organizationId } : {}),
+      },
+    }
   );
 
 

@@ -110,8 +110,9 @@ export async function getBagPurchase(
 ) {
   try {
     const { id } = req.params;
+    const organizationId = resolveOrganizationId(req);
 
-    if (typeof id !== "string") {
+    if (typeof id !== "string" || !organizationId) {
       return res.status(400).json({
         success: false,
         message: "Bag Purchase ID is required",
@@ -119,7 +120,7 @@ export async function getBagPurchase(
     }
 
     const data =
-      await getBagPurchaseService(id);
+      await getBagPurchaseService(id, organizationId);
 
     return res.json({
       success: true,
@@ -206,8 +207,9 @@ export async function updateBagPurchase(
 ) {
   try {
     const { id } = req.params;
+    const organizationId = resolveOrganizationId(req);
 
-    if (typeof id !== "string") {
+    if (typeof id !== "string" || !organizationId) {
       return res.status(400).json({
         success: false,
         message: "Bag Purchase ID is required",
@@ -219,7 +221,7 @@ export async function updateBagPurchase(
         id,
         {
           ...req.body,
-          organization_id: req.body.organization_id ?? resolveOrganizationId(req) ?? null,
+          organization_id: organizationId,
           branch_id: req.body.branch_id ?? resolveBranchId(req) ?? null,
         }
       );
@@ -262,8 +264,9 @@ export async function deleteBagPurchase(
 ) {
   try {
     const { id } = req.params;
+    const organizationId = resolveOrganizationId(req);
 
-    if (typeof id !== "string") {
+    if (typeof id !== "string" || !organizationId) {
       return res.status(400).json({
         success: false,
         message: "Bag Purchase ID is required",
@@ -271,7 +274,7 @@ export async function deleteBagPurchase(
     }
 
     const data =
-      await deleteBagPurchaseService(id);
+      await deleteBagPurchaseService(id, organizationId);
 
     return res.json({
       success: true,

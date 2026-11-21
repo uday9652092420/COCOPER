@@ -1206,7 +1206,7 @@ const PurchaseInvoicePage: React.FC = () => {
         grandTotal: invoice.grandTotal,
         outstandingAmount: invoice.outstandingAmount ?? invoice.grandTotal,
         status: invoice.status ?? 'Draft',
-        supplierPaymentReceiptStatus: invoice.supplierPaymentReceiptStatus ?? true,
+        supplierPaymentReceiptStatus: invoice.supplierPaymentReceiptStatus ?? false,
         lines: invoice.lines.map((l) => ({
           id: l.id,
           itemId: l.itemId,

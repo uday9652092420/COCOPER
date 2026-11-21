@@ -388,13 +388,8 @@ function getGunnyBagId(
 export async function getBagPurchasesRepo(organizationId?: string | null, branchId?: string | null): Promise<
   BagPurchaseResponse[]
 > {
-  const params: string[] = [];
-  const conditions: string[] = [];
-
-  if (organizationId) {
-    params.push(organizationId);
-    conditions.push(`(bp.organization_id = $${params.length})`);
-  }
+  const params: Array<string | null> = [organizationId ?? null];
+  const conditions = ["bp.organization_id = $1"];
 
   if (branchId) {
     params.push(branchId);
@@ -425,6 +420,7 @@ export async function getBagPurchasesRepo(organizationId?: string | null, branch
 
         LEFT JOIN suppliers s
           ON s.id = bp.supplier_id
+         AND s.organization_id = bp.organization_id
 
         ${where}
 
@@ -463,7 +459,8 @@ export async function getBagPurchasesRepo(organizationId?: string | null, branch
  * ============================================================
  */
 export async function getBagPurchaseRepo(
-  id: string
+  id: string,
+  organizationId: string
 ): Promise<BagPurchaseResponse | null> {
   const result =
     await pool.query<BagPurchaseDbRow>(
@@ -487,12 +484,13 @@ export async function getBagPurchaseRepo(
 
         LEFT JOIN suppliers s
           ON s.id = bp.supplier_id
+         AND s.organization_id = bp.organization_id
 
-        WHERE bp.id = $1
+        WHERE bp.id = $1 AND bp.organization_id = $2
 
         LIMIT 1
       `,
-      [id]
+      [id, organizationId]
     );
 
   if (!result.rows.length) {
@@ -553,7 +551,8 @@ async function increaseGunnyBagStock(
   gunnyBagId: string,
   bharthi: number | string | null | undefined,
   quantity: number,
-  branchId?: string | null
+  branchId: string | null | undefined,
+  organizationId: string,
 ): Promise<void> {
   if (!gunnyBagId) {
     throw new Error(
@@ -579,10 +578,10 @@ async function increaseGunnyBagStock(
         name,
         opening_stock
       FROM gunny_bags
-      WHERE id = $1
+      WHERE id = $1 AND organization_id = $2
       FOR UPDATE
     `,
-    [gunnyBagId]
+    [gunnyBagId, organizationId]
   );
 
   if (!bagResult.rows.length) {
@@ -601,11 +600,12 @@ async function increaseGunnyBagStock(
       UPDATE gunny_bags
       SET opening_stock =
         COALESCE(opening_stock, 0) + $1
-      WHERE id = $2
+      WHERE id = $2 AND organization_id = $3
     `,
     [
       quantity,
       gunnyBagId,
+      organizationId,
     ]
   );
 
@@ -614,7 +614,7 @@ async function increaseGunnyBagStock(
     gunnyBagId,
     branchId,
     quantity,
-    bagResult.rows[0].organization_id
+    organizationId
   );
 
   /**
@@ -759,7 +759,8 @@ async function decreaseGunnyBagStock(
   gunnyBagId: string,
   bharthi: number | string | null | undefined,
   quantity: number,
-  branchId?: string | null
+  branchId: string | null | undefined,
+  organizationId: string,
 ): Promise<void> {
   if (!gunnyBagId) {
     throw new Error(
@@ -784,10 +785,10 @@ async function decreaseGunnyBagStock(
         branch_id,
         opening_stock
       FROM gunny_bags
-      WHERE id = $1
+      WHERE id = $1 AND organization_id = $2
       FOR UPDATE
     `,
-    [gunnyBagId]
+    [gunnyBagId, organizationId]
   );
 
   if (!bagResult.rows.length) {
@@ -817,11 +818,12 @@ async function decreaseGunnyBagStock(
       UPDATE gunny_bags
       SET opening_stock =
         COALESCE(opening_stock, 0) - $1
-      WHERE id = $2
+      WHERE id = $2 AND organization_id = $3
     `,
     [
       quantity,
       gunnyBagId,
+      organizationId,
     ]
   );
 
@@ -830,7 +832,7 @@ async function decreaseGunnyBagStock(
     gunnyBagId,
     branchId,
     -quantity,
-    bagResult.rows[0].organization_id,
+    organizationId,
     bagResult.rows[0].branch_id,
     currentStock
   );
@@ -1115,7 +1117,8 @@ await increaseGunnyBagStock(
   getGunnyBagId(line),
   line.bharthi,
   quantity,
-  payload.branch_id
+  payload.branch_id,
+  payload.organization_id ?? ""
 );
     }
 
@@ -1126,9 +1129,7 @@ await increaseGunnyBagStock(
     /**
      * Return the newly created purchase.
      */
-    return getBagPurchaseRepo(
-      purchaseId
-    );
+    return getBagPurchaseRepo(purchaseId, payload.organization_id ?? "");
   } catch (error) {
     await client.query(
       "ROLLBACK"
@@ -1149,6 +1150,9 @@ export async function updateBagPurchaseRepo(
   id: string,
   payload: BagPurchaseCreatePayload
 ): Promise<BagPurchaseResponse | null> {
+  if (!payload.organization_id) {
+    throw new Error("Organization is required to update Bag Purchase");
+  }
   const client = await pool.connect();
 
   try {
@@ -1164,10 +1168,10 @@ export async function updateBagPurchaseRepo(
         `
           SELECT id, branch_id
           FROM bag_purchases
-          WHERE id = $1
+          WHERE id = $1 AND organization_id = $2
           LIMIT 1
         `,
-        [id]
+        [id, payload.organization_id]
       );
 
     if (!existingPurchase.rows.length) {
@@ -1214,7 +1218,8 @@ export async function updateBagPurchaseRepo(
         ).trim(),
         oldLine.bharthi,
         toNumber(oldLine.quantity),
-        existingPurchase.rows[0].branch_id
+        existingPurchase.rows[0].branch_id,
+        payload.organization_id
       );
     }
 
@@ -1251,7 +1256,7 @@ export async function updateBagPurchaseRepo(
           total_amount = $4,
           organization_id = $5,
           branch_id = $6
-        WHERE id = $7
+        WHERE id = $7 AND organization_id = $8
       `,
       [
         payload.purchase_date,
@@ -1261,6 +1266,7 @@ export async function updateBagPurchaseRepo(
         payload.organization_id ?? null,
         payload.branch_id ?? null,
         id,
+        payload.organization_id,
       ]
     );
 
@@ -1343,13 +1349,14 @@ export async function updateBagPurchaseRepo(
         gunnyBagId,
         line.bharthi,
         quantity,
-        payload.branch_id
+        payload.branch_id,
+        payload.organization_id
       );
     }
 
     await client.query("COMMIT");
 
-    return getBagPurchaseRepo(id);
+    return getBagPurchaseRepo(id, payload.organization_id);
   } catch (error) {
     await client.query("ROLLBACK");
 
@@ -1365,7 +1372,8 @@ export async function updateBagPurchaseRepo(
  * ============================================================
  */
 export async function deleteBagPurchaseRepo(
-  id: string
+  id: string,
+  organizationId: string
 ): Promise<{
   message: string;
 }> {
@@ -1384,10 +1392,10 @@ export async function deleteBagPurchaseRepo(
         `
           SELECT id, branch_id
           FROM bag_purchases
-          WHERE id = $1
+          WHERE id = $1 AND organization_id = $2
           LIMIT 1
         `,
-        [id]
+        [id, organizationId]
       );
 
     if (!existing.rows.length) {
@@ -1433,7 +1441,8 @@ export async function deleteBagPurchaseRepo(
         ).trim(),
         line.bharthi,
         toNumber(line.quantity),
-        existing.rows[0].branch_id
+        existing.rows[0].branch_id,
+        organizationId
       );
     }
 
@@ -1458,9 +1467,9 @@ export async function deleteBagPurchaseRepo(
     await client.query(
       `
         DELETE FROM bag_purchases
-        WHERE id = $1
+        WHERE id = $1 AND organization_id = $2
       `,
-      [id]
+      [id, organizationId]
     );
 
     await client.query("COMMIT");
@@ -1483,7 +1492,7 @@ async function adjustGunnyBagBranchStock(
   gunnyBagId: string,
   branchId: string | null | undefined,
   delta: number,
-  organizationId?: string | null,
+  organizationId: string,
   legacyBranchId?: string | null,
   legacyOpeningStock = 0
 ): Promise<void> {
@@ -1495,10 +1504,10 @@ async function adjustGunnyBagBranchStock(
     `
       SELECT stock
       FROM gunny_bag_branch_stock
-      WHERE gunny_bag_id = $1 AND branch_id = $2
+      WHERE gunny_bag_id = $1 AND branch_id = $2 AND organization_id = $3
       FOR UPDATE
     `,
-    [gunnyBagId, branchId]
+    [gunnyBagId, branchId, organizationId]
   );
 
   const currentStock = result.rows.length
@@ -1514,8 +1523,8 @@ async function adjustGunnyBagBranchStock(
 
   if (result.rows.length) {
     await client.query(
-      `UPDATE gunny_bag_branch_stock SET stock = $1, updated_at = NOW() WHERE gunny_bag_id = $2 AND branch_id = $3`,
-      [nextStock, gunnyBagId, branchId]
+      `UPDATE gunny_bag_branch_stock SET stock = $1, updated_at = NOW() WHERE gunny_bag_id = $2 AND branch_id = $3 AND organization_id = $4`,
+      [nextStock, gunnyBagId, branchId, organizationId]
     );
   } else {
     await client.query(
@@ -1524,7 +1533,7 @@ async function adjustGunnyBagBranchStock(
           (id, organization_id, gunny_bag_id, branch_id, stock)
         VALUES ($1, $2, $3, $4, $5)
       `,
-      [randomUUID(), organizationId ?? null, gunnyBagId, branchId, nextStock]
+      [randomUUID(), organizationId, gunnyBagId, branchId, nextStock]
     );
   }
 }

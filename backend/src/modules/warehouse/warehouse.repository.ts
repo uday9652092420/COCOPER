@@ -4,14 +4,14 @@ import { WarehouseCreateDTO, Warehouse } from './warehouse.types.js';
 
 
 
-export async function getNextWarehouseCodeRepo(): Promise<string> {
+export async function getNextWarehouseCodeRepo(organizationId: string): Promise<string> {
   const { rows } = await pool.query(`
     SELECT code
     FROM warehouses
-    WHERE code LIKE 'WH-%'
+    WHERE organization_id = $1 AND code LIKE 'WH-%'
     ORDER BY CAST(SUBSTRING(code FROM 4) AS INTEGER) DESC
     LIMIT 1
-  `);
+  `, [organizationId]);
 
   if (rows.length === 0) {
     return "WH-1";
@@ -24,11 +24,14 @@ export async function getNextWarehouseCodeRepo(): Promise<string> {
   return `WH-${lastNumber + 1}`;
 }
 export async function createWarehouseRepo(payload: WarehouseCreateDTO): Promise<Warehouse> {
+  if (!payload.organization_id) {
+    throw new Error('Organization is required to create a warehouse');
+  }
   const id = payload.id || `WH-${Date.now()}`;
- const warehouseCode =
-  payload.code && payload.code.trim() !== ""
-    ? payload.code
-    : await getNextWarehouseCodeRepo();
+  const warehouseCode =
+    payload.code && payload.code.trim() !== ""
+      ? payload.code
+      : await getNextWarehouseCodeRepo(payload.organization_id);
 
 const values = [
     id,
@@ -38,7 +41,7 @@ const values = [
     payload.manager ?? null,
     payload.contact_number ?? null,
     payload.status ?? 'Active',
-    payload.organization_id ?? null,
+    payload.organization_id,
   ];
 
   const { rows } = await pool.query(
@@ -51,32 +54,27 @@ const values = [
   return rows[0];
 }
 
-export async function getWarehouseByIdRepo(id: string): Promise<Warehouse | null> {
+export async function getWarehouseByIdRepo(id: string, organizationId: string): Promise<Warehouse | null> {
   const { rows } = await pool.query(
-    `SELECT id, code, name, address, manager, contact_number, status, organization_id, created_at FROM warehouses WHERE id = $1`,
-    [id],
+    `SELECT id, code, name, address, manager, contact_number, status, organization_id, created_at
+     FROM warehouses WHERE id = $1 AND organization_id = $2`,
+    [id, organizationId],
   );
   return rows[0] ?? null;
 }
 
-export async function listWarehousesRepo(organizationId?: string | null): Promise<Warehouse[]> {
-  const params: string[] = [];
-  let where = '';
-
-  if (organizationId) {
-    params.push(organizationId);
-    where = 'WHERE organization_id = $1 OR organization_id IS NULL';
-  }
-
+export async function listWarehousesRepo(organizationId: string): Promise<Warehouse[]> {
   const { rows } = await pool.query(
-    `SELECT id, code, name, address, manager, contact_number, status, organization_id, created_at FROM warehouses ${where} ORDER BY created_at DESC`,
-    params,
+    `SELECT id, code, name, address, manager, contact_number, status, organization_id, created_at
+     FROM warehouses WHERE organization_id = $1 ORDER BY created_at DESC`,
+    [organizationId],
   );
   return rows;
 }
 export async function updateWarehouseRepo(
   id: string,
-  payload: WarehouseCreateDTO
+  payload: WarehouseCreateDTO,
+  organizationId: string,
 ): Promise<Warehouse | null> {
   const { rows } = await pool.query(
     `
@@ -88,7 +86,7 @@ export async function updateWarehouseRepo(
       manager = $5,
       contact_number = $6,
       status = $7
-    WHERE id = $1
+    WHERE id = $1 AND organization_id = $8
     RETURNING
       id,
       code,
@@ -108,12 +106,13 @@ export async function updateWarehouseRepo(
       payload.manager ?? null,
       payload.contact_number ?? null,
       payload.status ?? "Active",
+      organizationId,
     ]
   );
 
   return rows[0] ?? null;
 }
-export async function checkWarehouseUsageRepo(id: string) {
+export async function checkWarehouseUsageRepo(id: string, organizationId: string) {
   const usedIn: string[] = [];
 
   // Get warehouse code from warehouse id
@@ -121,9 +120,9 @@ export async function checkWarehouseUsageRepo(id: string) {
     `
     SELECT code
     FROM warehouses
-    WHERE id = $1
+    WHERE id = $1 AND organization_id = $2
     `,
-    [id]
+    [id, organizationId]
   );
 
   if (warehouseResult.rowCount === 0) {
@@ -137,10 +136,10 @@ export async function checkWarehouseUsageRepo(id: string) {
     `
     SELECT 1
     FROM loading_dispatch
-    WHERE warehouse_id = $1
+    WHERE warehouse_id = $1 AND organization_id = $2
     LIMIT 1
     `,
-    [warehouseCode]
+    [warehouseCode, organizationId]
   );
 
   if (loadingDispatch.rowCount && loadingDispatch.rowCount > 0) {
@@ -149,18 +148,18 @@ export async function checkWarehouseUsageRepo(id: string) {
 
   return usedIn;
 }
-export async function deleteWarehouseRepo(id:string){
+export async function deleteWarehouseRepo(id: string, organizationId: string) {
 
     const result=await pool.query(
 
     `
     DELETE
     FROM warehouses
-    WHERE id=$1
+    WHERE id=$1 AND organization_id=$2
     RETURNING *
     `,
 
-    [id]
+    [id, organizationId]
 
     );
 

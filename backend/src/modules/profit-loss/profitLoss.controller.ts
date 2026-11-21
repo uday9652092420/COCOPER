@@ -1,5 +1,4 @@
 import type { Request, Response } from 'express';
-import { verifyAuthToken } from '../auth/auth.token.js';
 import { getProfitLossStockSnapshot } from './profitLoss.repository.js';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -13,10 +12,11 @@ export async function getProfitLossStockSnapshotHandler(req: Request, res: Respo
   }
 
   try {
-    const authorization = req.header('authorization') ?? '';
-    const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
-    const claims = token ? await verifyAuthToken(token) : null;
-    const organizationId = req.header('x-organization-id') ?? claims?.organizationId ?? null;
+    const organizationId = req.header('x-organization-id');
+    if (!organizationId) {
+      res.status(400).json({ success: false, message: 'Organization ID is required.' });
+      return;
+    }
     const snapshot = await getProfitLossStockSnapshot(fromDate, toDate, organizationId);
     res.json({ success: true, data: snapshot });
   } catch (error: any) {

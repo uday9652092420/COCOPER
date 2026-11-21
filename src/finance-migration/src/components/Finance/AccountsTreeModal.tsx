@@ -24,7 +24,7 @@ import {
 } from '../../services/chartOfAccountsApi'
 import type { BusinessUnitData } from '../../services/businessUnitsApi'
 import { loadBusinessUnitsForUser } from '../../services/userScopedUnitsLoader'
-import { isSystemFinanceAccount } from '@/utils/financeAccounts'
+import { isDefaultFinanceChartAccount, isSystemFinanceAccount } from '@/utils/financeAccounts'
 
 import { useLockBodyScroll } from '../../hooks/useLockBodyScroll'
 
@@ -406,6 +406,7 @@ export default function AccountsTreeModal({ open, onClose, onCreateAccount, crea
 
   const scopedAccounts = useMemo(
     () => treeAccounts.filter((account) =>
+      !isDefaultFinanceChartAccount(account.code, account.description) &&
       visibleBusinessUnitIds.has(String(account.businessUnitId || ''))
     ),
     [treeAccounts, visibleBusinessUnitIds]

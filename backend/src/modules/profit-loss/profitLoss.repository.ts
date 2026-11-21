@@ -10,7 +10,7 @@ export interface ProfitLossStockSnapshot {
 export async function getProfitLossStockSnapshot(
   fromDate: string,
   toDate: string,
-  organizationId: string | null,
+  organizationId: string,
 ): Promise<ProfitLossStockSnapshot> {
   const { rows } = await pool.query(
     `WITH scoped_ledger AS (
@@ -18,12 +18,12 @@ export async function getProfitLossStockSnapshot(
               rate, stock_type,
               COALESCE(in_quantity_stock, 0) - COALESCE(out_quantity_stock, 0) AS net_quantity
        FROM item_stock_ledger
-       WHERE ($3::uuid IS NULL OR organization_id = $3::uuid)
+       WHERE organization_id = $3::uuid
      ),
      scoped_stock AS (
        SELECT organization_id, branch_id, item_id, stock, base_cost
        FROM item_branch_stock
-       WHERE ($3::uuid IS NULL OR organization_id = $3::uuid)
+       WHERE organization_id = $3::uuid
      ),
      ledger_balances AS (
        SELECT organization_id, branch_id, item_id,

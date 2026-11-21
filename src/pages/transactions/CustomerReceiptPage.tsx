@@ -9,20 +9,28 @@ import { DataGrid, type ColumnDef } from '../../components/common/DataGrid'
 import { ConfirmDialog } from '../../components/common/ConfirmDialog'
 import PaginationControls from '../../components/common/PaginationControls'
 import { API } from '../../config/api'
-import { getOrgHeader } from '../../utils/apiHeaders'
+import { getBranchHeader, getOrgHeader } from '../../utils/apiHeaders'
 import { formatAmount, formatCurrency, formatDate } from '../../utils/format'
 import { getCustomers, type CustomerResponse } from '../../services/customerservices/customer.service'
+import { getSuppliers, type SupplierResponse } from '../../services/supplierservices/supplier.service'
+import { getPurchaseInvoices, type PurchaseInvoiceDTO } from '../../services/purchaseinvoiceservices/purchaseInvoice.service'
+import { getFinanceJournal, type FinanceJournalDetail } from '../../services/finance.service'
 import { usePermissions } from '../../hooks/usePermissions'
 
 interface CustomerReceiptRow {
   id: string
   receipt_no: string
   receipt_date: string
-  customer_id: string
+  party_type?: 'Customer' | 'Supplier'
+  customer_id?: string | null
+  supplier_id?: string | null
   customer_name?: string
+  supplier_name?: string
   invoice_mode: 'Invoice by Invoice' | 'Cumulative' | 'Advance'
   invoice_no?: string | null
   payment_mode: 'Cash' | 'UPI'
+  bank_account_id?: string | null
+  journal_id?: string | null
   amount: number
   approved?: boolean
   remarks?: string | null
@@ -33,10 +41,12 @@ interface CustomerReceiptRow {
 interface CustomerReceiptFormValues {
   receipt_no: string
   receipt_date: string
-  customer_id: string
+  party_type: 'Customer' | 'Supplier'
+  party_id: string
   invoice_mode: 'Invoice by Invoice' | 'Cumulative' | 'Advance'
   invoice_no?: string
   payment_mode: 'Cash' | 'UPI'
+  bank_account_id: string
   amount: number
   attachment?: File[] | null
   remarks?: string
@@ -59,6 +69,13 @@ interface DirectSaleOption {
 
 const CUSTOMER_RECEIPT_PAGE_SIZE = 10
 
+function getTodayIsoDate(): string {
+  const today = new Date()
+  const month = String(today.getMonth() + 1).padStart(2, '0')
+  const day = String(today.getDate()).padStart(2, '0')
+  return `${today.getFullYear()}-${month}-${day}`
+}
+
 function normalizeReceiptNo(value?: string | null): string {
   const raw = (value ?? '').trim()
   if (!raw) return 'RCP-01'
@@ -67,8 +84,16 @@ function normalizeReceiptNo(value?: string | null): string {
   return `RCP-${String(Number(match[2])).padStart(2, '0')}`
 }
 
+function normalizeSupplierReceiptNo(value?: string | null): string {
+  const raw = (value ?? '').trim()
+  if (!raw) return 'SRCP-01'
+  const match = /^(SRCP-?)(\d+)$/i.exec(raw)
+  if (!match) return raw
+  return `SRCP-${String(Number(match[2])).padStart(2, '0')}`
+}
+
 function parseApiDate(input?: string | null): string {
-  if (!input) return new Date().toISOString().slice(0, 10)
+  if (!input) return getTodayIsoDate()
   const isoMatch = /^\d{4}-\d{2}-\d{2}$/.exec(input)
   if (isoMatch) return input
   const match = /^([0-9]{2})[-/]([0-9]{2})[-/]([0-9]{4})$/.exec(input)
@@ -80,7 +105,7 @@ function parseApiDate(input?: string | null): string {
 
 function formatDateForInput(dateValue?: string | null): string {
   const value = parseApiDate(dateValue)
-  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : new Date().toISOString().slice(0, 10)
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : getTodayIsoDate()
 }
 
 function formatDisplayDate(dateValue?: string | null): string {
@@ -170,8 +195,11 @@ const CustomerReceiptPage: React.FC = () => {
   const canApprove = can('customer-receipt', 'approve')
   const canPrint = can('customer-receipt', 'print')
   const canDelete = can('customer-receipt', 'delete')
+  const canViewFinanceJournal = can('finance-transactions', 'read')
   const [records, setRecords] = useState<CustomerReceiptRow[]>([])
   const [customers, setCustomers] = useState<CustomerResponse[]>([])
+  const [suppliers, setSuppliers] = useState<SupplierResponse[]>([])
+  const [supplierInvoices, setSupplierInvoices] = useState<PurchaseInvoiceDTO[]>([])
   const [directSales, setDirectSales] = useState<DirectSaleOption[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
@@ -179,12 +207,15 @@ const CustomerReceiptPage: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<CustomerReceiptRow | null>(null)
   const [viewing, setViewing] = useState(false)
+  const [voucherModalOpen, setVoucherModalOpen] = useState(false)
+  const [voucherLoading, setVoucherLoading] = useState(false)
+  const [receiptVoucher, setReceiptVoucher] = useState<FinanceJournalDetail | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<CustomerReceiptRow | null>(null)
   const [columnChooserOpen, setColumnChooserOpen] = useState(false)
   const [visibleColumnKeys, setVisibleColumnKeys] = useState<string[]>([
     'receipt_no',
     'receipt_date',
-    'customer_id',
+    'party_id',
     'invoice_no',
     'payment_mode',
     'amount',
@@ -206,7 +237,8 @@ const CustomerReceiptPage: React.FC = () => {
   const [attachmentFileInfo, setAttachmentFileInfo] = useState<{ name: string; type: string } | null>(null)
   const [savedAttachments, setSavedAttachments] = useState<{ name: string; data: string }[]>([])
 
-  const watchedCustomerId = watch('customer_id')
+  const watchedCustomerId = watch('party_id')
+  const watchedPartyType = watch('party_type')
   const watchedInvoiceMode = watch('invoice_mode')
   const watchedInvoiceNo = watch('invoice_no')
   const watchedAmount = Number.isFinite(Number(watch('amount'))) ? Number(watch('amount')) : 0
@@ -218,6 +250,12 @@ const CustomerReceiptPage: React.FC = () => {
       : savedAttachments.length > 0
         ? savedAttachments.map((file) => file.name).join(', ')
         : 'No file chosen'
+  const getReceiptPartyName = (receipt: CustomerReceiptRow): string => {
+    if (receipt.party_type === 'Supplier') {
+      return receipt.supplier_name ?? suppliers.find((supplier) => supplier.id === receipt.supplier_id)?.name ?? ''
+    }
+    return receipt.customer_name ?? customers.find((customer) => customer.id === receipt.customer_id)?.name ?? ''
+  }
 
   const handleAttachmentSelection = (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) {
@@ -251,28 +289,42 @@ const CustomerReceiptPage: React.FC = () => {
   async function loadData() {
     try {
       setLoading(true)
-      const [customerList, receiptsResponse, directSalesResponse] = await Promise.all([
+      const [customerList, supplierList, invoiceList, receiptsResponse, supplierReceiptsResponse, directSalesResponse] = await Promise.all([
         getCustomers(),
+        getSuppliers(),
+        getPurchaseInvoices(),
         fetch(`${API}/customer-receipts`, { headers: getOrgHeader() }),
+        fetch(`${API}/customer-receipts/suppliers`, { headers: getOrgHeader() }),
         fetch(`${API}/direct-sales`, { headers: getOrgHeader() }),
       ])
-
       setCustomers(customerList)
+      setSuppliers(supplierList)
+      setSupplierInvoices(invoiceList)
 
       const receiptData = await receiptsResponse.json().catch(() => ({ data: [] }))
+      const supplierReceiptData = await supplierReceiptsResponse.json().catch(() => ({ data: [] }))
       const directSaleData = await directSalesResponse.json().catch(() => [])
 
-      setRecords(Array.isArray(receiptData.data) ? receiptData.data : [])
+      const customerReceipts = Array.isArray(receiptData.data)
+        ? receiptData.data.map((receipt: CustomerReceiptRow) => ({ ...receipt, party_type: 'Customer' as const }))
+        : []
+      const supplierReceipts = Array.isArray(supplierReceiptData.data)
+        ? supplierReceiptData.data.map((receipt: CustomerReceiptRow) => ({ ...receipt, party_type: 'Supplier' as const }))
+        : []
+      setRecords([...customerReceipts, ...supplierReceipts])
       setDirectSales(Array.isArray(directSaleData) ? directSaleData : Array.isArray(directSaleData.data) ? directSaleData.data : [])
     } catch (error) {
       console.error(error)
       toast.error(t('Unable to load customer receipts data.'))
       setRecords([])
       setCustomers([])
+      setSuppliers([])
+      setSupplierInvoices([])
       setDirectSales([])
     } finally {
       setLoading(false)
     }
+
   }
 
   useEffect(() => {
@@ -282,11 +334,10 @@ const CustomerReceiptPage: React.FC = () => {
   const filtered = useMemo(() => {
     const q = search.toLowerCase()
     return records.filter((receipt) => {
-      const customer = customers.find((item) => item.id === receipt.customer_id)
-      const label = `${receipt.receipt_no} ${customer?.name ?? ''}`.toLowerCase()
+      const label = `${receipt.receipt_no} ${getReceiptPartyName(receipt)}`.toLowerCase()
       return !q || label.includes(q)
     })
-  }, [records, customers, search])
+  }, [records, customers, suppliers, search])
 
   useEffect(() => {
     setCurrentPage(1)
@@ -307,9 +358,9 @@ const CustomerReceiptPage: React.FC = () => {
       render: (row) => formatDisplayDate(row.receipt_date),
     },
     {
-      key: 'customer_id',
-      label: t('Customer'),
-      render: (row) => row.customer_name ?? customers.find((customer) => customer.id === row.customer_id)?.name ?? '',
+      key: 'party_id',
+      label: t('Customer / Supplier'),
+      render: getReceiptPartyName,
     },
     {
       key: 'invoice_no',
@@ -328,7 +379,7 @@ const CustomerReceiptPage: React.FC = () => {
 
   const getExportValue = (row: CustomerReceiptRow, key: string): string => {
     if (key === 'receipt_date') return formatDisplayDate(row.receipt_date)
-    if (key === 'customer_id') return row.customer_name ?? customers.find((customer) => customer.id === row.customer_id)?.name ?? ''
+    if (key === 'party_id') return getReceiptPartyName(row)
     if (key === 'invoice_no') return row.invoice_no ?? (row.invoice_mode === 'Advance' ? t('Advance') : '-')
     if (key === 'amount') return formatCurrency(Number(row.amount ?? 0))
     return String(row[key as keyof CustomerReceiptRow] ?? '')
@@ -363,15 +414,29 @@ const CustomerReceiptPage: React.FC = () => {
   }
 
   const customerInvoiceBalances = useMemo(() => {
-    if (!watchedCustomerId) return []
+    if (!watchedCustomerId || watchedPartyType !== 'Customer') return []
     const receiptsForBalance = editing && !viewing
       ? records.filter((receipt) => receipt.id !== editing.id)
       : records
     return resolveCustomerInvoiceBalances(watchedCustomerId, directSales, receiptsForBalance)
-  }, [directSales, editing, records, viewing, watchedCustomerId])
+  }, [directSales, editing, records, viewing, watchedCustomerId, watchedPartyType])
 
   const invoicesForCustomer = useMemo(() => {
     if (!watchedCustomerId) return []
+    if (watchedPartyType === 'Supplier') {
+      return supplierInvoices
+        .filter((invoice) => invoice.supplierId === watchedCustomerId && invoice.status !== 'Draft')
+        .map((invoice) => ({
+          id: invoice.id,
+          directSaleNo: invoice.invoiceNo,
+          invoice_no: invoice.invoiceNo,
+          invoiceTotal: Number(invoice.grandTotal ?? 0),
+          total: Number(invoice.grandTotal ?? 0),
+          outstanding: Number(invoice.outstandingAmount ?? invoice.grandTotal ?? 0),
+          paid: Math.max(0, Number(invoice.grandTotal ?? 0) - Number(invoice.outstandingAmount ?? invoice.grandTotal ?? 0)),
+          storedInvoiceNo: invoice.invoiceNo,
+        }))
+    }
     return customerInvoiceBalances
       .filter((invoice) => Number.isFinite(invoice.outstanding) && invoice.outstanding > 0.01)
       .map((invoice) => ({
@@ -380,12 +445,28 @@ const CustomerReceiptPage: React.FC = () => {
         invoice_no: invoice.storedInvoiceNo ?? invoice.invoiceNo,
         invoiceTotal: invoice.total,
       }))
-  }, [customerInvoiceBalances, watchedCustomerId])
+  }, [customerInvoiceBalances, supplierInvoices, watchedCustomerId, watchedPartyType])
 
   const selectedInvoice = useMemo(() => {
     const value = watchedInvoiceNo || ''
     return invoicesForCustomer.find((sale) => (sale.invoice_no ?? sale.directSaleNo ?? sale.id) === value)
   }, [invoicesForCustomer, watchedInvoiceNo])
+
+  useEffect(() => {
+    if (editing || watchedPartyType !== 'Supplier') return
+
+    let suggestedAmount = 0
+    if (watchedInvoiceMode === 'Invoice by Invoice') {
+      suggestedAmount = Number(selectedInvoice?.invoiceTotal ?? 0)
+    } else if (watchedInvoiceMode === 'Cumulative') {
+      suggestedAmount = invoicesForCustomer.reduce(
+        (total, invoice) => total + Number(invoice.invoiceTotal ?? 0),
+        0,
+      )
+    }
+
+    setValue('amount', suggestedAmount)
+  }, [editing, invoicesForCustomer, selectedInvoice, setValue, watchedInvoiceMode, watchedPartyType])
 
   const outstandingBefore = useMemo(() => {
     if (!selectedInvoice) return 0
@@ -398,12 +479,12 @@ const CustomerReceiptPage: React.FC = () => {
   }, [selectedInvoice])
 
   const customerUnpaidInvoices = useMemo(() => {
-    if (!watchedCustomerId) return []
+    if (!watchedCustomerId || watchedPartyType !== 'Customer') return []
     return customerInvoiceBalances.filter((invoice) => invoice.outstanding > 0)
-  }, [customerInvoiceBalances, watchedCustomerId])
+  }, [customerInvoiceBalances, watchedCustomerId, watchedPartyType])
 
   const cumulativeCustomerSummary = useMemo(() => {
-    if (!watchedCustomerId) return { totalInvoices: 0, paid: 0, outstanding: 0 }
+    if (!watchedCustomerId || watchedPartyType !== 'Customer') return { totalInvoices: 0, paid: 0, outstanding: 0 }
 
     const totalInvoices = directSales
       .filter((sale) => (sale.customerId ?? sale.customer_id) === watchedCustomerId && sale.approved === true)
@@ -417,7 +498,22 @@ const CustomerReceiptPage: React.FC = () => {
       paid,
       outstanding,
     }
-  }, [customerInvoiceBalances, directSales, watchedCustomerId])
+  }, [customerInvoiceBalances, directSales, watchedCustomerId, watchedPartyType])
+
+  const cumulativeSupplierSummary = useMemo(() => {
+    if (!watchedCustomerId || watchedPartyType !== 'Supplier') {
+      return { totalInvoices: 0, paid: 0, outstanding: 0 }
+    }
+
+    return invoicesForCustomer.reduce(
+      (summary, invoice) => ({
+        totalInvoices: summary.totalInvoices + Number(invoice.invoiceTotal ?? invoice.total ?? 0),
+        paid: summary.paid + Number(invoice.paid ?? 0),
+        outstanding: summary.outstanding + Number(invoice.outstanding ?? 0),
+      }),
+      { totalInvoices: 0, paid: 0, outstanding: 0 },
+    )
+  }, [invoicesForCustomer, watchedCustomerId, watchedPartyType])
 
   const outstandingAfter = useMemo(
     () => viewing ? outstandingBefore : Math.max(0, outstandingBefore - watchedAmount),
@@ -425,41 +521,61 @@ const CustomerReceiptPage: React.FC = () => {
   )
 
   const cumulativeOutstandingAfter = useMemo(() => {
-    if (!watchedCustomerId) return cumulativeCustomerSummary.outstanding
+    if (!watchedCustomerId || watchedPartyType !== 'Customer') return cumulativeCustomerSummary.outstanding
     if (viewing) return cumulativeCustomerSummary.outstanding
     return Math.max(0, cumulativeCustomerSummary.outstanding - watchedAmount)
-  }, [cumulativeCustomerSummary.outstanding, viewing, watchedCustomerId, watchedAmount])
+  }, [cumulativeCustomerSummary.outstanding, viewing, watchedCustomerId, watchedAmount, watchedPartyType])
 
   const openAdd = async () => {
     try {
       const response = await fetch(`${API}/customer-receipts/next-no`, { headers: getOrgHeader() })
-      const payload = await response.json().catch(() => ({ data: 'RCP-01' }))
-      const nextNo = normalizeReceiptNo(payload.data ?? 'RCP-01')
+      const payload = await response.json().catch(() => null) as {
+        data?: unknown
+        message?: unknown
+      } | null
+      if (!response.ok) {
+        throw new Error(
+          typeof payload?.message === 'string'
+            ? payload.message
+            : t('Unable to generate next receipt number.')
+        )
+      }
+      if (typeof payload?.data !== 'string' || !payload.data.trim()) {
+        throw new Error(t('The receipt-number service returned an invalid number.'))
+      }
+      const nextNo = normalizeReceiptNo(payload.data)
       setEditing(null)
       setViewing(false)
+      setVoucherModalOpen(false)
+      setReceiptVoucher(null)
       setAttachmentPreviewUrl(null)
       setAttachmentFileInfo(null)
       setSavedAttachments([])
       reset({
         receipt_no: nextNo,
-        receipt_date: formatDisplayDate(new Date().toISOString()),
-        customer_id: '',
+        receipt_date: formatDisplayDate(getTodayIsoDate()),
+        party_type: 'Customer',
+        party_id: '',
         invoice_mode: 'Invoice by Invoice',
         invoice_no: '',
         payment_mode: 'Cash',
+        bank_account_id: '',
         amount: 0,
         attachment: null,
         remarks: '',
       })
       setModalOpen(true)
     } catch (error) {
-      toast.error(t('Unable to generate next receipt number.'))
+      console.error('Failed to generate the next customer receipt number.', error)
+      toast.error(error instanceof Error ? error.message : t('Unable to generate next receipt number.'))
     }
   }
 
   const openEdit = (row: CustomerReceiptRow) => {
     setEditing(row)
     setViewing(row.approved === true)
+    setVoucherModalOpen(false)
+    setReceiptVoucher(null)
     setAttachmentPreviewUrl(null)
     setAttachmentFileInfo(null)
     let attachmentNames: string[] = []
@@ -475,12 +591,14 @@ const CustomerReceiptPage: React.FC = () => {
       data,
     })))
     reset({
-      receipt_no: normalizeReceiptNo(row.receipt_no),
+      receipt_no: row.party_type === 'Supplier' ? normalizeSupplierReceiptNo(row.receipt_no) : normalizeReceiptNo(row.receipt_no),
       receipt_date: formatDisplayDate(row.receipt_date),
-      customer_id: row.customer_id,
+      party_type: row.party_type ?? 'Customer',
+      party_id: row.party_type === 'Supplier' ? row.supplier_id ?? '' : row.customer_id ?? '',
       invoice_mode: row.invoice_mode,
       invoice_no: row.invoice_no ?? '',
       payment_mode: row.payment_mode,
+      bank_account_id: row.bank_account_id ?? '',
       amount: Number(row.amount ?? 0),
       attachment: null,
       remarks: row.remarks ?? '',
@@ -529,13 +647,15 @@ const CustomerReceiptPage: React.FC = () => {
       })
     )
 
-    const payload = {
-      receipt_no: normalizeReceiptNo(values.receipt_no),
-      customer_id: values.customer_id,
+    const partyId = values.party_id
+    const supplierReceipt = values.party_type === 'Supplier'
+    const receiptPayload = {
+      receipt_no: supplierReceipt ? normalizeSupplierReceiptNo(values.receipt_no) : normalizeReceiptNo(values.receipt_no),
       receipt_date: parseApiDate(values.receipt_date),
       invoice_mode: values.invoice_mode,
       invoice_no: values.invoice_mode === 'Invoice by Invoice' ? (values.invoice_no || null) : null,
       payment_mode: values.payment_mode,
+      bank_account_id: values.bank_account_id || null,
       amount: Number(values.amount),
       attachment_names: savedAttachments.length + attachmentData.length > 0
         ? JSON.stringify([...savedAttachments.map((item) => item.name), ...attachmentData.map((item) => item.name)])
@@ -546,8 +666,8 @@ const CustomerReceiptPage: React.FC = () => {
       remarks: values.remarks || null,
     }
 
-    if (!values.customer_id) {
-      toast.error(t('Please select a customer.'))
+    if (!partyId) {
+      toast.error(supplierReceipt ? t('Please select a supplier.') : t('Please select a customer.'))
       return
     }
 
@@ -560,9 +680,12 @@ const CustomerReceiptPage: React.FC = () => {
       toast.error(t('Amount must be greater than zero.'))
       return
     }
-
     try {
-      const response = await fetch(editing ? `${API}/customer-receipts/${editing.id}` : `${API}/customer-receipts`, {
+      const basePath = supplierReceipt ? `${API}/customer-receipts/suppliers` : `${API}/customer-receipts`
+      const payload = supplierReceipt
+        ? { ...receiptPayload, supplier_id: partyId }
+        : { ...receiptPayload, customer_id: partyId }
+      const response = await fetch(editing ? `${basePath}/${editing.id}` : basePath, {
         method: editing ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json', ...getOrgHeader() },
         body: JSON.stringify(payload),
@@ -570,7 +693,9 @@ const CustomerReceiptPage: React.FC = () => {
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.message ?? 'Unable to save receipt')
 
-      toast.success(editing ? t('Customer receipt updated.') : t('Customer receipt recorded.'))
+      toast.success(editing
+        ? (supplierReceipt ? t('Supplier receipt updated.') : t('Customer receipt updated.'))
+        : (supplierReceipt ? t('Supplier receipt recorded.') : t('Customer receipt recorded.')))
       setModalOpen(false)
       setEditing(null)
       await loadData()
@@ -582,7 +707,10 @@ const CustomerReceiptPage: React.FC = () => {
   const handleDelete = async () => {
     if (!confirmDelete) return
     try {
-      const response = await fetch(`${API}/customer-receipts/${confirmDelete.id}`, {
+      const basePath = confirmDelete.party_type === 'Supplier'
+        ? `${API}/customer-receipts/suppliers`
+        : `${API}/customer-receipts`
+      const response = await fetch(`${basePath}/${confirmDelete.id}`, {
         method: 'DELETE',
         headers: getOrgHeader(),
       })
@@ -598,13 +726,20 @@ const CustomerReceiptPage: React.FC = () => {
 
   const handleApprove = async (row: CustomerReceiptRow, makeReadOnlyOnSuccess = false) => {
     try {
-      const response = await fetch(`${API}/customer-receipts/${row.id}/approve`, {
+      const basePath = row.party_type === 'Supplier'
+        ? `${API}/customer-receipts/suppliers`
+        : `${API}/customer-receipts`
+      const response = await fetch(`${basePath}/${row.id}/approve`, {
         method: 'POST',
-        headers: getOrgHeader(),
+        headers: { ...getOrgHeader(), ...getBranchHeader() },
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.message ?? 'Unable to approve receipt')
-      const approvedReceipt = { ...row, approved: true }
+      const approvedReceipt = {
+        ...row,
+        approved: true,
+        journal_id: data.data?.journal_id ?? row.journal_id ?? null,
+      }
       setRecords((current) => current.map((receipt) => receipt.id === row.id ? approvedReceipt : receipt))
       if (makeReadOnlyOnSuccess) {
         setEditing(approvedReceipt)
@@ -616,6 +751,38 @@ const CustomerReceiptPage: React.FC = () => {
     }
   }
 
+  const handleOpenVoucherDetails = async (journalId?: string | null) => {
+    if (!journalId || voucherLoading) return
+    setVoucherModalOpen(true)
+    setVoucherLoading(true)
+    setReceiptVoucher(null)
+    try {
+      setReceiptVoucher(await getFinanceJournal(journalId))
+    } catch (error) {
+      setVoucherModalOpen(false)
+      toast.error(error instanceof Error ? error.message : t('Unable to load journal details.'))
+    } finally {
+      setVoucherLoading(false)
+    }
+  }
+
+  const handlePartyTypeChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const nextType = event.target.value as 'Customer' | 'Supplier'
+    setValue('party_id', '')
+    setValue('invoice_no', '')
+    try {
+      const suffix = nextType === 'Supplier' ? 'suppliers/next-no' : 'next-no'
+      const response = await fetch(`${API}/customer-receipts/${suffix}`, { headers: getOrgHeader() })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(data.message ?? 'Unable to generate receipt number')
+      setValue('receipt_no', nextType === 'Supplier'
+        ? normalizeSupplierReceiptNo(data.data)
+        : normalizeReceiptNo(data.data))
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('Unable to generate next receipt number.'))
+    }
+  }
+
   const printCustomerReceipt = (row: CustomerReceiptRow) => {
     const win = window.open('', '_blank', 'width=900,height=700')
     if (!win) {
@@ -623,7 +790,8 @@ const CustomerReceiptPage: React.FC = () => {
       return
     }
 
-    const customer = customers.find((item) => item.id === row.customer_id)
+    const partyName = getReceiptPartyName(row)
+    const partyLabel = row.party_type === 'Supplier' ? 'Supplier' : 'Customer'
     const invoiceLabel = row.invoice_no || row.invoice_mode
     const paymentLabel = row.payment_mode || 'Cash'
 
@@ -645,11 +813,11 @@ const CustomerReceiptPage: React.FC = () => {
   </style>
 </head>
 <body>
-  <h1>Customer Receipt</h1>
+  <h1>${partyLabel} Receipt</h1>
   <div class="meta">
     <div>Receipt No: <b>${row.receipt_no}</b></div>
     <div>Date: ${formatDisplayDate(row.receipt_date)}</div>
-    <div>Customer: ${customer?.name ?? row.customer_name ?? '-'}</div>
+    <div>${partyLabel}: ${partyName || '-'}</div>
   </div>
 
   <div class="card">
@@ -719,7 +887,7 @@ const CustomerReceiptPage: React.FC = () => {
           })}
         </div>
       ) : null}
-      <SearchFilterPanel onSearchChange={setSearch} searchPlaceholder={t('Search by receipt no or customer...')} />
+      <SearchFilterPanel onSearchChange={setSearch} searchPlaceholder={t('Search by receipt no or customer or supplier...')} />
 
       <DataGrid<CustomerReceiptRow>
         data={paginatedRecords}
@@ -740,7 +908,11 @@ const CustomerReceiptPage: React.FC = () => {
           <div className="w-full max-w-lg max-h-[85vh] overflow-hidden rounded-3xl bg-white p-5 shadow-2xl">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-sm font-semibold text-slate-900">
-                {viewing ? 'View Customer Receipt' : editing ? 'Edit Customer Receipt' : 'New Customer Receipt'}
+                {viewing
+                  ? `View ${watchedPartyType ?? 'Customer'} Receipt`
+                  : editing
+                    ? `Edit ${watchedPartyType ?? 'Customer'} Receipt`
+                    : `New ${watchedPartyType ?? 'Customer'} Receipt`}
               </h2>
               <button
                 type="button"
@@ -752,6 +924,7 @@ const CustomerReceiptPage: React.FC = () => {
             </div>
             <form onSubmit={handleSubmit(onSubmit)} className="mt-3 max-h-[72vh] overflow-y-auto pr-1 text-xs">
               <fieldset disabled={viewing}>
+              <input type="hidden" {...register('bank_account_id')} />
               <div className="space-y-3">
                 <div className="grid gap-3 md:grid-cols-2">
                 <div>
@@ -800,16 +973,40 @@ const CustomerReceiptPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Customer')}</label>
-                  <select className="w-full rounded-full border border-slate-200 px-3 py-1.5" {...register('customer_id', { required: true })}>
-                    <option value="">{t('Select customer')}</option>
-                    {customers.map((customer) => {
-                      const customerType = customer.type === 'Red' ? 'National' : customer.type
-                      return <option key={customer.id} value={customer.id}>{customer.name} ({customerType})</option>
-                    })}
+                <div className="md:col-span-2">
+                  <div className="mb-2 flex items-center gap-4">
+                    <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
+                      <input
+                        type="radio"
+                        value="Customer"
+                        {...register('party_type', { required: true, onChange: handlePartyTypeChange })}
+                      />
+                      {t('Customer')}
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700">
+                      <input
+                        type="radio"
+                        value="Supplier"
+                        {...register('party_type', { required: true, onChange: handlePartyTypeChange })}
+                      />
+                      {t('Supplier')}
+                    </label>
+                  </div>
+                  <label className="mb-1 block text-[11px] font-medium text-slate-700">
+                    {watchedPartyType === 'Supplier' ? t('Supplier') : t('Customer')}
+                  </label>
+                  <select className="w-full rounded-full border border-slate-200 px-3 py-1.5" {...register('party_id', { required: true })}>
+                    <option value="">{watchedPartyType === 'Supplier' ? t('Select supplier') : t('Select customer')}</option>
+                    {watchedPartyType === 'Supplier'
+                      ? suppliers.map((supplier) => (
+                        <option key={supplier.id} value={supplier.id}>{supplier.name} ({supplier.type})</option>
+                      ))
+                      : customers.map((customer) => {
+                        const customerType = customer.type === 'Red' ? 'National' : customer.type
+                        return <option key={customer.id} value={customer.id}>{customer.name} ({customerType})</option>
+                      })}
                   </select>
-                  {errors.customer_id ? <p className="mt-1 text-[10px] text-rose-500">{t('Required')}</p> : null}
+                  {errors.party_id ? <p className="mt-1 text-[10px] text-rose-500">{t('Required')}</p> : null}
                 </div>
 
                 <div>
@@ -820,13 +1017,22 @@ const CustomerReceiptPage: React.FC = () => {
                     <option value="Advance">{t('Advance')}</option>
                   </select>
 
-                  {watchedInvoiceMode === 'Cumulative' && watchedCustomerId ? (
+                  {watchedInvoiceMode === 'Cumulative' && watchedCustomerId && watchedPartyType === 'Customer' ? (
                     <p className="mt-1 text-[11px] text-slate-600">
                       {t('Total Invoices:')} <span className="font-medium">{formatAmount(cumulativeCustomerSummary.totalInvoices)}</span>
                       {' • '}
                       Paid: <span className="font-medium text-slate-700">{formatAmount(cumulativeCustomerSummary.paid)}</span>
                       {' • '}
                       Outstanding: <span className="font-semibold text-rose-600">{formatAmount(cumulativeCustomerSummary.outstanding)}</span>
+                    </p>
+                  ) : null}
+                  {watchedInvoiceMode === 'Cumulative' && watchedCustomerId && watchedPartyType === 'Supplier' ? (
+                    <p className="mt-1 text-[11px] text-slate-600">
+                      {t('Total Invoices:')} <span className="font-medium">{formatAmount(cumulativeSupplierSummary.totalInvoices)}</span>
+                      {' • '}
+                      Paid: <span className="font-medium text-slate-700">{formatAmount(cumulativeSupplierSummary.paid)}</span>
+                      {' • '}
+                      Outstanding: <span className="font-semibold text-rose-600">{formatAmount(cumulativeSupplierSummary.outstanding)}</span>
                     </p>
                   ) : null}
 
@@ -843,7 +1049,20 @@ const CustomerReceiptPage: React.FC = () => {
                         return <option key={invoice.id} value={invoiceValue}>{invoiceNo} - {formatAmount(Number(invoice.invoiceTotal ?? invoice.total ?? 0))}</option>
                       })}
                     </select>
-                    {selectedInvoice ? (
+                    {selectedInvoice && watchedPartyType === 'Supplier' ? (
+                      <p className="mt-1 text-[11px] text-slate-600">
+                        {t('Invoice Total:')} <span className="font-medium">{formatAmount(Number(selectedInvoice.invoiceTotal ?? selectedInvoice.total ?? 0))}</span>
+                        {' • '}
+                        Paid: <span className="font-medium text-slate-700">{formatAmount(paidAmountBefore)}</span>
+                        {' • '}
+                        Outstanding: <span className="font-semibold text-rose-600">{formatAmount(outstandingBefore)}</span>
+                      </p>
+                    ) : null}
+                    {selectedInvoice && watchedPartyType === 'Supplier' ? (
+                      <p className="mt-1 text-[10px] text-slate-500">
+                        {t('Supplier receipts are recorded without changing purchase invoice balances.')}
+                      </p>
+                    ) : selectedInvoice ? (
                       <p className="mt-1 text-[11px] text-slate-600">
                         {t('Invoice Total:')} <span className="font-medium">{formatAmount(Number(selectedInvoice.invoiceTotal ?? selectedInvoice.total ?? 0))}</span>
                         {' • '}
@@ -857,7 +1076,13 @@ const CustomerReceiptPage: React.FC = () => {
 
                 <div>
                   <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Payment Mode')}</label>
-                  <select className="w-full rounded-full border border-slate-200 px-3 py-1.5" {...register('payment_mode', { required: true })}>
+                  <select
+                    className="w-full rounded-full border border-slate-200 px-3 py-1.5"
+                    {...register('payment_mode', {
+                      required: true,
+                      onChange: () => setValue('bank_account_id', ''),
+                    })}
+                  >
                     <option value="Cash">{t('Cash')}</option>
                     <option value="UPI">{t('UPI')}</option>
                   </select>
@@ -876,12 +1101,12 @@ const CustomerReceiptPage: React.FC = () => {
                       setValue('amount', numericValue, { shouldDirty: true })
                     }}
                   />
-                  {watchedInvoiceMode === 'Invoice by Invoice' && selectedInvoice ? (
+                  {watchedInvoiceMode === 'Invoice by Invoice' && selectedInvoice && watchedPartyType === 'Customer' ? (
                     <p className="mt-1 text-[11px] text-slate-600">
                       {t('Outstanding after this payment:')} <span className="font-semibold text-emerald-700">{formatAmount(outstandingAfter)}</span>
                     </p>
                   ) : null}
-                  {watchedInvoiceMode === 'Cumulative' && watchedCustomerId ? (
+                  {watchedInvoiceMode === 'Cumulative' && watchedCustomerId && watchedPartyType === 'Customer' ? (
                     <p className="mt-1 text-[11px] text-slate-600">
                       {t('Outstanding after this payment:')} <span className="font-semibold text-emerald-700">{formatAmount(cumulativeOutstandingAfter)}</span>
                     </p>
@@ -1004,8 +1229,19 @@ const CustomerReceiptPage: React.FC = () => {
                 <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Remarks')}</label>
                 <input className="w-full rounded-full border border-slate-200 px-3 py-1.5" {...register('remarks')} />
               </div>
+              </fieldset>
 
               <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-100 pt-3 text-xs">
+                {viewing && editing?.approved && editing.journal_id && canViewFinanceJournal ? (
+                  <button
+                    type="button"
+                    onClick={() => { void handleOpenVoucherDetails(editing.journal_id) }}
+                    className="rounded-full bg-blue-700 px-4 py-1.5 font-semibold text-white shadow-sm hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={voucherLoading}
+                  >
+                    {voucherLoading ? t('Loading...') : t('Voucher Details')}
+                  </button>
+                ) : null}
                 {!viewing && editing && canApprove ? <button
                   type="button"
                   onClick={() => { void handleApprove(editing, true) }}
@@ -1013,8 +1249,94 @@ const CustomerReceiptPage: React.FC = () => {
                 >{t('Approve')}</button> : null}
                 {!viewing ? <button type="submit" className="rounded-full bg-green-600 px-4 py-1.5 font-semibold text-white shadow-sm hover:bg-green-700">{editing ? t('Save Changes') : t('Save')}</button> : null}
               </div>
-              </fieldset>
             </form>
+          </div>
+        </div>
+      ) : null}
+
+      {voucherModalOpen ? (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-3 py-4">
+          <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <h2 className="text-sm font-semibold text-slate-900">{t('Voucher Details')}</h2>
+              <button
+                type="button"
+                onClick={() => { setVoucherModalOpen(false); setReceiptVoucher(null) }}
+                className="text-xs text-slate-500 hover:text-slate-900"
+              >
+                {t('Close')}
+              </button>
+            </div>
+            {voucherLoading || !receiptVoucher ? (
+              <div className="px-5 py-12 text-center text-sm text-slate-500">{t('Loading voucher details...')}</div>
+            ) : (
+              <div className="space-y-5 overflow-y-auto px-5 py-5">
+                <div className="grid gap-x-8 gap-y-4 rounded-md border border-slate-200 bg-slate-50 p-4 text-xs sm:grid-cols-2">
+                  <div>
+                    <p className="text-slate-500">{t('Voucher No')}</p>
+                    <p className="mt-1 font-medium text-slate-900">{receiptVoucher.voucherNumber}</p>
+                  </div>
+                  <div>
+                    <p className="text-slate-500">{t('Voucher Date')}</p>
+                    <p className="mt-1 font-medium text-slate-900">{formatDate(receiptVoucher.date)}</p>
+                  </div>
+                  <div>
+                    <p className="text-slate-500">{t('Branch')}</p>
+                    <p className="mt-1 font-medium text-slate-900">{receiptVoucher.branchName || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-slate-500">{t('Reference')}</p>
+                    <p className="mt-1 font-medium text-slate-900">{receiptVoucher.reference || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-slate-500">{t('Description')}</p>
+                    <p className="mt-1 font-medium text-slate-900">{receiptVoucher.description || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-slate-500">{t('Status')}</p>
+                    <p className="mt-1 font-medium text-slate-900">{receiptVoucher.status}</p>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto rounded-md border border-slate-200">
+                  <table className="w-full min-w-[600px] text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-500">
+                      <tr>
+                        <th className="px-4 py-3 font-medium">{t('S.No')}</th>
+                        <th className="px-4 py-3 font-medium">{t('Account')}</th>
+                        <th className="px-4 py-3 font-medium">{t('Narration')}</th>
+                        <th className="px-4 py-3 text-right font-medium">{t('Debit')}</th>
+                        <th className="px-4 py-3 text-right font-medium">{t('Credit')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {receiptVoucher.lines.map((line, index) => (
+                        <tr key={line.id} className="border-t border-slate-200 text-slate-700">
+                          <td className="px-4 py-3">{index + 1}</td>
+                          <td className="px-4 py-3">
+                            <span className="font-medium">{line.accountCode}</span> - {line.accountName}
+                          </td>
+                          <td className="px-4 py-3">{line.narration || '-'}</td>
+                          <td className="px-4 py-3 text-right">{formatCurrency(Number(line.debit))}</td>
+                          <td className="px-4 py-3 text-right">{formatCurrency(Number(line.credit))}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold text-slate-800">
+                      <tr>
+                        <td colSpan={3} className="px-4 py-3 text-right">{t('Total')}</td>
+                        <td className="px-4 py-3 text-right">
+                          {formatCurrency(receiptVoucher.lines.reduce((sum, line) => sum + Number(line.debit), 0))}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {formatCurrency(receiptVoucher.lines.reduce((sum, line) => sum + Number(line.credit), 0))}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       ) : null}

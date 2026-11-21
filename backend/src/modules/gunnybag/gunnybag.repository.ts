@@ -350,13 +350,8 @@ export async function createGunnyBagRepo(
  * ============================================================
  */
 export async function listGunnyBagsRepo(organizationId?: string | null, branchId?: string | null): Promise<GunnyBag[]> {
-  const params: string[] = [];
-  const conditions: string[] = [];
-
-  if (organizationId) {
-    params.push(organizationId);
-    conditions.push(`(gb.organization_id = $${params.length})`);
-  }
+  const params: Array<string | null> = [organizationId ?? null];
+  const conditions = ["gb.organization_id = $1"];
 
   if (branchId) {
     params.push(branchId);
@@ -418,7 +413,8 @@ export async function listGunnyBagsRepo(organizationId?: string | null, branchId
  * ============================================================
  */
 export async function getGunnyBagByIdRepo(
-  id: string
+  id: string,
+  organizationId: string
 ): Promise<GunnyBag | null> {
   const { rows } = await pool.query(
     `
@@ -458,11 +454,11 @@ export async function getGunnyBagByIdRepo(
       LEFT JOIN gunny_bag_bharthi_types bt
         ON bt.gunny_bag_id = gb.id
 
-      WHERE gb.id = $1
+      WHERE gb.id = $1 AND gb.organization_id = $2
 
       GROUP BY gb.id
     `,
-    [id]
+    [id, organizationId]
   );
 
   return rows[0] ?? null;
@@ -497,7 +493,7 @@ export async function updateGunnyBagRepo(
           status = $7,
           organization_id = $8,
           branch_id = $9
-        WHERE id = $1
+        WHERE id = $1 AND organization_id = $10
         RETURNING *
       `,
       [
@@ -510,6 +506,7 @@ export async function updateGunnyBagRepo(
         payload.status ?? "Active",
         payload.organization_id ?? null,
         payload.branch_id ?? null,
+        payload.organization_id ?? null,
       ]
     );
 
@@ -547,7 +544,7 @@ export async function updateGunnyBagRepo(
 
     await client.query("COMMIT");
 
-    return await getGunnyBagByIdRepo(id);
+    return await getGunnyBagByIdRepo(id, payload.organization_id ?? "");
   } catch (error) {
     console.error(
       "updateGunnyBagRepo error:",
@@ -572,7 +569,8 @@ export async function updateGunnyBagRepo(
  * ============================================================
  */
 export async function deleteGunnyBagRepo(
-  id: string
+  id: string,
+  organizationId: string
 ): Promise<{ message: string }> {
   const client = await pool.connect();
 
@@ -599,10 +597,10 @@ export async function deleteGunnyBagRepo(
     const result = await client.query(
       `
         DELETE FROM gunny_bags
-        WHERE id = $1
+        WHERE id = $1 AND organization_id = $2
         RETURNING *
       `,
-      [id]
+      [id, organizationId]
     );
 
     if (result.rowCount === 0) {

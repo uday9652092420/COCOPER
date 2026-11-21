@@ -51,6 +51,8 @@ test('direct sale linked to a Sales Order deducts item stock', async (context) =
     customerId: 'customer-1',
     invoiceDate: '03/11/2026',
     invoiceTotal: 20,
+    applyLoadingChargesToCustomer: false,
+    charges: { gunnyBags: 0, transportation: 0, loadingCharges: 5 },
     lines: [{
       itemId: 'item-1',
       quantity: 2,
@@ -75,6 +77,9 @@ test('direct sale linked to a Sales Order deducts item stock', async (context) =
     queries.some(({ sql }) => sql.includes('item_stock_posted')),
     'sale should record that stock was posted',
   );
+  const saleInsert = queries.find(({ sql }) => sql.includes('INSERT INTO direct_sales'));
+  assert.ok(saleInsert);
+  assert.equal(saleInsert.values[11], false, 'loading charge application choice should be persisted');
 });
 
 test('direct sale rejects pieces when the separate piece balance is insufficient', async (context) => {

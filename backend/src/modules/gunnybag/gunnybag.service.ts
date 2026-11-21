@@ -136,7 +136,7 @@ export async function updateGunnyBagService(
    * Check whether Gunny Bag exists.
    */
   const existing =
-    await getGunnyBagByIdRepo(id);
+    await getGunnyBagByIdRepo(id, payload.organization_id ?? "");
 
   if (!existing) {
     const error = new Error(
@@ -250,10 +250,11 @@ export async function listGunnyBagsService(organizationId?: string | null, branc
  * Bharthi Types
  */
 export async function getGunnyBagService(
-  id: string
+  id: string,
+  organizationId: string
 ) {
   const bag =
-    await getGunnyBagByIdRepo(id);
+    await getGunnyBagByIdRepo(id, organizationId);
 
   if (!bag) {
     const error = new Error(
@@ -280,13 +281,14 @@ export async function getGunnyBagService(
  * - Gunny Bag master record is deleted
  */
 export async function deleteGunnyBagService(
-  id: string
+  id: string,
+  organizationId: string
 ) {
   /**
    * Check parent existence.
    */
   const existing =
-    await getGunnyBagByIdRepo(id);
+    await getGunnyBagByIdRepo(id, organizationId);
 
   if (!existing) {
     const error = new Error(
@@ -315,5 +317,5 @@ export async function deleteGunnyBagService(
    * Repository deletes child + parent
    * transactionally.
    */
-  return await deleteGunnyBagRepo(id);
+  return await deleteGunnyBagRepo(id, organizationId);
 }

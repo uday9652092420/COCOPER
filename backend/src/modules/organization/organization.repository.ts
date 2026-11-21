@@ -57,10 +57,10 @@ const ORGANIZATION_SELECT = `
     ON ou.organization_id = o.id AND ou.is_primary_user = true
 `;
 
-export async function getOrganizationByIdRepo(id: string): Promise<Organization | null> {
+export async function getOrganizationByIdRepo(id: string, organizationId: string): Promise<Organization | null> {
   const { rows } = await pool.query(
-    `${ORGANIZATION_SELECT} WHERE o.id = $1`,
-    [id]
+    `${ORGANIZATION_SELECT} WHERE o.id = $1 AND o.id = $2`,
+    [id, organizationId]
   );
   return rows[0] ?? null;
 }
@@ -72,20 +72,23 @@ export async function getLatestOrganizationRepo(): Promise<Organization | null> 
   return rows[0] ?? null;
 }
 
-export async function listOrganizationsRepo(): Promise<OrganizationSummary[]> {
+export async function listOrganizationsRepo(organizationId: string): Promise<OrganizationSummary[]> {
   const { rows } = await pool.query(
     `
     SELECT id, organization_code, organization_name
     FROM organizations
+    WHERE id = $1
     ORDER BY created_at DESC
-    `
+    `,
+    [organizationId]
   );
   return rows;
 }
 
 export async function updateOrganizationRepo(
   id: string,
-  payload: OrganizationUpdatePayload
+  payload: OrganizationUpdatePayload,
+  organizationId: string
 ): Promise<Organization | null> {
   const client = await pool.connect();
 
@@ -110,7 +113,7 @@ export async function updateOrganizationRepo(
         state = $13,
         country = $14,
         updated_at = CURRENT_TIMESTAMP
-      WHERE id = $1
+      WHERE id = $1 AND id = $15
       RETURNING id, organization_code
       `,
       [
@@ -128,6 +131,7 @@ export async function updateOrganizationRepo(
         payload.pincode ?? null,
         payload.state ?? null,
         payload.country ?? null,
+        organizationId,
       ]
     );
 

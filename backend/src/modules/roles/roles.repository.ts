@@ -21,32 +21,24 @@ function roleToDTO(row: RoleRow, permissions: string[]): Role {
   return { ...row, permissions };
 }
 
-export async function listRolesRepo(organizationId?: string | null): Promise<Role[]> {
-  const params: string[] = [];
-  let where = '';
-
-  if (organizationId) {
-    params.push(organizationId);
-    where = `WHERE r.organization_id = $1 OR r.organization_id IS NULL`;
-  }
-
+export async function listRolesRepo(organizationId: string): Promise<Role[]> {
   const { rows } = await pool.query(
     `
     SELECT r.id, r.organization_id, r.role_name, r.description, r.status, r.is_system_role, r.created_at, r.updated_at,
            COALESCE(array_agg(rp.permission_code) FILTER (WHERE rp.permission_code IS NOT NULL), '{}') AS permissions
     FROM roles r
     LEFT JOIN role_permissions rp ON rp.role_id = r.id
-    ${where}
+    WHERE r.organization_id = $1
     GROUP BY r.id
     ORDER BY r.created_at DESC
     `,
-    params
+    [organizationId]
   );
 
   return rows.map((r) => ({ ...r, permissions: r.permissions }));
 }
 
-export async function getRoleByIdRepo(id: string, organizationId?: string | null): Promise<Role | null> {
+export async function getRoleByIdRepo(id: string, organizationId: string): Promise<Role | null> {
   const { rows } = await pool.query(
     `
     SELECT r.id, r.organization_id, r.role_name, r.description, r.status, r.is_system_role, r.created_at, r.updated_at,
@@ -54,10 +46,10 @@ export async function getRoleByIdRepo(id: string, organizationId?: string | null
     FROM roles r
     LEFT JOIN role_permissions rp ON rp.role_id = r.id
     WHERE r.id = $1
-      AND ($2::uuid IS NULL OR r.organization_id = $2::uuid OR r.organization_id IS NULL)
+      AND r.organization_id = $2::uuid
     GROUP BY r.id
     `,
-    [id, organizationId ?? null]
+    [id, organizationId]
   );
 
   if (rows.length === 0) return null;
@@ -78,16 +70,16 @@ export async function createRoleRepo(payload: RoleCreateDTO): Promise<Role> {
   return roleToDTO(rows[0], []);
 }
 
-export async function updateRoleRepo(id: string, payload: RoleUpdateDTO, organizationId?: string | null): Promise<Role | null> {
+export async function updateRoleRepo(id: string, payload: RoleUpdateDTO, organizationId: string): Promise<Role | null> {
   const { rows } = await pool.query(
     `
     UPDATE roles
     SET role_name = $2, description = $3, status = $4, updated_at = CURRENT_TIMESTAMP
     WHERE id = $1
-      AND ($5::uuid IS NULL OR organization_id = $5::uuid)
+      AND organization_id = $5::uuid
     RETURNING id, organization_id, role_name, description, status, is_system_role, created_at, updated_at
     `,
-    [id, payload.role_name, payload.description ?? null, payload.status ?? 'ACTIVE', organizationId ?? null]
+    [id, payload.role_name, payload.description ?? null, payload.status ?? 'ACTIVE', organizationId]
   );
 
   if (rows.length === 0) return null;
@@ -96,19 +88,27 @@ export async function updateRoleRepo(id: string, payload: RoleUpdateDTO, organiz
   return current ?? roleToDTO(rows[0], []);
 }
 
-export async function deleteRoleRepo(id: string, organizationId?: string | null): Promise<boolean> {
+export async function deleteRoleRepo(id: string, organizationId: string): Promise<boolean> {
   const result = await pool.query(
-    `DELETE FROM roles WHERE id = $1 AND is_system_role = FALSE AND ($2::uuid IS NULL OR organization_id = $2::uuid)`,
-    [id, organizationId ?? null]
+    `DELETE FROM roles WHERE id = $1 AND is_system_role = FALSE AND organization_id = $2::uuid`,
+    [id, organizationId]
   );
   return (result.rowCount ?? 0) > 0;
 }
 
-export async function setRolePermissionsRepo(id: string, permissionCodes: string[]): Promise<string[]> {
+export async function setRolePermissionsRepo(id: string, permissionCodes: string[], organizationId: string): Promise<string[] | null> {
   const client = await pool.connect();
 
   try {
     await client.query('BEGIN');
+    const roleResult = await client.query(
+      `SELECT id FROM roles WHERE id = $1 AND organization_id = $2::uuid FOR UPDATE`,
+      [id, organizationId]
+    );
+    if (roleResult.rowCount !== 1) {
+      await client.query('ROLLBACK');
+      return null;
+    }
     await client.query(`DELETE FROM role_permissions WHERE role_id = $1`, [id]);
 
     for (const code of permissionCodes) {
@@ -134,10 +134,19 @@ export async function setRolePermissionsRepo(id: string, permissionCodes: string
   }
 }
 
-export async function getRolePermissionsRepo(id: string): Promise<string[]> {
+export async function getRolePermissionsRepo(id: string, organizationId: string): Promise<string[] | null> {
   const { rows } = await pool.query(
-    `SELECT permission_code FROM role_permissions WHERE role_id = $1 ORDER BY permission_code`,
-    [id]
+    `SELECT rp.permission_code
+     FROM roles r
+     JOIN role_permissions rp ON rp.role_id = r.id
+     WHERE r.id = $1 AND r.organization_id = $2::uuid
+     ORDER BY rp.permission_code`,
+    [id, organizationId]
   );
+  const roleResult = await pool.query(
+    `SELECT 1 FROM roles WHERE id = $1 AND organization_id = $2::uuid`,
+    [id, organizationId]
+  );
+  if (roleResult.rowCount !== 1) return null;
   return rows.map((r) => r.permission_code);
 }

@@ -6,7 +6,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import {
   deleteOrganizationDocument as deleteOrganizationDocumentService,
-  getLatestOrganization as getLatestOrganizationService,
   getOrganizationById as getOrganizationByIdService,
   getOrganizationDocument as getOrganizationDocumentService,
   listOrganizationDocuments as listOrganizationDocumentsService,
@@ -51,7 +50,7 @@ export async function getCurrentOrganizationHandler(
       : requestedOrganizationId;
 
     if (organizationId) {
-      const row = await getOrganizationByIdService(organizationId);
+      const row = await getOrganizationByIdService(organizationId, organizationId);
 
       if (row) {
         return res.status(200).json(row);
@@ -61,20 +60,13 @@ export async function getCurrentOrganizationHandler(
       // session. Recover by using the current default instead of failing the
       // application bootstrap on a stale selection.
       if (claims?.isSuperAdmin) {
-        const fallback = await getLatestOrganizationService();
-        if (fallback) return res.status(200).json(fallback);
+        return next(new AppError('Organization not found', 404));
       } else {
         return next(new AppError('Organization not found', 404));
       }
     }
 
-    const row = await getLatestOrganizationService();
-
-    if (!row) {
-      return next(new AppError('No organization found', 404));
-    }
-
-    return res.status(200).json(row);
+    return next(new AppError('Organization ID is required', 400));
   } catch (error) {
     return next(
       new AppError('Failed to retrieve organization', 500, {
@@ -85,12 +77,14 @@ export async function getCurrentOrganizationHandler(
 }
 
 export async function listOrganizationsHandler(
-  _req: Request,
+  req: Request,
   res: Response,
   next: NextFunction
 ) {
   try {
-    const rows = await listOrganizationsService();
+    const organizationId = req.header('x-organization-id');
+    if (!organizationId) return next(new AppError('Organization ID is required', 400));
+    const rows = await listOrganizationsService(organizationId);
     return res.status(200).json(rows);
   } catch (error) {
     return next(
@@ -107,7 +101,11 @@ export async function getOrganizationHandler(
   next: NextFunction
 ) {
   try {
-    const row = await getOrganizationByIdService(req.params.id);
+    const organizationId = req.header('x-organization-id');
+    if (!organizationId || organizationId !== req.params.id) {
+      return next(new AppError('Organization not found', 404));
+    }
+    const row = await getOrganizationByIdService(req.params.id, organizationId);
 
     if (!row) {
       return next(new AppError('Organization not found', 404));
@@ -139,7 +137,11 @@ export async function updateOrganizationHandler(
   }
 
   try {
-    const updated = await updateOrganizationService(req.params.id, payload);
+    const organizationId = req.header('x-organization-id');
+    if (!organizationId || organizationId !== req.params.id) {
+      return next(new AppError('Organization not found', 404));
+    }
+    const updated = await updateOrganizationService(req.params.id, payload, organizationId);
 
     if (!updated) {
       return next(new AppError('Organization not found', 404));
@@ -166,7 +168,11 @@ export async function listOrganizationDocumentsHandler(
   next: NextFunction
 ) {
   try {
-    const rows = await listOrganizationDocumentsService(req.params.id);
+    const organizationId = req.header('x-organization-id');
+    if (!organizationId || organizationId !== req.params.id) {
+      return next(new AppError('Organization not found', 404));
+    }
+    const rows = await listOrganizationDocumentsService(organizationId);
     return res.status(200).json(rows);
   } catch (error) {
     return next(
@@ -181,7 +187,11 @@ export async function getOrganizationDocumentHandler(
   next: NextFunction
 ) {
   try {
-    const row = await getOrganizationDocumentService(req.params.id, req.params.docType);
+    const organizationId = req.header('x-organization-id');
+    if (!organizationId || organizationId !== req.params.id) {
+      return next(new AppError('Organization not found', 404));
+    }
+    const row = await getOrganizationDocumentService(organizationId, req.params.docType);
     if (!row) return next(new AppError('Document not found', 404));
     return res.status(200).json(row);
   } catch (error) {
@@ -204,7 +214,11 @@ export async function upsertOrganizationDocumentHandler(
       file_data: req.body?.file_data,
     };
 
-    const row = await upsertOrganizationDocumentService(req.params.id, payload);
+    const organizationId = req.header('x-organization-id');
+    if (!organizationId || organizationId !== req.params.id) {
+      return next(new AppError('Organization not found', 404));
+    }
+    const row = await upsertOrganizationDocumentService(organizationId, payload);
     return res.status(200).json(row);
   } catch (error) {
     return next(
@@ -219,7 +233,11 @@ export async function deleteOrganizationDocumentHandler(
   next: NextFunction
 ) {
   try {
-    const deleted = await deleteOrganizationDocumentService(req.params.id, req.params.docType);
+    const organizationId = req.header('x-organization-id');
+    if (!organizationId || organizationId !== req.params.id) {
+      return next(new AppError('Organization not found', 404));
+    }
+    const deleted = await deleteOrganizationDocumentService(organizationId, req.params.docType);
     if (!deleted) return next(new AppError('Document not found', 404));
     return res.status(200).json({ message: 'Document deleted successfully' });
   } catch (error) {

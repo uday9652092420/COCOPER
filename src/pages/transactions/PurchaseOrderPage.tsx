@@ -105,6 +105,9 @@ const isPurchaseOrderInvoiced = (order: PurchaseOrder): boolean =>
   String(order.status) === 'Invoiced' ||
   ('purchaseOrderInvoiceStatus' in order && order.purchaseOrderInvoiceStatus === true)
 
+const isPurchaseOrderEligibleForSalesOrderConversion = (order: PurchaseOrder): boolean =>
+  order.status === 'Approved' || isPurchaseOrderInvoiced(order)
+
 const calculateBaseCost = (amount: number, pieces: number): number =>
   pieces > 0 ? roundValue(amount / pieces, 2) : 0
 
@@ -731,7 +734,11 @@ const PurchaseOrderModal: React.FC<{
   const [convertOpen, setConvertOpen] = useState(false)
   const canSaveSalesOrder = salesOrder ? canEditSalesOrder : canCreateSalesOrder
   const isSalesLocked = salesOrder?.status === 'Approved' || !canSaveSalesOrder
-  const isPurchaseLocked = existing?.status === 'Approved' || !!salesOrder || convertOpen
+  const isPurchaseLocked =
+    existing?.status === 'Approved' ||
+    (existing ? isPurchaseOrderInvoiced(existing) : false) ||
+    !!salesOrder ||
+    convertOpen
   // Sales order conversion mode (tonage/lessing).
   const [salesMode, setSalesMode] = useState<SalesOrderMode>(
     normalizeSalesOrderMode(salesOrder?.mode ?? existing?.mode),
@@ -781,9 +788,9 @@ const PurchaseOrderModal: React.FC<{
    * @description Trigger conversion UI, populating sales form from current PO values.
    */
   const openConversionFromPO = () => {
-    // Only allow conversion when PO exists and is Approved
-    if (!existing || existing.status !== 'Approved') {
-      toast.warning(t('Only approved purchase orders can be converted to sales orders.'))
+    // Only approved or invoiced purchase orders can be converted.
+    if (!existing || !isPurchaseOrderEligibleForSalesOrderConversion(existing)) {
+      toast.warning(t('Only approved or invoiced purchase orders can be converted to sales orders.'))
       return
     }
     // Build sales initial from current watched purchase lines to capture live edits
@@ -1487,9 +1494,9 @@ const PurchaseOrderModal: React.FC<{
 
         {/* Footer */}
         <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-xs">
-          <div className="text-[11px] text-slate-500">{t('Save to keep PO as draft or approve when final, then convert to Sales Order.')}</div>
+          <div className="text-[11px] text-slate-500">{t('Save to keep PO as draft or approve when final. Approved and invoiced Purchase Orders can be converted to Sales Orders.')}</div>
           <div className="flex gap-2">
-            {existing && existing.status !== 'Approved' && (
+            {existing && existing.status !== 'Approved' && !isPurchaseOrderInvoiced(existing) && (
               <button
                 type="button"
                 onClick={() => {
@@ -1501,7 +1508,7 @@ const PurchaseOrderModal: React.FC<{
               </button>
             )}
 
-            {existing && existing.status === 'Approved' && !convertOpen && !salesOrder && canCreateSalesOrder && (
+            {existing && isPurchaseOrderEligibleForSalesOrderConversion(existing) && !convertOpen && !salesOrder && canCreateSalesOrder && (
               <button
                 type="button"
                 onClick={openConversionFromPO}
@@ -1525,18 +1532,19 @@ const PurchaseOrderModal: React.FC<{
 
 /**
  * @component ViewPurchaseOrderModal
- * @description Read-only view of a purchase order (header, line items, totals) with a Print button.
+ * @description Read-only purchase-order details with print and optional Sales Order conversion actions.
  */
 const ViewPurchaseOrderModal: React.FC<{
   open: boolean
   onClose: () => void
   onPrint: () => void
+  onConvert?: () => void
   order: PurchaseOrder | null
   suppliers: SupplierResponse[]
   items: ItemResponse[]
   branches: Branch[]
   resolveSupplierName: (id: string) => string
-}> = ({ open, onClose, onPrint, order, suppliers, items, branches, resolveSupplierName }) => {
+}> = ({ open, onClose, onPrint, onConvert, order, suppliers, items, branches, resolveSupplierName }) => {
   const { t } = useTranslation()
   if (!open || !order) return null
 
@@ -1654,6 +1662,11 @@ const ViewPurchaseOrderModal: React.FC<{
           <button type="button" onClick={onClose} className="rounded-full bg-[#E0E7D9] px-4 py-1.5 text-xs font-semibold text-slate-700 shadow-sm">
             {t('Close')}
           </button>
+          {onConvert ? (
+            <button type="button" onClick={onConvert} className="rounded-full bg-[#0EA5A4] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#0b8b89]">
+              {t('Convert Sales Order')}
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={onPrint}
@@ -1895,7 +1908,7 @@ const PurchaseOrderPage: React.FC = () => {
       const detail = await getPurchaseOrder(row.id)
       if (requestId !== editRequestId.current) return
       if (openSalesOrderConversion && (
-        detail.status !== 'Approved' ||
+        !isPurchaseOrderEligibleForSalesOrderConversion(detail as PurchaseOrder) ||
         detail.convertedToSalesOrder ||
         detail.salesOrder ||
         salesOrders.some((order) => order.sourcePOId === detail.id)
@@ -1937,7 +1950,7 @@ const PurchaseOrderPage: React.FC = () => {
       return
     }
     if (
-      purchaseOrder.status !== 'Approved' ||
+      !isPurchaseOrderEligibleForSalesOrderConversion(purchaseOrder) ||
       purchaseOrder.convertedToSalesOrder ||
       salesOrders.some((order) => order.sourcePOId === purchaseOrder.id)
     ) {
@@ -2346,6 +2359,19 @@ const PurchaseOrderPage: React.FC = () => {
         resolveSupplierName={resolveSupplierName}
         onClose={() => setViewing(null)}
         onPrint={canPrint ? () => viewing && printPurchaseOrder(viewing) : () => undefined}
+        onConvert={
+          viewing &&
+          canCreateSalesOrder &&
+          isPurchaseOrderEligibleForSalesOrderConversion(viewing) &&
+          !viewing.convertedToSalesOrder &&
+          !salesOrders.some((order) => order.sourcePOId === viewing.id)
+            ? () => {
+              const purchaseOrder = viewing
+              setViewing(null)
+              void openEdit(purchaseOrder, true)
+            }
+            : undefined
+        }
       />
 
       {printSelection ? (

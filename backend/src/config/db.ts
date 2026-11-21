@@ -53,6 +53,7 @@ export async function initializeDatabase(): Promise<void> {
       ('sales_orders', 'updated_by'),
       ('sales_orders', 'updated_at'),
       ('direct_sales', 'item_stock_posted'),
+      ('direct_sales', 'apply_loading_charges_to_customer'),
       ('resources', 'id'),
       ('resources', 'org_id'),
       ('resources', 'menu_id'),
@@ -67,7 +68,13 @@ export async function initializeDatabase(): Promise<void> {
       ('resources_meta', 'resource_value'),
       ('resources_meta', 'display_name'),
       ('suppliers', 'account_id'),
-      ('customers', 'account_receivable_id')
+      ('customers', 'account_receivable_id'),
+      ('customer_receipts', 'bank_account_id'),
+      ('supplier_receipts', 'bank_account_id'),
+      ('supplier_payments', 'party_type'),
+      ('supplier_payments', 'customer_id'),
+      ('supplier_payments', 'bank_account_id'),
+      ('supplier_payments', 'customer_invoice_id')
     ) AS expected(table_name, column_name)
     LEFT JOIN information_schema.columns actual
       ON actual.table_schema = current_schema()
@@ -163,6 +170,82 @@ export async function initializeDatabase(): Promise<void> {
   }
   if (schemaIssues.length > 0) {
     throw new Error(`Organization-scoped master code constraints are invalid. Apply ${schemaIssues.join(' and ')} before starting the backend.`);
+  }
+
+  const { rows: receiptNumberIndexes } = await pool.query<{
+    has_global_receipt_number_unique: boolean;
+    has_org_scoped_receipt_number_index: boolean;
+  }>(`
+    WITH global_receipt_number_indexes AS (
+      SELECT 1
+      FROM pg_index index_meta
+      JOIN pg_class table_meta ON table_meta.oid = index_meta.indrelid
+      JOIN pg_namespace schema_meta ON schema_meta.oid = table_meta.relnamespace
+      JOIN pg_attribute receipt_number
+        ON receipt_number.attrelid = table_meta.oid
+       AND receipt_number.attname = 'receipt_no'
+      WHERE schema_meta.nspname = 'public'
+        AND table_meta.relname = 'customer_receipts'
+        AND index_meta.indisunique
+        AND index_meta.indnkeyatts = 1
+        AND index_meta.indkey[0] = receipt_number.attnum
+        AND index_meta.indpred IS NULL
+    )
+    SELECT
+      EXISTS (SELECT 1 FROM global_receipt_number_indexes) AS has_global_receipt_number_unique,
+      EXISTS (
+        SELECT 1
+        FROM pg_indexes
+        WHERE schemaname = 'public'
+          AND tablename = 'customer_receipts'
+          AND indexname = 'idx_customer_receipts_org_receipt_no'
+      ) AS has_org_scoped_receipt_number_index
+  `);
+  if (
+    receiptNumberIndexes[0]?.has_global_receipt_number_unique
+    || !receiptNumberIndexes[0]?.has_org_scoped_receipt_number_index
+  ) {
+    throw new Error(
+      'Customer receipt numbers must be organization-scoped. Apply db/migrate/34_customer_receipt_number_organization_scope.sql before starting the backend.',
+    );
+  }
+
+  const { rows: supplierPaymentNumberIndexes } = await pool.query<{
+    has_global_supplier_payment_number_unique: boolean;
+    has_org_scoped_supplier_payment_number_index: boolean;
+  }>(`
+    WITH global_supplier_payment_number_indexes AS (
+      SELECT 1
+      FROM pg_index index_meta
+      JOIN pg_class table_meta ON table_meta.oid = index_meta.indrelid
+      JOIN pg_namespace schema_meta ON schema_meta.oid = table_meta.relnamespace
+      JOIN pg_attribute payment_number
+        ON payment_number.attrelid = table_meta.oid
+       AND payment_number.attname = 'payment_number'
+      WHERE schema_meta.nspname = 'public'
+        AND table_meta.relname = 'supplier_payments'
+        AND index_meta.indisunique
+        AND index_meta.indnkeyatts = 1
+        AND index_meta.indkey[0] = payment_number.attnum
+        AND index_meta.indpred IS NULL
+    )
+    SELECT
+      EXISTS (SELECT 1 FROM global_supplier_payment_number_indexes) AS has_global_supplier_payment_number_unique,
+      EXISTS (
+        SELECT 1
+        FROM pg_indexes
+        WHERE schemaname = 'public'
+          AND tablename = 'supplier_payments'
+          AND indexname = 'idx_supplier_payments_org_number'
+      ) AS has_org_scoped_supplier_payment_number_index
+  `);
+  if (
+    supplierPaymentNumberIndexes[0]?.has_global_supplier_payment_number_unique
+    || !supplierPaymentNumberIndexes[0]?.has_org_scoped_supplier_payment_number_index
+  ) {
+    throw new Error(
+      'Supplier payment numbers must be organization-scoped. Apply db/migrate/33_supplier_payment_number_organization_scope.sql before starting the backend.',
+    );
   }
 
   console.log("Database connected successfully.");

@@ -16,11 +16,12 @@ interface WarehouseParams {
   id: string;
 }
 
-function resolveOrganizationId(req: Request): string | undefined {
-  return (
+function resolveOrganizationId(req: Pick<Request, "query" | "header">): string {
+  const organizationId =
     (req.query.organizationId as string | undefined) ||
-    req.header("x-organization-id")
-  );
+    req.header("x-organization-id");
+  if (!organizationId) throw new AppError("Organization is required", 400);
+  return organizationId;
 }
 
 export async function createWarehouseHandler(
@@ -40,7 +41,7 @@ export async function createWarehouseHandler(
 
     const created = await createWarehouseService({
       ...payload,
-      organization_id: payload.organization_id ?? organizationId ?? null,
+      organization_id: organizationId,
     });
 
     return res.status(201).json(created);
@@ -71,12 +72,12 @@ export async function listWarehousesHandler(
 }
 
 export async function getNextWarehouseCodeHandler(
-  _req: Request,
+  req: Request,
   res: Response,
   next: NextFunction
 ) {
   try {
-    const code = await getNextWarehouseCode();
+    const code = await getNextWarehouseCode(resolveOrganizationId(req));
 
     return res.status(200).json({
       code,
@@ -96,7 +97,7 @@ export async function getWarehouseHandler(
   next: NextFunction
 ) {
   try {
-    const row = await getWarehouseByIdService(req.params.id);
+    const row = await getWarehouseByIdService(req.params.id, resolveOrganizationId(req));
 
     if (!row) {
       return next(new AppError("Warehouse not found", 404));
@@ -132,7 +133,8 @@ export async function updateWarehouseHandler(
   try {
     const updated = await updateWarehouseService(
       req.params.id,
-      payload
+      payload,
+      resolveOrganizationId(req),
     );
 
     if (!updated) {
@@ -156,7 +158,7 @@ export async function deleteWarehouseHandler(
   next: NextFunction
 ) {
   try {
-    const result = await deleteWarehouseService(req.params.id);
+    const result = await deleteWarehouseService(req.params.id, resolveOrganizationId(req));
 
     return res.status(200).json(result);
   } catch (error: any) {

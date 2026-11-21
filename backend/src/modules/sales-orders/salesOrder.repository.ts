@@ -102,7 +102,7 @@ const SO_SELECT = `
       SELECT customer.name
       FROM customers customer
       WHERE customer.id = so.customer_id
-        AND (customer.organization_id = so.organization_id OR customer.organization_id IS NULL)
+        AND customer.organization_id = so.organization_id
       LIMIT 1
     ) AS "customerName",
     so.so_date AS "date",
@@ -159,7 +159,7 @@ const SO_SELECT = `
         SELECT 1
         FROM direct_sales ds
         WHERE ds.sales_order_no = so.so_number
-          AND (ds.organization_id = so.organization_id OR ds.organization_id IS NULL)
+          AND ds.organization_id = so.organization_id
       )
     ) AS "salesInvoiceStatus",
     COALESCE(SUM(soi.sale_amount), 0) AS "totalAmount",
@@ -172,7 +172,7 @@ const SO_SELECT = `
             SELECT item.name
             FROM items item
             WHERE item.id = soi.item_id
-              AND (item.organization_id = so.organization_id OR item.organization_id IS NULL)
+              AND item.organization_id = so.organization_id
             LIMIT 1
           ),
           'quantity', soi.quantity,
@@ -270,7 +270,7 @@ export async function createSalesOrderRepo(
     await client.query("BEGIN");
     if (payload.sourcePOId) {
       const purchaseOrder = await client.query(
-        `SELECT id, po_number, status, branch_id
+        `SELECT id, po_number, status, purchase_order_invoice_status, branch_id
          FROM purchase_orders
          WHERE id = $1 AND organization_id = $2
          FOR UPDATE`,
@@ -322,9 +322,13 @@ export async function createSalesOrderRepo(
           );
         }
       }
-      if (String(purchaseOrder.rows[0].status ?? "").trim().toUpperCase() !== "APPROVED") {
+      const purchaseOrderStatus = String(purchaseOrder.rows[0].status ?? "").trim().toUpperCase();
+      const purchaseOrderInvoiced =
+        purchaseOrderStatus === "INVOICED" ||
+        purchaseOrder.rows[0].purchase_order_invoice_status === true;
+      if (purchaseOrderStatus !== "APPROVED" && !purchaseOrderInvoiced) {
         throw new AppError(
-          "Only approved purchase orders can be converted to a sales order.",
+          "Only approved or invoiced purchase orders can be converted to a sales order.",
           409,
           { sourcePOId: payload.sourcePOId, status: purchaseOrder.rows[0].status },
           "PURCHASE_ORDER_NOT_APPROVED",

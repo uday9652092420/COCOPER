@@ -1256,6 +1256,26 @@ test('nonexistent and cross-organization Purchase Orders cannot be converted', a
     );
   });
 
+  await t.test('invoiced PO can be converted', async () => {
+    const database = makeTransactionDatabase({
+      po: {
+        id: 'po-invoiced',
+        po_number: 'PO-INVOICED',
+        status: 'Invoiced',
+        purchase_order_invoice_status: true,
+        organization_id: 'org-a',
+      },
+    });
+    const salesOrder = await salesRepo.createSalesOrderRepo({
+      soNumber: 'SO-FROM-INVOICED-PO',
+      organizationId: 'org-a',
+      sourcePOId: 'po-invoiced',
+    });
+
+    assert.equal(salesOrder.sourcePOId, 'po-invoiced');
+    assert.equal(database.inserts.length, 1);
+  });
+
   await t.test('unapproved PO is not eligible', async () => {
     makeTransactionDatabase({ po: { id: 'po-draft', po_number: 'PO-DRAFT', status: 'Draft', organization_id: 'org-a' } });
     await assert.rejects(

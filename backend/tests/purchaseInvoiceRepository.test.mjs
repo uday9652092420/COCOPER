@@ -75,3 +75,92 @@ test('new purchase invoices default to pending until their outstanding balance i
   assert.match(listQuery, /COALESCE\(pi\.outstanding_amount, pi\.grand_total, 0\) <= 0/);
   assert.match(listQuery, /COALESCE\(pi\.supplier_payment_receipt_status, false\)/);
 });
+
+async function createInvoiceWithOrderStockSource(inventoryStockSource) {
+  const queries = [];
+
+  pool.query = async (query) => {
+    const sql = typeof query === 'string' ? query : query.text;
+    if (sql.includes('FROM purchase_invoices pi')) {
+      return {
+        rows: [{
+          id: 'pi-stock',
+          invoiceNo: 'PI-STOCK',
+          organizationId: 'org-a',
+          supplierId: 'supplier-a',
+          branchId: 'branch-a',
+          purchaseOrderId: 'po-a',
+          lines: [],
+        }],
+        rowCount: 1,
+      };
+    }
+    throw new Error(`Unexpected purchase invoice query: ${sql}`);
+  };
+
+  pool.connect = async () => ({
+    async query(query, values = []) {
+      const sql = typeof query === 'string' ? query : query.text;
+      queries.push({ sql, values });
+      if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') {
+        return { rows: [], rowCount: 0 };
+      }
+      if (sql.includes('FROM purchase_orders') && sql.includes('inventory_stock_source')) {
+        return { rows: [{ inventoryStockSource }], rowCount: 1 };
+      }
+      if (sql.includes('SELECT code FROM items')) {
+        return { rows: [{ code: 'ITEM-A' }], rowCount: 1 };
+      }
+      if (sql.includes('SELECT branch_name AS "branchName" FROM branches')) {
+        return { rows: [{ branchName: 'Branch A' }], rowCount: 1 };
+      }
+      if (sql.includes('INSERT INTO item_branch_stock')) return { rows: [], rowCount: 1 };
+      if (sql.includes('UPDATE items SET branch_wise_stock')) return { rows: [], rowCount: 1 };
+      if (sql.includes('SELECT item_id AS "itemId", base_cost AS "baseCost"')) {
+        return { rows: [], rowCount: 0 };
+      }
+      if (sql.includes('INSERT INTO item_stock_ledger')) return { rows: [], rowCount: 1 };
+      if (sql.includes('DELETE FROM item_stock_ledger')) return { rows: [], rowCount: 0 };
+      if (sql.includes('INSERT INTO purchase_invoices')
+        || sql.includes('INSERT INTO purchase_invoice_items')
+        || sql.includes('UPDATE purchase_orders')) {
+        return { rows: [], rowCount: 1 };
+      }
+      throw new Error(`Unexpected purchase invoice transaction query: ${sql}`);
+    },
+    release() {},
+  });
+
+  await purchaseInvoiceRepository.createPurchaseInvoiceRepo({
+    id: 'pi-stock',
+    invoiceNo: 'PI-STOCK',
+    organizationId: 'org-a',
+    supplierId: 'supplier-a',
+    branchId: 'branch-a',
+    invoiceDate: '2026-11-21',
+    purchaseOrderId: 'po-a',
+    grandTotal: 50,
+    lines: [{ itemId: 'item-a', quantityTons: 3 }],
+  });
+  return queries;
+}
+
+test('saving an invoice adds linked purchase-order quantity to branch stock', async () => {
+  const queries = await createInvoiceWithOrderStockSource('none');
+
+  const stockInsert = queries.find(({ sql }) => sql.includes('INSERT INTO item_branch_stock'));
+  assert.ok(stockInsert);
+  assert.equal(stockInsert.values[6], 3);
+  assert.ok(queries.some(({ sql, values }) =>
+    sql.includes('SET inventory_stock_source = $1')
+      && values[0] === 'purchase_invoice'
+      && values[1] === 'po-a'
+  ));
+});
+
+test('saving an invoice does not double-count stock already recorded by an existing purchase order', async () => {
+  const queries = await createInvoiceWithOrderStockSource('purchase_order');
+
+  assert.ok(!queries.some(({ sql }) => sql.includes('INSERT INTO item_branch_stock')));
+  assert.ok(!queries.some(({ sql }) => sql.includes('UPDATE items SET branch_wise_stock')));
+});

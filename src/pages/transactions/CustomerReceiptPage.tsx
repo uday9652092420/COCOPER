@@ -65,6 +65,7 @@ interface DirectSaleOption {
   createdAt?: string
   customerReceiptStatus?: boolean
   approved?: boolean
+  voucherPosted?: boolean
 }
 
 const CUSTOMER_RECEIPT_PAGE_SIZE = 10
@@ -130,6 +131,10 @@ function formatAmountInputText(value: string | number): string {
   return `₹${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(numeric)}/-`
 }
 
+function formatOutstandingAfter(value: number): string {
+  return value < 0 ? `+${formatAmount(Math.abs(value))}` : formatAmount(value)
+}
+
 function escapeHtml(value: unknown): string {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -145,7 +150,11 @@ function resolveCustomerInvoiceBalances(
   allReceipts: CustomerReceiptRow[],
 ) {
   const customerSales = allSales
-    .filter((sale) => (sale.customerId ?? sale.customer_id) === customerId && sale.approved === true)
+    .filter((sale) => (
+      (sale.customerId ?? sale.customer_id) === customerId
+      && sale.approved === true
+      && sale.voucherPosted === true
+    ))
     .sort((a, b) => {
       const dateA = new Date(a.invoiceDate ?? a.sale_date ?? '1970-01-01').getTime()
       const dateB = new Date(b.invoiceDate ?? b.sale_date ?? '1970-01-01').getTime()
@@ -415,17 +424,17 @@ const CustomerReceiptPage: React.FC = () => {
 
   const customerInvoiceBalances = useMemo(() => {
     if (!watchedCustomerId || watchedPartyType !== 'Customer') return []
-    const receiptsForBalance = editing && !viewing
+    const receiptsForBalance = editing
       ? records.filter((receipt) => receipt.id !== editing.id)
       : records
     return resolveCustomerInvoiceBalances(watchedCustomerId, directSales, receiptsForBalance)
-  }, [directSales, editing, records, viewing, watchedCustomerId, watchedPartyType])
+  }, [directSales, editing, records, watchedCustomerId, watchedPartyType])
 
   const invoicesForCustomer = useMemo(() => {
     if (!watchedCustomerId) return []
     if (watchedPartyType === 'Supplier') {
       return supplierInvoices
-        .filter((invoice) => invoice.supplierId === watchedCustomerId && invoice.status !== 'Draft')
+        .filter((invoice) => invoice.supplierId === watchedCustomerId && invoice.status === 'Posted')
         .map((invoice) => ({
           id: invoice.id,
           directSaleNo: invoice.invoiceNo,
@@ -487,7 +496,11 @@ const CustomerReceiptPage: React.FC = () => {
     if (!watchedCustomerId || watchedPartyType !== 'Customer') return { totalInvoices: 0, paid: 0, outstanding: 0 }
 
     const totalInvoices = directSales
-      .filter((sale) => (sale.customerId ?? sale.customer_id) === watchedCustomerId && sale.approved === true)
+      .filter((sale) => (
+        (sale.customerId ?? sale.customer_id) === watchedCustomerId
+        && sale.approved === true
+        && sale.voucherPosted === true
+      ))
       .reduce((sum, sale) => sum + Number(sale.invoiceTotal ?? sale.total_amount ?? 0), 0)
 
     const paid = customerInvoiceBalances.reduce((sum, invoice) => sum + invoice.paid, 0)
@@ -516,15 +529,14 @@ const CustomerReceiptPage: React.FC = () => {
   }, [invoicesForCustomer, watchedCustomerId, watchedPartyType])
 
   const outstandingAfter = useMemo(
-    () => viewing ? outstandingBefore : Math.max(0, outstandingBefore - watchedAmount),
-    [outstandingBefore, viewing, watchedAmount]
+    () => outstandingBefore - watchedAmount,
+    [outstandingBefore, watchedAmount]
   )
 
   const cumulativeOutstandingAfter = useMemo(() => {
     if (!watchedCustomerId || watchedPartyType !== 'Customer') return cumulativeCustomerSummary.outstanding
-    if (viewing) return cumulativeCustomerSummary.outstanding
-    return Math.max(0, cumulativeCustomerSummary.outstanding - watchedAmount)
-  }, [cumulativeCustomerSummary.outstanding, viewing, watchedCustomerId, watchedAmount, watchedPartyType])
+    return cumulativeCustomerSummary.outstanding - watchedAmount
+  }, [cumulativeCustomerSummary.outstanding, watchedCustomerId, watchedAmount, watchedPartyType])
 
   const openAdd = async () => {
     try {
@@ -1103,12 +1115,12 @@ const CustomerReceiptPage: React.FC = () => {
                   />
                   {watchedInvoiceMode === 'Invoice by Invoice' && selectedInvoice && watchedPartyType === 'Customer' ? (
                     <p className="mt-1 text-[11px] text-slate-600">
-                      {t('Outstanding after this payment:')} <span className="font-semibold text-emerald-700">{formatAmount(outstandingAfter)}</span>
+                      {t('Outstanding after this payment:')} <span className={`font-semibold ${outstandingAfter <= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>{formatOutstandingAfter(outstandingAfter)}</span>
                     </p>
                   ) : null}
                   {watchedInvoiceMode === 'Cumulative' && watchedCustomerId && watchedPartyType === 'Customer' ? (
                     <p className="mt-1 text-[11px] text-slate-600">
-                      {t('Outstanding after this payment:')} <span className="font-semibold text-emerald-700">{formatAmount(cumulativeOutstandingAfter)}</span>
+                      {t('Outstanding after this payment:')} <span className={`font-semibold ${cumulativeOutstandingAfter <= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>{formatOutstandingAfter(cumulativeOutstandingAfter)}</span>
                     </p>
                   ) : null}
                 </div>

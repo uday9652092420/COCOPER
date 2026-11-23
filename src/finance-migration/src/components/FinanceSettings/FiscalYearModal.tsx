@@ -5,7 +5,6 @@
  * Extended: Adds optional Business Unit selection for scoping the fiscal year.
  */
 
-import DateInput from '@/components/common/DateInput'
 import React, { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X, Lock, Unlock, CalendarPlus, Save } from 'lucide-react'
@@ -436,24 +435,26 @@ export default function FiscalYearModal({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
               <label className="aq-muted mb-1 block text-xs">{getResource('startDateLabel', 'Start Date')}</label>
-              <DateInput 
-                value={startDate} 
+              <input
+                type="date"
+                value={startDate}
                 onChange={(e) => handleStartDateChange(e.target.value)} 
                 disabled={readonly || isCheckingOverlap}
+                autoComplete="off"
                 className={`aq-input h-[38px] !min-h-[38px] w-full !px-[10px] !py-[8px] !text-[13px] !leading-[19.5px] ${readonly ? '!bg-[var(--aq-color-surface-subtle)] !text-[var(--aq-color-muted)]' : ''} ${dateError || overlapError ? '!border-[var(--aq-color-danger)]' : ''}`}
               />
-              <small className="aq-muted mt-1 block text-xs">dd-mm-yyyy</small>
             </div>
 
             <div>
               <label className="aq-muted mb-1 block text-xs">{getResource('endDateLabel', 'End Date')}</label>
-              <DateInput 
-                value={endDate} 
+              <input
+                type="date"
+                value={endDate}
                 onChange={(e) => handleEndDateChange(e.target.value)} 
                 disabled={readonly || isCheckingOverlap}
+                autoComplete="off"
                 className={`aq-input h-[38px] !min-h-[38px] w-full !px-[10px] !py-[8px] !text-[13px] !leading-[19.5px] ${readonly ? '!bg-[var(--aq-color-surface-subtle)] !text-[var(--aq-color-muted)]' : ''} ${dateError || overlapError ? '!border-[var(--aq-color-danger)]' : ''}`}
               />
-              <small className="aq-muted mt-1 block text-xs">dd-mm-yyyy</small>
             </div>
           </div>
 

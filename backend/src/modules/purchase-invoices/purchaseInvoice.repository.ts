@@ -20,11 +20,13 @@ async function ensurePurchaseInvoiceSchema(): Promise<void> {
   if (!purchaseInvoiceSchemaReady) {
     purchaseInvoiceSchemaReady = pool
       .query(
-      `ALTER TABLE purchase_invoices
-       ADD COLUMN IF NOT EXISTS apply_loading_cost_inventory BOOLEAN NOT NULL DEFAULT FALSE,
-       ADD COLUMN IF NOT EXISTS apply_market_cess_inventory BOOLEAN NOT NULL DEFAULT FALSE,
-       ADD COLUMN IF NOT EXISTS apply_bags_and_sticks_inventory BOOLEAN NOT NULL DEFAULT FALSE,
-       ADD COLUMN IF NOT EXISTS apply_freight_inventory BOOLEAN NOT NULL DEFAULT FALSE;
+        `ALTER TABLE purchase_orders
+         ADD COLUMN IF NOT EXISTS inventory_stock_source TEXT NOT NULL DEFAULT 'purchase_order';
+       ALTER TABLE purchase_invoices
+         ADD COLUMN IF NOT EXISTS apply_loading_cost_inventory BOOLEAN NOT NULL DEFAULT FALSE,
+         ADD COLUMN IF NOT EXISTS apply_market_cess_inventory BOOLEAN NOT NULL DEFAULT FALSE,
+         ADD COLUMN IF NOT EXISTS apply_bags_and_sticks_inventory BOOLEAN NOT NULL DEFAULT FALSE,
+         ADD COLUMN IF NOT EXISTS apply_freight_inventory BOOLEAN NOT NULL DEFAULT FALSE;
        ALTER TABLE purchase_invoice_items
          ADD COLUMN IF NOT EXISTS pieces_percentage NUMERIC DEFAULT 0,
          ADD COLUMN IF NOT EXISTS pieces NUMERIC DEFAULT 0,
@@ -388,6 +390,41 @@ async function removeInvoiceQuantityStock(
   }
 }
 
+type PurchaseOrderInventoryStockSource = "none" | "purchase_order" | "purchase_invoice"
+
+async function getPurchaseOrderInventoryStockSource(
+  client: import("pg").PoolClient,
+  organizationId: string,
+  purchaseOrderId: string
+): Promise<PurchaseOrderInventoryStockSource> {
+  const result = await client.query(
+    `SELECT inventory_stock_source AS "inventoryStockSource"
+     FROM purchase_orders
+     WHERE id = $1 AND organization_id = $2
+     FOR UPDATE`,
+    [purchaseOrderId, organizationId]
+  )
+  const source = result.rows[0]?.inventoryStockSource
+  if (source !== "none" && source !== "purchase_order" && source !== "purchase_invoice") {
+    throw new Error(`Purchase order not found or has an invalid stock source: ${purchaseOrderId}`)
+  }
+  return source
+}
+
+async function setPurchaseOrderInventoryStockSource(
+  client: import("pg").PoolClient,
+  organizationId: string,
+  purchaseOrderId: string,
+  source: PurchaseOrderInventoryStockSource
+): Promise<void> {
+  await client.query(
+    `UPDATE purchase_orders
+     SET inventory_stock_source = $1
+     WHERE id = $2 AND organization_id = $3`,
+    [source, purchaseOrderId, organizationId]
+  )
+}
+
 async function reconcileInvoiceQuantityStock(
   client: import("pg").PoolClient,
   organizationId: string | null,
@@ -399,29 +436,59 @@ async function reconcileInvoiceQuantityStock(
   nextPurchaseOrderId: string | null
 ): Promise<void> {
   if (!organizationId) return
-  const previous = groupInvoiceQuantityLines(previousLines)
-  const next = groupInvoiceQuantityLines(nextLines)
-  const previousStandalone = !previousPurchaseOrderId
-  const nextStandalone = !nextPurchaseOrderId
+  const previousSource = previousPurchaseOrderId
+    ? await getPurchaseOrderInventoryStockSource(client, organizationId, previousPurchaseOrderId)
+    : null
+  const nextSource = nextPurchaseOrderId
+    ? nextPurchaseOrderId === previousPurchaseOrderId
+      ? previousSource
+      : await getPurchaseOrderInventoryStockSource(client, organizationId, nextPurchaseOrderId)
+    : null
+  const previous = !previousPurchaseOrderId || previousSource === "purchase_invoice"
+    ? groupInvoiceQuantityLines(previousLines)
+    : new Map<string, number>()
+  const next = !nextPurchaseOrderId || nextSource !== "purchase_order"
+    ? groupInvoiceQuantityLines(nextLines)
+    : new Map<string, number>()
 
-  if (previousStandalone && nextStandalone && previousBranchId && previousBranchId === nextBranchId) {
+  if (previousBranchId && previousBranchId === nextBranchId) {
     for (const itemId of new Set([...previous.keys(), ...next.keys()])) {
       const delta = (next.get(itemId) ?? 0) - (previous.get(itemId) ?? 0)
       if (delta > 0) await addInvoiceQuantityStock(client, organizationId, nextBranchId, itemId, delta)
       if (delta < 0) await removeInvoiceQuantityStock(client, organizationId, previousBranchId, itemId, Math.abs(delta))
     }
-    return
+  } else {
+    if (previousBranchId) {
+      for (const [itemId, quantity] of previous) {
+        await removeInvoiceQuantityStock(client, organizationId, previousBranchId, itemId, quantity)
+      }
+    }
+    if (nextBranchId) {
+      for (const [itemId, quantity] of next) {
+        await addInvoiceQuantityStock(client, organizationId, nextBranchId, itemId, quantity)
+      }
+    }
   }
 
-  if (previousStandalone && previousBranchId) {
-    for (const [itemId, quantity] of previous) {
-      await removeInvoiceQuantityStock(client, organizationId, previousBranchId, itemId, quantity)
-    }
+  if (
+    previousPurchaseOrderId
+    && previousPurchaseOrderId !== nextPurchaseOrderId
+    && previousSource === "purchase_invoice"
+  ) {
+    await setPurchaseOrderInventoryStockSource(
+      client,
+      organizationId,
+      previousPurchaseOrderId,
+      "none"
+    )
   }
-  if (nextStandalone && nextBranchId) {
-    for (const [itemId, quantity] of next) {
-      await addInvoiceQuantityStock(client, organizationId, nextBranchId, itemId, quantity)
-    }
+  if (nextPurchaseOrderId && nextSource === "none") {
+    await setPurchaseOrderInventoryStockSource(
+      client,
+      organizationId,
+      nextPurchaseOrderId,
+      "purchase_invoice"
+    )
   }
 }
 

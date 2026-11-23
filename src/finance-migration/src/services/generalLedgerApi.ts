@@ -36,6 +36,7 @@ interface FinanceReportRow {
   credit: number | string
   balance: number | string
   accountId: string
+  reference: string | null
   sourceId: string | null
 }
 
@@ -78,7 +79,7 @@ export async function getGeneralLedger(
   const rows = response.data.data.map((row): GeneralLedgerEntry => ({
     id: row.lineId,
     voucher_no: row.voucherNumber,
-    transaction_no: row.sourceId ?? row.voucherNumber,
+    transaction_no: row.reference?.trim() || row.voucherNumber,
     date: row.date,
     account_id: row.accountId,
     account_code: row.accountCode,
@@ -87,7 +88,7 @@ export async function getGeneralLedger(
     debit: Number(row.debit),
     credit: Number(row.credit),
     balance: Number(row.balance),
-    reference: row.sourceId ?? '',
+    reference: row.reference ?? '',
   }))
 
   return {

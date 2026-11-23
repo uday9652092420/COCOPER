@@ -21,7 +21,9 @@ async function ensurePurchaseOrderSchema(): Promise<void> {
   if (!purchaseOrderSchemaReady) {
     purchaseOrderSchemaReady = pool
       .query(
-        `ALTER TABLE purchase_order_items
+        `ALTER TABLE purchase_orders
+         ADD COLUMN IF NOT EXISTS inventory_stock_source TEXT NOT NULL DEFAULT 'purchase_order';
+         ALTER TABLE purchase_order_items
          ADD COLUMN IF NOT EXISTS pieces_percentage NUMERIC DEFAULT 0,
          ADD COLUMN IF NOT EXISTS pieces NUMERIC DEFAULT 0,
          ADD COLUMN IF NOT EXISTS base_cost NUMERIC DEFAULT 0`
@@ -172,11 +174,21 @@ async function updateItemStockForPurchaseOrder(
 ): Promise<void> {
   if (!organizationId || !branchId) return;
 
-  const converted = await client.query(
-    "SELECT EXISTS (SELECT 1 FROM sales_orders WHERE source_po_id = $1) AS converted",
-    [purchaseOrderId]
+  const purchaseOrder = await client.query(
+    `SELECT po.inventory_stock_source AS "inventoryStockSource",
+            EXISTS (
+              SELECT 1 FROM sales_orders so
+              WHERE so.source_po_id = po.id AND so.organization_id = po.organization_id
+            ) AS converted
+     FROM purchase_orders po
+     WHERE po.id = $1 AND po.organization_id = $2
+     FOR UPDATE`,
+    [purchaseOrderId, organizationId]
   );
-  if (converted.rows[0]?.converted) return;
+  if (
+    purchaseOrder.rows[0]?.inventoryStockSource !== "purchase_order"
+    || purchaseOrder.rows[0]?.converted
+  ) return;
 
   const deltas = new Map<string, number>();
   for (const line of previousLines) {
@@ -290,8 +302,8 @@ export async function createPurchaseOrderRepo(
     await client.query("BEGIN");
     await client.query(
       `INSERT INTO purchase_orders
-        (id, po_number, organization_id, supplier_id, branch_id, warehouse_id, po_date, remarks, status, mode)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        (id, po_number, organization_id, supplier_id, branch_id, warehouse_id, po_date, remarks, status, mode, inventory_stock_source)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'none')`,
       [
         id,
         payload.poNumber,

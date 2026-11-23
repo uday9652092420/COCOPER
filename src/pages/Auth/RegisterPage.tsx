@@ -408,6 +408,7 @@ const RegisterPage: React.FC = () => {
             onSubmit={handleSubmit(
               onSubmit
             )}
+            autoComplete="off"
             className="space-y-6"
           >
 
@@ -580,6 +581,7 @@ const RegisterPage: React.FC = () => {
                           },
                         }
                       )}
+                      autoComplete="off"
                       className="w-full rounded-full border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
                       placeholder={t("name@example.com")}
                     />
@@ -664,6 +666,7 @@ const RegisterPage: React.FC = () => {
                         }
                       )}
                       type="email"
+                      autoComplete="off"
                       className="w-full rounded-full border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
                       placeholder={t("Enter organization email")}
                     />
@@ -704,6 +707,7 @@ const RegisterPage: React.FC = () => {
                         }
                       )}
                       type={showPassword ? "text" : "password"}
+                      autoComplete="new-password"
                       className="w-full rounded-full border border-slate-200 bg-white py-2 pl-8 pr-9 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
                       placeholder={t("Create password")}
                     />
@@ -748,6 +752,7 @@ const RegisterPage: React.FC = () => {
                         }
                       )}
                       type={showConfirmPassword ? "text" : "password"}
+                      autoComplete="new-password"
                       className="w-full rounded-full border border-slate-200 bg-white py-2 pl-8 pr-9 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#2E7D32] focus:outline-none focus:ring-1 focus:ring-[#2E7D32]"
                       placeholder={t("Confirm password")}
                     />

@@ -812,6 +812,16 @@ const DirectSalesModal: React.FC<{
             </div>
             {viewOnly ? (
               <div className="flex items-center gap-2">
+                {existing?.approved && voucherPosted && (
+                  <button
+                    type="button"
+                    disabled={voucherLoading}
+                    onClick={() => onOpenVoucher?.(existing)}
+                    className="rounded-full bg-[#1E40AF] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#12337a] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {voucherLoading ? t('Loading...') : t('View Voucher Details')}
+                  </button>
+                )}
                 <button type="button" onClick={() => onPrint?.(existing!)} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
                   {t('Print')}
                 </button>
@@ -1105,7 +1115,7 @@ const DirectSalesPage: React.FC = () => {
               setEditing(null)
               setModalOpen(true)
             }}
-            onEdit={!canEdit ? undefined : ((r: any) => {
+            onEdit={!canEdit || row.voucherPosted ? undefined : ((r: any) => {
               setEditing(r)
               setViewing(null)
               setModalOpen(true)

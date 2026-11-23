@@ -6,7 +6,7 @@ const [{ pool }, { createDirectSale }] = await Promise.all([
   import('../src/modules/direct-sales/directSale.repository.ts'),
 ]);
 
-test('direct sale linked to a Sales Order deducts item stock', async (context) => {
+test('direct sale linked to a Sales Order skips stock checks and remains unapproved until posted', async (context) => {
   const originalQuery = pool.query;
   const originalConnect = pool.connect;
   const queries = [];
@@ -29,10 +29,13 @@ test('direct sale linked to a Sales Order deducts item stock', async (context) =
         return { rows: [{ id: 'item-1', code: 'ITEM-1' }], rowCount: 1 };
       }
       if (sql.includes('SELECT stock FROM item_branch_stock')) {
-        return { rows: [{ stock: 50 }], rowCount: 1 };
+        return { rows: [], rowCount: 0 };
       }
       if (sql.includes('SELECT base_cost AS "baseCost"')) {
         return { rows: [{ baseCost: 10 }], rowCount: 1 };
+      }
+      if (sql.includes('UPDATE items SET branch_wise_stock = branch_wise_stock -')) {
+        return { rows: [], rowCount: 0 };
       }
       if (sql.includes('UPDATE items SET branch_wise_stock')) {
         return { rows: [], rowCount: 1 };
@@ -42,7 +45,7 @@ test('direct sale linked to a Sales Order deducts item stock', async (context) =
     release() {},
   });
 
-  await createDirectSale({
+  const sale = await createDirectSale({
     id: 'sale-1',
     directSaleNo: 'SSO-01',
     salesOrderNo: 'SO-01',
@@ -64,14 +67,18 @@ test('direct sale linked to a Sales Order deducts item stock', async (context) =
   });
 
   assert.ok(
-    queries.some(({ sql, values }) =>
-      sql.includes('UPDATE item_branch_stock SET stock = stock -') && values[0] === 2),
-    'branch stock should be reduced by the quantity sold',
+    !queries.some(({ sql }) =>
+      sql.includes('SELECT stock FROM item_branch_stock') ||
+      sql.includes('UPDATE item_branch_stock SET stock = stock -')),
+    'Sales Order-linked sales should not inspect or deduct selected-branch stock',
   );
   assert.ok(
-    queries.some(({ sql, values }) =>
-      sql.includes('UPDATE items SET branch_wise_stock = branch_wise_stock -') && values[0] === 2),
-    'item total stock should be reduced by the quantity sold',
+    !queries.some(({ sql }) => sql.includes('UPDATE items SET branch_wise_stock = branch_wise_stock -')),
+    'Sales Order-linked sales should not check or deduct organization-wide stock',
+  );
+  assert.ok(
+    !queries.some(({ sql }) => sql.includes('INSERT INTO item_stock_ledger')),
+    'Sales Order-linked sales should not create a selected-branch stock movement',
   );
   assert.ok(
     queries.some(({ sql }) => sql.includes('item_stock_posted')),
@@ -80,6 +87,13 @@ test('direct sale linked to a Sales Order deducts item stock', async (context) =
   const saleInsert = queries.find(({ sql }) => sql.includes('INSERT INTO direct_sales'));
   assert.ok(saleInsert);
   assert.equal(saleInsert.values[11], false, 'loading charge application choice should be persisted');
+  assert.equal(saleInsert.values[13], false, 'Sales Order-linked sales should not be marked as stock-posted');
+  assert.ok(
+    !queries.some(({ sql }) => sql.includes('INSERT INTO finance_journals')),
+    'a journal should not be created before the sale is approved and posted',
+  );
+  assert.equal(sale.approved, false);
+  assert.equal(sale.itemStockPosted, false);
 });
 
 test('direct sale rejects pieces when the separate piece balance is insufficient', async (context) => {

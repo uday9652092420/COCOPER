@@ -6,6 +6,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { toast } from 'sonner'
 import {
   SI_ERROR_BANNER,
 } from '../../styles/salesInvoiceUiStyles'
@@ -116,9 +117,7 @@ const AccountModal: React.FC<Props> = ({ open, initial, onClose, onSave, onAccou
   const [apiParentAccounts, setApiParentAccounts] = useState<ParentAccountForDropdown[]>([])
   const [resources, setResources] = useState<Record<string, string>>({})
   const [validationAlert, setValidationAlert] = useState<{ isOpen: boolean; message: string }>({ isOpen: false, message: '' })
-  const [successAlert, setSuccessAlert] = useState<{ isOpen: boolean; message: string }>({ isOpen: false, message: '' })
   const [errorAlert, setErrorAlert] = useState<{ isOpen: boolean; message: string }>({ isOpen: false, message: '' })
-  const [pendingSaveData, setPendingSaveData] = useState<any>(null)
   const [lastAccountNumber, setLastAccountNumber] = useState<any>(null)
   const [lastAccountLoading, setLastAccountLoading] = useState(false)
   const isEditMode = !!initial?.id
@@ -246,12 +245,10 @@ const AccountModal: React.FC<Props> = ({ open, initial, onClose, onSave, onAccou
   useEffect(() => {
     // Clear all alerts when modal opens/closes
     if (!open) {
-      setSuccessAlert({ isOpen: false, message: '' })
       setErrorAlert({ isOpen: false, message: '' })
       setValidationAlert({ isOpen: false, message: '' })
       setFieldErrors({})
       setSaveError(null)
-      setPendingSaveData(null)
       setLastAccountNumber(null)
       return
     }
@@ -280,7 +277,6 @@ const AccountModal: React.FC<Props> = ({ open, initial, onClose, onSave, onAccou
     }
     
     // Clear alerts and errors for fresh state
-    setSuccessAlert({ isOpen: false, message: '' })
     setErrorAlert({ isOpen: false, message: '' })
     setValidationAlert({ isOpen: false, message: '' })
     setFieldErrors({})
@@ -531,6 +527,7 @@ const AccountModal: React.FC<Props> = ({ open, initial, onClose, onSave, onAccou
       console.log('[AccountModal] ====================================')
       
       let result: any
+      let successMessage: string
       
       if (isEditMode && initial?.id) {
         if (!range) throw new Error('The selected account type has no valid account-number range.')
@@ -545,8 +542,7 @@ const AccountModal: React.FC<Props> = ({ open, initial, onClose, onSave, onAccou
           isActive,
         })
         console.log('[AccountModal] Account updated successfully:', result)
-        const successMessage = getResource('toastAccountUpdatedSuccess', 'Account updated successfully')
-        setSuccessAlert({ isOpen: true, message: successMessage })
+        successMessage = getResource('toastAccountUpdatedSuccess', 'Account updated successfully')
       } else {
         // Create mode - call addNewAccount
         console.log('[AccountModal] Calling addNewAccount')
@@ -570,8 +566,7 @@ const AccountModal: React.FC<Props> = ({ open, initial, onClose, onSave, onAccou
           type,
           parentAccountId: parentIdForSave ?? undefined,
         })
-        const successMessage = getResource('toastAccountCreatedSuccess', 'Account created successfully')
-        setSuccessAlert({ isOpen: true, message: successMessage })
+        successMessage = getResource('toastAccountCreatedSuccess', 'Account created successfully')
       }
       
       // Refresh the accounts list
@@ -591,8 +586,9 @@ const AccountModal: React.FC<Props> = ({ open, initial, onClose, onSave, onAccou
         nameAr: nameAr.trim() || undefined,
         description: description.trim() || undefined
       }
-      setPendingSaveData(savePayload)
-      
+      toast.success(successMessage)
+      onSave(savePayload)
+      onClose()
       setIsSaving(false)
     } catch (error: any) {
       let msg = error instanceof Error ? error.message : getResource('messageFailedSaveAccount', 'Failed to save account')
@@ -960,30 +956,6 @@ const AccountModal: React.FC<Props> = ({ open, initial, onClose, onSave, onAccou
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogAction onClick={() => setValidationAlert({ isOpen: false, message: '' })} className="aq-button aq-button--primary">
-              {getResource('buttonOK', 'OK')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      {/* Success Message Alert */}
-      <AlertDialog open={successAlert.isOpen}>
-        <AlertDialogContent className="aq-surface !top-[5%] !translate-y-0">
-          <AlertDialogHeader>
-            <AlertDialogDescription className="text-slate-600">
-              {successAlert.message}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogAction onClick={() => {
-              setSuccessAlert({ isOpen: false, message: '' })
-              // Call onSave with the pending data before closing
-              if (pendingSaveData) {
-                onSave(pendingSaveData)
-                setPendingSaveData(null)
-              }
-              onClose()
-            }} className="aq-button aq-button--primary">
               {getResource('buttonOK', 'OK')}
             </AlertDialogAction>
           </AlertDialogFooter>

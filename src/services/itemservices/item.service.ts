@@ -75,7 +75,9 @@ export async function getItems(): Promise<ItemResponse[]> {
  * Get Item By Id
  */
 export async function getItem(id: string): Promise<ItemResponse> {
-  const response = await fetch(`${API}/items/${id}`);
+  const response = await fetch(`${API}/items/${id}`, {
+    headers: getOrgHeader(),
+  });
 
   if (!response.ok) {
     throw new Error("Failed to load item");
@@ -102,6 +104,7 @@ export async function updateItem(
     method: "PUT",
     headers: {
       "Content-Type": "application/json",
+      ...getOrgHeader(),
     },
     body: JSON.stringify(payload),
   });
@@ -123,6 +126,7 @@ export async function deleteItem(
 ): Promise<{ message: string }> {
   const response = await fetch(`${API}/items/${id}`, {
     method: "DELETE",
+    headers: getOrgHeader(),
   });
 
   const data = await response.json();

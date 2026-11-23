@@ -608,9 +608,9 @@ const SupplierPaymentPage: React.FC = () => {
   /**
    * @description Approved invoices for the currently selected supplier.
    */
-  const approvedInvoicesForSupplier = useMemo<PurchaseInvoiceDTO[]>(
+  const postedInvoicesForSupplier = useMemo<PurchaseInvoiceDTO[]>(
     () => (watchedPartyType === 'Supplier' && watchedPartyId
-      ? purchaseInvoiceOptions.filter((inv) => inv.supplierId === watchedPartyId && inv.status === 'Approved')
+      ? purchaseInvoiceOptions.filter((inv) => inv.supplierId === watchedPartyId && inv.status === 'Posted')
       : []),
     [purchaseInvoiceOptions, watchedPartyId, watchedPartyType]
   )
@@ -625,7 +625,7 @@ const SupplierPaymentPage: React.FC = () => {
   const supplierInvoiceBalances = useMemo(() => {
     if (watchedPartyType !== 'Supplier' || !watchedPartyId) return []
 
-    const invoices = [...approvedInvoicesForSupplier].sort((a, b) => {
+    const invoices = [...postedInvoicesForSupplier].sort((a, b) => {
       return toInvoiceSortTime(a.invoiceDate) - toInvoiceSortTime(b.invoiceDate) || String(a.id).localeCompare(String(b.id))
     })
     const invoiceIds = new Set(invoices.map((invoice) => invoice.id))
@@ -653,22 +653,22 @@ const SupplierPaymentPage: React.FC = () => {
       const outstanding = Math.max(0, total - paid)
       return { invoice, total: fromCents(total), paid: fromCents(paid), outstanding: fromCents(outstanding) }
     })
-  }, [approvedInvoicesForSupplier, paymentsForBalance, watchedPartyId, watchedPartyType])
+  }, [postedInvoicesForSupplier, paymentsForBalance, watchedPartyId, watchedPartyType])
 
   /**
-   * @description Show approved invoices that still have an outstanding balance.
+   * @description Show posted invoices that still have an outstanding balance.
    */
   const invoicesForSupplier = useMemo<PurchaseInvoiceDTO[]>(() => {
     const outstandingByInvoiceId = new Map(
       supplierInvoiceBalances.map((entry) => [entry.invoice.id, entry.outstanding])
     )
-    return approvedInvoicesForSupplier.filter((invoice) => {
+    return postedInvoicesForSupplier.filter((invoice) => {
       const calculatedOutstanding = outstandingByInvoiceId.get(invoice.id)
       return calculatedOutstanding !== undefined
         && Number.isFinite(calculatedOutstanding)
         && Math.round(calculatedOutstanding) > 0
     })
-  }, [approvedInvoicesForSupplier, supplierInvoiceBalances])
+  }, [postedInvoicesForSupplier, supplierInvoiceBalances])
 
   useEffect(() => {
     if (!viewing && !editing && watchedPartyType === 'Supplier' && watchedInvoiceId && !invoicesForSupplier.some((invoice) => invoice.id === watchedInvoiceId)) {

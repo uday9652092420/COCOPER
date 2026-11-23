@@ -446,6 +446,7 @@ test('general ledger filters rows by date while retaining prior activity in runn
       rows: [{
         accountId: 'account-a',
         balance: '125.0000',
+        reference: 'FPI-01',
         totalCount: 1,
         periodNetChange: '25.0000',
       }],
@@ -461,9 +462,11 @@ test('general ledger filters rows by date while retaining prior activity in runn
     costCenter: 'Retail',
   }));
   assert.equal(report.data[0].balance, '125.0000');
+  assert.equal(report.data[0].reference, 'FPI-01');
   assert.equal(report.total, 1);
   assert.equal(report.period_net_change, '25.0000');
   assert.match(reportQuery.text, /WITH ledger AS/);
+  assert.match(reportQuery.text, /j\.reference AS reference/);
   assert.match(reportQuery.text, /SELECT \* FROM ledger\s+WHERE \(\$2::date IS NULL OR date >= \$2\)/);
   assert.match(reportQuery.text, /LIMIT \$7 OFFSET \$8/);
   assert.deepEqual(reportQuery.values, [

@@ -4,7 +4,10 @@ import { pool } from '../../config/db.js';
 import { AppError } from '../../utils/AppError.js';
 import { resolveRequestOrganizationScope } from '../../utils/requestScope.js';
 import type { Request } from 'express';
-import { provisionPurchaseChargeAccountMappings } from './defaultPurchaseChargeMappings.js';
+import {
+  provisionDefaultPurchaseChargeAccounts,
+  provisionPurchaseChargeAccountMappings,
+} from './defaultPurchaseChargeMappings.js';
 import { decimalToUnits, requiredText, unitsToDecimal, validDate, validateAllocationAmount, validateJournalLines, type JournalLineInput } from './finance.validation.js';
 import {
   buildParentAccountOptionsQuery,
@@ -223,35 +226,72 @@ function getFiscalYearPeriods(startDate: string, endDate: string) {
 
 export async function listAccounts(req: Request) {
   const { organizationId } = await getScope(req);
-  const { rows } = await pool.query(
-    `SELECT id, code, name, account_type AS "accountType", sub_type AS "subType",
-            parent_id AS "parentId",
-            COALESCE(NULLIF(finance_accounts.description, ''), (
-              SELECT NULLIF(legacy.description, '')
-              FROM public.chart_of_accounts legacy
-              WHERE legacy.org_id = finance_accounts.organization_id
-                AND legacy.code = finance_accounts.code
-              ORDER BY legacy.business_unit_id NULLS FIRST, legacy.id
-              LIMIT 1
-            ), '') AS description,
-            is_active AS "isActive",
-            COALESCE((
-              SELECT legacy.name_ar FROM public.chart_of_accounts legacy
-              WHERE legacy.org_id = finance_accounts.organization_id
-                AND legacy.code = finance_accounts.code
-              ORDER BY legacy.business_unit_id NULLS FIRST, legacy.id
-              LIMIT 1
-            ), '') AS "nameAr",
-            EXISTS (
-              SELECT 1 FROM public.chart_of_accounts legacy
-              WHERE legacy.org_id = finance_accounts.organization_id
-                AND legacy.code = finance_accounts.code
-                AND legacy.is_cloned_from_template = TRUE
-            ) AS "isClonedFromTemplate"
-     FROM finance_accounts WHERE organization_id = $1 ORDER BY code`,
-    [organizationId],
-  );
-  return rows;
+  return withTransaction(async (client) => {
+    await client.query(
+      'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+      [`coa:${organizationId}`],
+    );
+    const { rows: businessUnits } = await client.query(
+      `SELECT unit.id
+       FROM public.business_units unit
+       WHERE unit.org_id = $1
+         AND (
+           (
+             SELECT COUNT(DISTINCT account.code)
+             FROM public.chart_of_accounts account
+             WHERE account.org_id = unit.org_id
+               AND account.business_unit_id = unit.id
+               AND account.code = ANY(ARRAY['EX8205', 'EX8206', 'EX8207', 'EX8208'])
+           ) < 4
+           OR (
+             SELECT COUNT(DISTINCT account.code)
+             FROM public.finance_accounts account
+             WHERE account.organization_id = unit.org_id
+               AND account.code = ANY(ARRAY['EX8205', 'EX8206', 'EX8207', 'EX8208'])
+           ) < 4
+         )
+       ORDER BY unit.id`,
+      [organizationId],
+    );
+    for (const businessUnit of businessUnits) {
+      await provisionDefaultPurchaseChargeAccounts(client, businessUnit.id, organizationId);
+      await client.query(
+        'SELECT public.fn_create_default_account_mappings($1::uuid)',
+        [businessUnit.id],
+      );
+      await provisionPurchaseChargeAccountMappings(client, businessUnit.id);
+    }
+
+    const { rows } = await client.query(
+      `SELECT id, code, name, account_type AS "accountType", sub_type AS "subType",
+              parent_id AS "parentId",
+              COALESCE(NULLIF(finance_accounts.description, ''), (
+                SELECT NULLIF(legacy.description, '')
+                FROM public.chart_of_accounts legacy
+                WHERE legacy.org_id = finance_accounts.organization_id
+                  AND legacy.code = finance_accounts.code
+                ORDER BY legacy.business_unit_id NULLS FIRST, legacy.id
+                LIMIT 1
+              ), '') AS description,
+              is_active AS "isActive",
+              COALESCE((
+                SELECT legacy.name_ar FROM public.chart_of_accounts legacy
+                WHERE legacy.org_id = finance_accounts.organization_id
+                  AND legacy.code = finance_accounts.code
+                ORDER BY legacy.business_unit_id NULLS FIRST, legacy.id
+                LIMIT 1
+              ), '') AS "nameAr",
+              EXISTS (
+                SELECT 1 FROM public.chart_of_accounts legacy
+                WHERE legacy.org_id = finance_accounts.organization_id
+                  AND legacy.code = finance_accounts.code
+                  AND legacy.is_cloned_from_template = TRUE
+              ) AS "isClonedFromTemplate"
+       FROM finance_accounts WHERE organization_id = $1 ORDER BY code`,
+      [organizationId],
+    );
+    return rows;
+  });
 }
 
 export async function listChartAccountParentOptions(req: Request) {
@@ -1487,43 +1527,49 @@ export async function getDirectSaleVoucher(req: Request) {
   });
 }
 
-export async function postDirectSaleVoucher(req: Request) {
+export async function postDirectSaleVoucherInTransaction(
+  req: Request,
+  client: PoolClient,
+  saleId: string,
+) {
   const scope = await getScope(req);
   const { organizationId, userId } = scope;
+  const sale = await getDirectSaleVoucherSource(client, organizationId, saleId, true);
+  if (!sale) throw new AppError('Direct sale not found.', 404);
+  await assertBranchAccess(scope, sale.branchId, client);
+  if (!sale.approved) {
+    throw new AppError('Only approved direct sales can be posted.', 409);
+  }
+
+  const savedVoucher = await getSavedDirectSaleVoucher(client, organizationId, sale);
+  if (savedVoucher) {
+    if (savedVoucher.status !== 'Posted') {
+      throw new AppError('The direct sale already has an unposted voucher.', 409);
+    }
+    return savedVoucher;
+  }
+
+  const preview = await buildDirectSaleVoucherPreview(client, scope, sale);
+  const journalId = randomUUID();
+  const { rows: journals } = await client.query(
+    `INSERT INTO finance_journals
+       (id, organization_id, branch_id, voucher_number, entry_date, reference, description,
+        status, source_type, source_id, created_by, posted_by, posted_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'Posted', 'direct-sale', $8, $9, $9, NOW())
+     RETURNING id`,
+    [journalId, organizationId, preview.branchId, preview.voucherNumber, preview.date,
+      preview.reference, preview.description, saleId, userId],
+  );
+  const postingLines = preview.lines.filter(
+    (line) => decimalToUnits(line.debit) > 0n || decimalToUnits(line.credit) > 0n,
+  );
+  await insertJournalLines(client, organizationId, journalId, validateJournalLines(postingLines));
+  return { ...preview, id: journals[0].id, status: 'Posted', canPost: false };
+}
+
+export async function postDirectSaleVoucher(req: Request) {
   const saleId = requiredText(req.params.id, 'Direct sale ID', 80);
-  return withTransaction(async (client) => {
-    const sale = await getDirectSaleVoucherSource(client, organizationId, saleId, true);
-    if (!sale) throw new AppError('Direct sale not found.', 404);
-    await assertBranchAccess(scope, sale.branchId, client);
-    if (!sale.approved) {
-      throw new AppError('Only approved direct sales can be posted.', 409);
-    }
-
-    const savedVoucher = await getSavedDirectSaleVoucher(client, organizationId, sale);
-    if (savedVoucher) {
-      if (savedVoucher.status !== 'Posted') {
-        throw new AppError('The direct sale already has an unposted voucher.', 409);
-      }
-      return savedVoucher;
-    }
-
-    const preview = await buildDirectSaleVoucherPreview(client, scope, sale);
-    const journalId = randomUUID();
-    const { rows: journals } = await client.query(
-      `INSERT INTO finance_journals
-         (id, organization_id, branch_id, voucher_number, entry_date, reference, description,
-          status, source_type, source_id, created_by, posted_by, posted_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'Posted', 'direct-sale', $8, $9, $9, NOW())
-       RETURNING id`,
-      [journalId, organizationId, preview.branchId, preview.voucherNumber, preview.date,
-        preview.reference, preview.description, saleId, userId],
-    );
-    const postingLines = preview.lines.filter(
-      (line) => decimalToUnits(line.debit) > 0n || decimalToUnits(line.credit) > 0n,
-    );
-    await insertJournalLines(client, organizationId, journalId, validateJournalLines(postingLines));
-    return { ...preview, id: journals[0].id, status: 'Posted', canPost: false };
-  });
+  return withTransaction((client) => postDirectSaleVoucherInTransaction(req, client, saleId));
 }
 
 export async function listJournals(req: Request) {
@@ -1843,7 +1889,7 @@ export async function getFinanceReport(req: Request) {
                 j.entry_date AS date, j.voucher_number AS "voucherNumber", a.code AS "accountCode",
                 a.name AS "accountName", j.description, l.narration, l.debit::text, l.credit::text,
                 l.account_id AS "accountId", l.branch_id AS "branchId", j.source_type AS "sourceType",
-                j.source_id AS "sourceId",
+                j.source_id AS "sourceId", j.reference AS reference,
                 SUM(l.debit - l.credit) OVER (
                   PARTITION BY l.account_id
                   ORDER BY j.entry_date, j.voucher_number, l.line_number
@@ -2581,6 +2627,7 @@ export async function listBusinessUnitAccountMappings(req: Request) {
   const businessUnitId = validateBusinessUnitId(req.params.businessUnitId);
   return withTransaction(async (client) => {
     const databaseBusinessUnitId = await assertBusinessUnitOrganization(client, businessUnitId, organizationId);
+    await provisionDefaultPurchaseChargeAccounts(client, databaseBusinessUnitId, organizationId);
     const { rows: result } = await client.query(
       'SELECT public.fn_create_default_account_mappings($1::uuid) AS success',
       [databaseBusinessUnitId],

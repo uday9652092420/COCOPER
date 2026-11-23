@@ -166,23 +166,31 @@ async function resolveReceiptApprovalContext(req: any): Promise<{
   return { organizationId, userId: claims.sub, branchId: String(rows[0].id) };
 }
 
-async function requireApprovedSalesInvoice(
+async function requirePostedSalesInvoice(
   invoiceNo: string,
   customerId: string,
   organizationId: string,
 ): Promise<void> {
   const result = await pool.query(
-    `SELECT id
-     FROM direct_sales
-     WHERE invoice_no = $1
-       AND customer_id = $2
-       AND organization_id = $3
-       AND approved = TRUE`,
+    `SELECT sale.id
+     FROM direct_sales sale
+     WHERE sale.invoice_no = $1
+       AND sale.customer_id = $2
+       AND sale.organization_id = $3
+       AND sale.approved = TRUE
+       AND EXISTS (
+         SELECT 1
+         FROM finance_journals journal
+         WHERE journal.organization_id = sale.organization_id
+           AND journal.source_type = 'direct-sale'
+           AND journal.source_id = sale.id
+           AND journal.status = 'Posted'
+       )`,
     [invoiceNo, customerId, organizationId],
   );
 
   if (!result.rows.length) {
-    throw new Error('Only an approved sales invoice for the selected customer can be used.');
+    throw new Error('Only a posted sales invoice for the selected customer can be used.');
   }
 }
 
@@ -227,7 +235,7 @@ export async function createCustomerReceiptService(req: any): Promise<CustomerRe
   }
 
   if (finalPayload.invoice_mode === 'Invoice by Invoice') {
-    await requireApprovedSalesInvoice(finalPayload.invoice_no!, payload.customer_id, organizationId);
+    await requirePostedSalesInvoice(finalPayload.invoice_no!, payload.customer_id, organizationId);
   }
 
   const customerExists = await pool.query('SELECT id FROM customers WHERE id = $1 AND organization_id = $2', [payload.customer_id, organizationId]);
@@ -278,7 +286,7 @@ export async function updateCustomerReceiptService(req: any): Promise<CustomerRe
   }
 
   if (finalPayload.invoice_mode === 'Invoice by Invoice') {
-    await requireApprovedSalesInvoice(finalPayload.invoice_no!, payload.customer_id, organizationId);
+    await requirePostedSalesInvoice(finalPayload.invoice_no!, payload.customer_id, organizationId);
   }
 
   const updated = await updateCustomerReceiptRepo(id, finalPayload, organizationId);

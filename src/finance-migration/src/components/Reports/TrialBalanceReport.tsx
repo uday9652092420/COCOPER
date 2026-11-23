@@ -2,7 +2,7 @@
 /**
  * File: src/components/Reports/TrialBalanceReport.tsx
  * Purpose: Financial report to verify that total debits equal total credits.
- * Uses data from journal_entries table (same as General Ledger).
+ * Uses posted finance journal entries (same as General Ledger).
  */
 
 import DateInput from '@/components/common/DateInput'
@@ -57,7 +57,7 @@ const TRIAL_BALANCE_PAGE_SIZE = 50
 
 /**
  * TrialBalanceReport - Summarizes all account balances for a specific period.
- * Fetches data from journal_entries table and groups by account.
+ * Fetches posted finance journal activity grouped by account.
  */
 export default function TrialBalanceReport() {
   const { accounts, fetchAccounts } = useChartOfAccountsStore()
@@ -353,8 +353,8 @@ export default function TrialBalanceReport() {
           
           // Calculate totals from actual row data to ensure accuracy
           // Period totals (from date_from to date_to)
-          const calculatedTotalDebit = data.data.reduce((sum, row) => sum + (row.balance > 0 ? row.balance : 0), 0)
-          const calculatedTotalCredit = data.data.reduce((sum, row) => sum + (row.balance < 0 ? Math.abs(row.balance) : 0), 0)
+          const calculatedTotalDebit = data.data.reduce((sum, row) => sum + row.debit, 0)
+          const calculatedTotalCredit = data.data.reduce((sum, row) => sum + row.credit, 0)
           
           // Opening totals (from fiscal year start to date_from - 1 day)
           const calculatedTotalOpeningDebit = data.data.reduce((sum, row) => sum + (row.opening_balance && row.opening_balance > 0 ? row.opening_balance : 0), 0)
@@ -435,8 +435,8 @@ export default function TrialBalanceReport() {
         [columnAccountName]: row.account_name,
         [columnOpeningDebit]: row.opening_balance && row.opening_balance > 0 ? row.opening_balance : '',
         [columnOpeningCredit]: row.opening_balance && row.opening_balance < 0 ? Math.abs(row.opening_balance) : '',
-        [columnDebit]: row.balance > 0 ? row.balance : '',
-        [columnCredit]: row.balance < 0 ? Math.abs(row.balance) : ''
+        [columnDebit]: row.debit > 0 ? row.debit : '',
+        [columnCredit]: row.credit > 0 ? row.credit : ''
       }))
 
       // Add totals row with localized label
@@ -698,13 +698,13 @@ export default function TrialBalanceReport() {
                     <TableCell className="text-right font-mono tabular-nums">
                       {row.opening_balance && row.opening_balance < 0 ? formatBalance(Math.abs(row.opening_balance)) : '-'}
                     </TableCell>
-                    {/* Period balance in Debit if positive, otherwise show dash */}
+                    {/* Period debit activity */}
                     <TableCell className="text-right font-mono tabular-nums">
-                      {row.balance > 0 ? formatBalance(row.balance) : '-'}
+                      {row.debit > 0 ? formatBalance(row.debit) : '-'}
                     </TableCell>
-                    {/* Period balance in Credit if negative (as positive value without parentheses), otherwise show dash */}
+                    {/* Period credit activity */}
                     <TableCell className="text-right font-mono tabular-nums">
-                      {row.balance < 0 ? formatBalance(Math.abs(row.balance)) : '-'}
+                      {row.credit > 0 ? formatBalance(row.credit) : '-'}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -851,10 +851,10 @@ export default function TrialBalanceReport() {
                         {row.opening_balance && row.opening_balance < 0 ? formatBalance(Math.abs(row.opening_balance)) : '-'}
                       </td>
                       <td className="border border-slate-300 px-3 py-2 text-right font-mono text-slate-700">
-                        {row.balance > 0 ? formatBalance(row.balance) : '-'}
+                        {row.debit > 0 ? formatBalance(row.debit) : '-'}
                       </td>
                       <td className="border border-slate-300 px-3 py-2 text-right font-mono text-slate-700">
-                        {row.balance < 0 ? formatBalance(Math.abs(row.balance)) : '-'}
+                        {row.credit > 0 ? formatBalance(row.credit) : '-'}
                       </td>
                     </tr>
                   ))}

@@ -38,6 +38,11 @@ test('organization registration adopts the trigger-created Business Unit before 
       if (text.includes('INSERT INTO organization_users')) {
         return { rows: [{ id: values[0], user_id: values[1] }], rowCount: 1 };
       }
+      if (text.includes('FROM public.coa_templates')) return { rows: [{ id: 'template-a' }], rowCount: 1 };
+      if (text.includes('information_schema.columns')) return { rows: [], rowCount: 0 };
+      if (text.includes('INSERT INTO public.coa_template_accounts')) return { rows: [], rowCount: 5 };
+      if (text.includes('INSERT INTO public.chart_of_accounts')) return { rows: [], rowCount: 4 };
+      if (text.includes('SELECT COUNT(DISTINCT code)::integer AS account_count')) return { rows: [{ account_count: 4 }], rowCount: 1 };
       if (text.includes('finance_clone_default_coa_accounts')) {
         return { rows: [{ cloned_account_count: 12 }], rowCount: 1 };
       }
@@ -48,6 +53,9 @@ test('organization registration adopts the trigger-created Business Unit before 
         return { rows: [{ fn_create_default_account_mappings: true }], rowCount: 1 };
       }
       if (text.includes('INSERT INTO public.account_mappings')) {
+        return { rows: [], rowCount: 4 };
+      }
+      if (text.includes('UPDATE public.account_mappings AS mapping')) {
         return { rows: [], rowCount: 4 };
       }
       if (
@@ -175,6 +183,11 @@ test('organization registration rolls back when Finance defaults cannot be provi
       if (text.includes('INSERT INTO business_units')) {
         return { rows: [], rowCount: 1 };
       }
+      if (text.includes('FROM public.coa_templates')) return { rows: [{ id: 'template-a' }], rowCount: 1 };
+      if (text.includes('information_schema.columns')) return { rows: [], rowCount: 0 };
+      if (text.includes('INSERT INTO public.coa_template_accounts')) return { rows: [], rowCount: 5 };
+      if (text.includes('INSERT INTO public.chart_of_accounts')) return { rows: [], rowCount: 4 };
+      if (text.includes('SELECT COUNT(DISTINCT code)::integer AS account_count')) return { rows: [{ account_count: 4 }], rowCount: 1 };
       if (text.includes('finance_clone_default_coa_accounts')) {
         return { rows: [{ cloned_account_count: 12 }], rowCount: 1 };
       }
@@ -185,6 +198,9 @@ test('organization registration rolls back when Finance defaults cannot be provi
         return { rows: [{ fn_create_default_account_mappings: true }], rowCount: 1 };
       }
       if (text.includes('INSERT INTO public.account_mappings')) {
+        return { rows: [], rowCount: 4 };
+      }
+      if (text.includes('UPDATE public.account_mappings AS mapping')) {
         return { rows: [], rowCount: 4 };
       }
       if (text.includes('finance_provision_default_accounts')) {
@@ -228,6 +244,7 @@ test('organization registration rolls back when the COA template cannot be clone
       if (text.includes('INSERT INTO business_units')) {
         return { rows: [], rowCount: 1 };
       }
+      if (text.includes('FROM public.coa_templates')) return { rows: [], rowCount: 0 };
       if (text.includes('finance_clone_default_coa_accounts')) {
         throw new Error('No default COA template is configured.');
       }
@@ -268,9 +285,15 @@ test('organization registration rolls back when the COA clone reports success bu
       if (text.includes('INSERT INTO business_units')) {
         return { rows: [], rowCount: 1 };
       }
+      if (text.includes('FROM public.coa_templates')) return { rows: [{ id: 'template-a' }], rowCount: 1 };
+      if (text.includes('information_schema.columns')) return { rows: [], rowCount: 0 };
+      if (text.includes('INSERT INTO public.coa_template_accounts')) return { rows: [], rowCount: 5 };
+      if (text.includes('INSERT INTO public.chart_of_accounts')) return { rows: [], rowCount: 4 };
+      if (text.includes('SELECT COUNT(DISTINCT code)::integer AS account_count')) return { rows: [{ account_count: 4 }], rowCount: 1 };
       if (text.includes('finance_clone_default_coa_accounts')) {
         return { rows: [{ cloned_account_count: 0 }], rowCount: 1 };
       }
+      if (text.includes('finance_sync_legacy_coa_accounts')) return { rows: [], rowCount: 1 };
       throw new Error(`Unexpected registration query: ${text}`);
     },
     release() {},

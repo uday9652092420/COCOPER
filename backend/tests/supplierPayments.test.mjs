@@ -126,7 +126,10 @@ function configurePaymentStore() {
     }
     if (sql.includes('FROM direct_sales')) {
       const rows = customerSales
-        .filter((sale) => sale.customerId === values[0] && sale.organizationId === values[1] && sale.approved)
+        .filter((sale) => sale.customerId === values[0]
+          && sale.organizationId === values[1]
+          && sale.approved
+          && sale.voucherPosted !== false)
         .map((sale) => ({
           id: sale.id,
           invoiceNo: sale.invoiceNo,
@@ -158,7 +161,8 @@ function configurePaymentStore() {
     }
     if (sql.includes('FROM purchase_invoices')) {
       const rows = invoices.filter((invoice) => invoice.supplierId === values[0]
-        && invoice.organizationId === values[1])
+        && invoice.organizationId === values[1]
+        && (!sql.includes("status = 'Posted'") || invoice.status === 'Posted'))
         .map((invoice) => ({
           ...invoice,
           grand_total: invoice.grand_total ?? invoice.grandTotal,
@@ -376,7 +380,10 @@ function configurePaymentApprovalClient() {
       }
       if (sql.includes('FROM direct_sales')) {
         const rows = customerSales
-          .filter((sale) => sale.customerId === values[0] && sale.organizationId === values[1] && sale.approved)
+          .filter((sale) => sale.customerId === values[0]
+            && sale.organizationId === values[1]
+            && sale.approved
+            && sale.voucherPosted !== false)
           .map((sale) => ({
             id: sale.id,
             invoiceNo: sale.invoiceNo,
@@ -792,6 +799,15 @@ test('customer invoice payments show outstanding and post a receipt journal', as
     customerId: 'customer-a',
     organizationId: 'org-a',
     approved: true,
+  }, {
+    id: 'unposted-sale',
+    invoiceNo: 'DS-02',
+    date: '2026-10-26',
+    total: 500,
+    customerId: 'customer-a',
+    organizationId: 'org-a',
+    approved: true,
+    voucherPosted: false,
   }];
   customerReceipts = [{
     customerId: 'customer-a',
@@ -964,8 +980,9 @@ test('rejects unsupported supplier payment invoice modes', async () => {
 
 test('returns organization-scoped cumulative invoice, paid, and outstanding totals', async () => {
   invoices = [
-    { id: 'invoice-1', supplierId: 'supplier-a', organizationId: 'org-a', grandTotal: 1000 },
-    { id: 'invoice-2', supplierId: 'supplier-a', organizationId: 'org-a', grandTotal: 500 },
+    { id: 'invoice-1', supplierId: 'supplier-a', organizationId: 'org-a', status: 'Posted', grandTotal: 1000 },
+    { id: 'invoice-2', supplierId: 'supplier-a', organizationId: 'org-a', status: 'Posted', grandTotal: 500 },
+    { id: 'approved-invoice', supplierId: 'supplier-a', organizationId: 'org-a', status: 'Approved', grandTotal: 700 },
     { id: 'foreign-invoice', supplierId: 'supplier-a', organizationId: 'org-b', grandTotal: 9000 },
   ];
   payments = [

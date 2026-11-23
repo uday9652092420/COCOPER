@@ -228,9 +228,9 @@ export async function createDirectSale(payload: SalePayload) {
       }
     }
     await client.query(
-      `INSERT INTO direct_sales (id, invoice_no, sales_order_no, organization_id, branch_id, customer_id, sale_date, total_amount, gunny_bags_total, transportation_charges, loading_charges, apply_loading_charges_to_customer, status, mode, item_stock_posted, created_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'Posted',$13,TRUE,CURRENT_TIMESTAMP)`,
-      [id, invoiceNo, payload.salesOrderNo || null, payload.organizationId, payload.branchId, payload.customerId, parseDate(payload.invoiceDate), payload.invoiceTotal ?? 0, payload.charges?.gunnyBags ?? 0, payload.charges?.transportation ?? 0, payload.charges?.loadingCharges ?? 0, payload.applyLoadingChargesToCustomer ?? true, payload.mode ?? 'tonage']
+      `INSERT INTO direct_sales (id, invoice_no, sales_order_no, organization_id, branch_id, customer_id, sale_date, total_amount, gunny_bags_total, transportation_charges, loading_charges, apply_loading_charges_to_customer, status, approved, mode, item_stock_posted, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'Posted',FALSE,$13,$14,CURRENT_TIMESTAMP)`,
+      [id, invoiceNo, payload.salesOrderNo || null, payload.organizationId, payload.branchId, payload.customerId, parseDate(payload.invoiceDate), payload.invoiceTotal ?? 0, payload.charges?.gunnyBags ?? 0, payload.charges?.transportation ?? 0, payload.charges?.loadingCharges ?? 0, payload.applyLoadingChargesToCustomer ?? true, payload.mode ?? 'tonage', !payload.salesOrderNo]
     )
 
     for (const [index, line] of payload.lines.entries()) {
@@ -245,7 +245,7 @@ export async function createDirectSale(payload: SalePayload) {
 
       const pieces = Number(line.pieces) || 0
       if (pieces < 0) throw new Error('Pieces cannot be negative')
-      if (pieces > 0) {
+      if (pieces > 0 && !payload.salesOrderNo) {
         const pieceStock = await client.query(
           `SELECT pieces FROM item_branch_stock
            WHERE organization_id = $1 AND item_id = $2 AND branch_id = $3
@@ -267,24 +267,28 @@ export async function createDirectSale(payload: SalePayload) {
         )
       }
 
-      const branchStock = await client.query(
-        `SELECT stock FROM item_branch_stock WHERE organization_id = $1 AND item_id = $2 AND branch_id = $3 FOR UPDATE`,
-        [payload.organizationId, line.itemId, payload.branchId]
-      )
-      if (!branchStock.rows[0] || Number(branchStock.rows[0].stock) < stockQuantity) {
-        throw new Error(`Insufficient branch stock for item ${item.rows[0].code}`)
+      if (!payload.salesOrderNo) {
+        const branchStock = await client.query(
+          `SELECT stock FROM item_branch_stock WHERE organization_id = $1 AND item_id = $2 AND branch_id = $3 FOR UPDATE`,
+          [payload.organizationId, line.itemId, payload.branchId]
+        )
+        if (!branchStock.rows[0] || Number(branchStock.rows[0].stock) < stockQuantity) {
+          throw new Error(`Insufficient branch stock for item ${item.rows[0].code}`)
+        }
+        await client.query(
+          `UPDATE item_branch_stock SET stock = stock - $1, updated_at = NOW()
+           WHERE organization_id = $2 AND item_id = $3 AND branch_id = $4`,
+          [stockQuantity, payload.organizationId, line.itemId, payload.branchId]
+        )
       }
-      await client.query(
-        `UPDATE item_branch_stock SET stock = stock - $1, updated_at = NOW()
-         WHERE organization_id = $2 AND item_id = $3 AND branch_id = $4`,
-        [stockQuantity, payload.organizationId, line.itemId, payload.branchId]
-      )
-      const itemStockUpdate = await client.query(
-        `UPDATE items SET branch_wise_stock = branch_wise_stock - $1
-         WHERE id = $2 AND branch_wise_stock >= $1`,
-        [stockQuantity, line.itemId]
-      )
-      if (itemStockUpdate.rowCount !== 1) throw new Error(`Insufficient total stock for item ${item.rows[0].code}`)
+      if (!payload.salesOrderNo) {
+        const itemStockUpdate = await client.query(
+          `UPDATE items SET branch_wise_stock = branch_wise_stock - $1
+           WHERE id = $2 AND branch_wise_stock >= $1`,
+          [stockQuantity, line.itemId]
+        )
+        if (itemStockUpdate.rowCount !== 1) throw new Error(`Insufficient total stock for item ${item.rows[0].code}`)
+      }
       await client.query(
         `INSERT INTO direct_sale_items (id, direct_sale_id, item_id, qty, discount, pieces_percentage, pieces, base_cost, actual_quantity, rate, amount)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
@@ -292,15 +296,17 @@ export async function createDirectSale(payload: SalePayload) {
       )
     }
 
-    await writeSalesInvoiceLedger(
-      client,
-      id,
-      invoiceNo,
-      payload.organizationId,
-      payload.branchId,
-      payload.invoiceDate,
-      payload.lines.map((line) => ({ itemId: line.itemId, quantity: line.quantity }))
-    )
+    if (!payload.salesOrderNo) {
+      await writeSalesInvoiceLedger(
+        client,
+        id,
+        invoiceNo,
+        payload.organizationId,
+        payload.branchId,
+        payload.invoiceDate,
+        payload.lines.map((line) => ({ itemId: line.itemId, quantity: line.quantity }))
+      )
+    }
 
     if (payload.salesOrderNo) {
       await client.query(
@@ -376,7 +382,7 @@ export async function createDirectSale(payload: SalePayload) {
       )
     }
     await client.query('COMMIT')
-    return { ...payload, directSaleNo: invoiceNo, approved: false }
+    return { ...payload, directSaleNo: invoiceNo, approved: false, itemStockPosted: !payload.salesOrderNo }
   } catch (error) {
     await client.query('ROLLBACK')
     throw error

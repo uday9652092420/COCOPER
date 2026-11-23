@@ -167,6 +167,17 @@ following files in dependency order:
   default template when none is configured. It also initializes existing
   Business Units against that template. Fresh installs include it; existing
   databases should apply it through the numbered migration runner.
+- `migrate/74_default_purchase_charge_coa_accounts.sql` adds the Stock Expenses
+  subgroup and Loading Cost, Market Cess, Freight, and Bags & Sticks accounts
+  to the default COA template. It clones and syncs them for existing Business
+  Units and automatically fills only unmapped purchase-charge account links;
+  manually selected links are preserved. Fresh installs include it, and
+  existing databases should apply it through the numbered migration runner.
+- `migrate/75_purchase_invoice_stock_timing.sql` defers branch-stock updates
+  for new Purchase Orders until their Purchase Invoice is saved, while
+  preserving the recorded stock source for existing orders. Fresh installs
+  include it; existing databases should apply it through the numbered
+  migration runner.
 - `27_branch_attendance_geofence.sql` adds per-branch geofence settings,
   the nullable legacy `organization_users.branch_id` field when absent,
   organization-scoped user-branch assignment constraints, optional

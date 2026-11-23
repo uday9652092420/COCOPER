@@ -151,11 +151,19 @@ async function getCustomerInvoiceBalances(
   lockInvoices = false,
 ): Promise<CustomerInvoiceBalance[]> {
   const { rows: sales } = await client.query(
-    `SELECT id, invoice_no AS "invoiceNo", TO_CHAR(sale_date, 'YYYY-MM-DD') AS date,
-            total_amount::text AS total
-     FROM direct_sales
-     WHERE customer_id = $1 AND organization_id = $2 AND approved = TRUE
-     ORDER BY sale_date ASC, created_at ASC, id ASC${lockInvoices ? ' FOR UPDATE' : ''}`,
+    `SELECT sale.id, sale.invoice_no AS "invoiceNo", TO_CHAR(sale.sale_date, 'YYYY-MM-DD') AS date,
+            sale.total_amount::text AS total
+     FROM direct_sales sale
+     WHERE sale.customer_id = $1 AND sale.organization_id = $2 AND sale.approved = TRUE
+       AND EXISTS (
+         SELECT 1
+         FROM finance_journals journal
+         WHERE journal.organization_id = sale.organization_id
+           AND journal.source_type = 'direct-sale'
+           AND journal.source_id = sale.id
+           AND journal.status = 'Posted'
+       )
+     ORDER BY sale.sale_date ASC, sale.created_at ASC, sale.id ASC${lockInvoices ? ' FOR UPDATE OF sale' : ''}`,
     [customerId, orgId],
   );
   if (!sales.length) return [];
@@ -263,7 +271,7 @@ async function validateCustomerInvoicePayment(
       ? Number(invoices.find((invoice) => invoice.id === customerInvoiceId)?.outstanding ?? 0)
       : invoices.reduce((sum, invoice) => sum + Number(invoice.outstanding), 0);
     if (invoiceMode === 'Invoice by Invoice' && !invoices.some((invoice) => invoice.id === customerInvoiceId)) {
-      throw new AppError('The selected customer invoice was not found or is not approved.', 404);
+      throw new AppError('The selected customer invoice was not found or is not posted.', 404);
     }
     if (outstanding <= 0) {
       throw new AppError('The customer has no outstanding invoice balance for this payment mode.', 409);
@@ -432,7 +440,7 @@ async function approvePaymentAndPostJournal(input: {
       );
       if (payment.invoiceMode === 'Invoice by Invoice') {
         const invoice = customerInvoices.find((item) => item.id === payment.customerInvoiceId);
-        if (!invoice) throw new AppError('The selected customer invoice was not found or is not approved.', 409);
+        if (!invoice) throw new AppError('The selected customer invoice was not found or is not posted.', 409);
         if (decimalToUnits(payment.amount ?? '0') > decimalToUnits(invoice.outstanding)) {
           throw new AppError('Payment amount exceeds the outstanding customer invoice balance.', 409);
         }
@@ -777,7 +785,7 @@ export async function getCumulativeSupplierPaymentSummaryHandler(
       pool.query(
         `SELECT id, grand_total AS "grandTotal"
          FROM purchase_invoices
-         WHERE supplier_id = $1 AND organization_id = $2 AND status = 'Approved'
+         WHERE supplier_id = $1 AND organization_id = $2 AND status = 'Posted'
          ORDER BY invoice_date ASC, created_at ASC, id ASC`,
         [supplierId, orgId]
       ),

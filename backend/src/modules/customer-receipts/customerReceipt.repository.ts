@@ -146,6 +146,14 @@ export async function getCumulativeCustomerReceiptSummaryRepo(
       `SELECT id, invoice_no, total_amount, sale_date, created_at
        FROM direct_sales
        WHERE customer_id = $1 AND organization_id = $2 AND approved = TRUE
+         AND EXISTS (
+           SELECT 1
+           FROM finance_journals journal
+           WHERE journal.organization_id = direct_sales.organization_id
+             AND journal.source_type = 'direct-sale'
+             AND journal.source_id = direct_sales.id
+             AND journal.status = 'Posted'
+         )
        ORDER BY sale_date ASC, created_at ASC, id ASC`,
       [customerId, organizationId]
     ),

@@ -6,7 +6,10 @@
 import { randomUUID } from "crypto";
 
 import { pool } from "../../config/db.js";
-import { provisionPurchaseChargeAccountMappings } from "../finance/defaultPurchaseChargeMappings.js";
+import {
+  provisionDefaultPurchaseChargeAccounts,
+  provisionPurchaseChargeAccountMappings,
+} from "../finance/defaultPurchaseChargeMappings.js";
 
 import type {
   RegisterOrganizationPayload,
@@ -299,20 +302,15 @@ export async function createOrganizationRepository(
       );
     }
 
-    const coaCloneResult = await client.query(
-      'SELECT public.finance_clone_default_coa_accounts($1::uuid, $2::uuid) AS cloned_account_count',
-      [organizationId, organizationId]
+    const clonedAccountCount = await provisionDefaultPurchaseChargeAccounts(
+      client,
+      organizationId,
+      organizationId,
     );
-    const clonedAccountCount = Number(coaCloneResult.rows[0]?.cloned_account_count ?? 0);
 
     if (!(clonedAccountCount > 0)) {
       throw new Error("COA template cloning failed: the default template returned no accounts.");
     }
-
-    await client.query(
-      'SELECT public.finance_sync_legacy_coa_accounts($1::uuid)',
-      [organizationId]
-    );
 
     await client.query(
       'SELECT public.fn_create_default_account_mappings($1::uuid)',

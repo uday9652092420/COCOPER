@@ -9,7 +9,7 @@ const [
   { default: express },
   { pool },
   { generateAuthToken },
-  { listPurchaseOrdersRepo, getPurchaseOrderByIdRepo },
+  { listPurchaseOrdersRepo, getPurchaseOrderByIdRepo, createPurchaseOrderRepo },
   controller,
   routes,
   { errorHandler },
@@ -130,6 +130,58 @@ test('purchase-order listing is organization-scoped and retains converted record
   assert.match(listSql, /WHERE so\.source_po_id = po\.id/);
   assert.doesNotMatch(listSql, /po\.organization_id IS NULL/);
   assert.doesNotMatch(listSql, /po\.status\s*=/i);
+});
+
+test('new purchase orders defer branch stock changes until a purchase invoice is saved', async () => {
+  let purchaseOrderInsertSql = '';
+  let stockInsertExecuted = false;
+  pool.query = async (query) => {
+    const sql = typeof query === 'string' ? query : query.text;
+    if (sql.includes('FROM purchase_orders po')) {
+      return {
+        rows: [{
+          id: 'po-stock',
+          poNumber: 'PO-STOCK',
+          organizationId: 'org-a',
+          supplierId: 'supplier-a',
+          branchId: 'branch-a',
+          purchaseOrderInvoiceStatus: false,
+          lines: [],
+        }],
+        rowCount: 1,
+      };
+    }
+    throw new Error(`Unexpected purchase-order query: ${sql}`);
+  };
+  pool.connect = async () => ({
+    async query(query) {
+      const sql = typeof query === 'string' ? query : query.text;
+      if (sql.includes('INSERT INTO purchase_orders')) purchaseOrderInsertSql = sql;
+      if (sql.includes('INSERT INTO item_branch_stock')) stockInsertExecuted = true;
+      if (sql.includes('FROM purchase_orders po') && sql.includes('inventory_stock_source')) {
+        return { rows: [{ inventoryStockSource: 'none', converted: false }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+    release() {},
+  });
+
+  await createPurchaseOrderRepo({
+    id: 'po-stock',
+    poNumber: 'PO-STOCK',
+    organizationId: 'org-a',
+    supplierId: 'supplier-a',
+    branchId: 'branch-a',
+    warehouseId: '',
+    date: '2026-11-21',
+    status: 'Draft',
+    mode: 'tonage',
+    lines: [{ itemId: 'item-a', quantity: 3 }],
+  });
+
+  assert.match(purchaseOrderInsertSql, /inventory_stock_source/);
+  assert.match(purchaseOrderInsertSql, /'none'/);
+  assert.equal(stockInsertExecuted, false);
 });
 
 test('purchase-order list rejects a client-selected organization outside token scope', async () => {

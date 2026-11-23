@@ -65,7 +65,8 @@ function createReceiptDatabase({
       const rows = directSales
         .filter((sale) => sale.customer_id === values[0]
           && sale.organization_id === values[1]
-          && sale.approved === true)
+          && sale.approved === true
+          && sale.voucherPosted !== false)
         .map(({ id, invoice_no, total_amount, sale_date, created_at }) => ({
           id,
           invoice_no,
@@ -91,7 +92,8 @@ function createReceiptDatabase({
         candidate.invoice_no === values[0] &&
         candidate.customer_id === values[1] &&
         candidate.organization_id === values[2] &&
-        candidate.approved === true);
+        candidate.approved === true &&
+        candidate.voucherPosted !== false);
       return { rows: sale ? [{ id: sale.id }] : [], rowCount: sale ? 1 : 0 };
     }
     if (sql.includes('FROM customers') && sql.includes('organization_id = $2')) {
@@ -377,7 +379,33 @@ test('receipt creation rejects an invoice belonging to another organization', as
         invoice_no: 'GSO-01',
       })),
     ),
-    /Only an approved sales invoice for the selected customer can be used/,
+    /Only a posted sales invoice for the selected customer can be used/,
+  );
+  assert.equal(database.receipts.length, 0);
+});
+
+test('receipt creation rejects an approved but unposted sales invoice', async () => {
+  const database = createReceiptDatabase({
+    directSales: [{
+      id: 'sale-unposted',
+      invoice_no: 'GSO-02',
+      customer_id: 'customer-a',
+      organization_id: 'org-a',
+      approved: true,
+      voucherPosted: false,
+      total_amount: 10000,
+      sale_date: '2026-10-20',
+    }],
+  });
+
+  await assert.rejects(
+    receiptService.createCustomerReceiptService(
+      requestFor('org-a', receiptPayload({
+        invoice_mode: 'Invoice by Invoice',
+        invoice_no: 'GSO-02',
+      })),
+    ),
+    /Only a posted sales invoice for the selected customer can be used/,
   );
   assert.equal(database.receipts.length, 0);
 });
@@ -749,6 +777,7 @@ test('cumulative customer receipt summary is organization-scoped and supports ex
     directSales: [
       { id: 'sale-1', invoice_no: 'SO-01', customer_id: 'customer-a', organization_id: 'org-a', approved: true, total_amount: 1000, sale_date: '2026-10-20' },
       { id: 'sale-2', invoice_no: 'SO-02', customer_id: 'customer-a', organization_id: 'org-a', approved: true, total_amount: 500, sale_date: '2026-10-21' },
+      { id: 'unposted-sale', invoice_no: 'SO-05', customer_id: 'customer-a', organization_id: 'org-a', approved: true, voucherPosted: false, total_amount: 8000, sale_date: '2026-10-22' },
       { id: 'foreign-sale', invoice_no: 'SO-03', customer_id: 'customer-a', organization_id: 'org-b', approved: true, total_amount: 9000, sale_date: '2026-10-22' },
       { id: 'draft-sale', invoice_no: 'SO-04', customer_id: 'customer-a', organization_id: 'org-a', approved: false, total_amount: 8000, sale_date: '2026-10-23' },
     ],

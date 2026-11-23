@@ -107,7 +107,6 @@ const financeOperationGroups: { label: string; items: NavItem[] }[] = [
   {
     label: 'Accounts Payable',
     items: [
-      { to: '/finance/accounts-payable/payments', label: 'Payments', icon: <ReceiptIndianRupee className="h-4 w-4" />, module: 'accounts-payable-payments' },
       { to: '/reports/supplier-statement', label: 'Supplier Ledger', icon: <FileText className="h-4 w-4" />, module: 'supplier-statement' },
       { to: '/reports/ap-aging', label: 'AP Aging Report', icon: <BarChart3 className="h-4 w-4" />, module: 'supplier-statement' },
     ],
@@ -115,7 +114,6 @@ const financeOperationGroups: { label: string; items: NavItem[] }[] = [
   {
     label: 'Accounts Receivable',
     items: [
-      { to: '/finance/transactions/receipt-voucher', label: 'Receipt Voucher', icon: <ReceiptIndianRupee className="h-4 w-4" />, module: 'customer-receipt' },
       { to: '/reports/customer-statement', label: 'Customer Ledger', icon: <FileText className="h-4 w-4" />, module: 'customer-statement' },
       { to: '/reports/ar-aging', label: 'AR Aging Report', icon: <BarChart3 className="h-4 w-4" />, module: 'customer-statement' },
     ],

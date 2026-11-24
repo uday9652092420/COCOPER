@@ -149,6 +149,7 @@ async function getCustomerInvoiceBalances(
   customerId: string,
   excludePaymentId?: string | null,
   lockInvoices = false,
+  includePendingTransactions = false,
 ): Promise<CustomerInvoiceBalance[]> {
   const { rows: sales } = await client.query(
     `SELECT sale.id, sale.invoice_no AS "invoiceNo", TO_CHAR(sale.sale_date, 'YYYY-MM-DD') AS date,
@@ -173,16 +174,18 @@ async function getCustomerInvoiceBalances(
     client.query(
       `SELECT invoice_no AS "invoiceNo", amount::text AS amount, invoice_mode AS "invoiceMode"
        FROM customer_receipts
-       WHERE customer_id = $1 AND organization_id = $2`,
-      [customerId, orgId],
+       WHERE customer_id = $1 AND organization_id = $2
+         AND ($3::boolean = TRUE OR approved = TRUE)`,
+      [customerId, orgId, includePendingTransactions],
     ),
     client.query(
       `SELECT customer_invoice_id AS "customerInvoiceId", amount::text AS amount,
               invoice_mode AS "invoiceMode"
        FROM supplier_payments
        WHERE customer_id = $1 AND organization_id = $2 AND party_type = 'Customer'
-         AND ($3::text IS NULL OR id <> $3)`,
-      [customerId, orgId, excludePaymentId ?? null],
+         AND ($3::text IS NULL OR id <> $3)
+         AND ($4::boolean = TRUE OR approved = TRUE)`,
+      [customerId, orgId, excludePaymentId ?? null, includePendingTransactions],
     ),
     client.query(
       `SELECT invoice_id AS "invoiceId", amount::text AS amount
@@ -266,6 +269,8 @@ async function validateCustomerInvoicePayment(
       orgId,
       customerId,
       excludePaymentId,
+      false,
+      true,
     );
     const outstanding = invoiceMode === 'Invoice by Invoice'
       ? Number(invoices.find((invoice) => invoice.id === customerInvoiceId)?.outstanding ?? 0)
@@ -436,6 +441,7 @@ async function approvePaymentAndPostJournal(input: {
         input.organizationId,
         partyId,
         input.id,
+        true,
         true,
       );
       if (payment.invoiceMode === 'Invoice by Invoice') {

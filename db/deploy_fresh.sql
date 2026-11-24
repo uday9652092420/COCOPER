@@ -84,3 +84,4 @@
 \ir migrate/73_direct_sale_loading_charge_customer.sql
 \ir migrate/74_default_purchase_charge_coa_accounts.sql
 \ir migrate/75_purchase_invoice_stock_timing.sql
+\ir migrate/76_direct_sale_cogs_journal_lines.sql

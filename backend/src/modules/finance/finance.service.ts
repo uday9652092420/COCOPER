@@ -1279,6 +1279,35 @@ async function getDirectSaleMappedAccounts(
   return new Map(mappedAccounts.map((account) => [Number(account.mappingId), account]));
 }
 
+async function getDirectSaleInventoryCost(
+  client: PoolClient,
+  organizationId: string,
+  sale: DirectSaleVoucherSource,
+): Promise<bigint> {
+  const { rows } = await client.query(
+    `SELECT COALESCE(
+              SUM(COALESCE(item.qty, 0) * COALESCE(sales_ledger.rate, branch_stock.base_cost, 0)),
+              0
+            )::text AS cost
+     FROM direct_sales sale
+     JOIN direct_sale_items item
+       ON item.direct_sale_id = sale.id
+     LEFT JOIN item_stock_ledger sales_ledger
+       ON sales_ledger.organization_id = sale.organization_id
+      AND sales_ledger.branch_id::text = sale.branch_id::text
+      AND sales_ledger.item_id = item.item_id
+      AND sales_ledger.source_id = sale.id
+      AND sales_ledger.stock_type = 'Sales'
+     LEFT JOIN item_branch_stock branch_stock
+       ON branch_stock.organization_id = sale.organization_id
+      AND branch_stock.branch_id::text = sale.branch_id::text
+      AND branch_stock.item_id = item.item_id
+     WHERE sale.id = $1 AND sale.organization_id = $2`,
+    [sale.id, organizationId],
+  );
+  return decimalToUnits(rows[0]?.cost ?? '0');
+}
+
 async function buildDirectSaleVoucherPreview(
   client: PoolClient,
   scope: FinanceScope,
@@ -1339,6 +1368,7 @@ async function buildDirectSaleVoucherPreview(
   if (!costOfGoodsAccount || !inventoryAccount) {
     throw new AppError('Select active Cost of Goods Sold and Inventory accounts in Accounts Mapping before posting this direct sale.', 409);
   }
+  const inventoryCostUnits = await getDirectSaleInventoryCost(client, scope.organizationId, sale);
 
   const narration = `Direct Sale ${sale.directSaleNo}`;
   const draftLines: Array<JournalLineInput & { accountCode: string; accountName: string }> = [
@@ -1360,7 +1390,7 @@ async function buildDirectSaleVoucherPreview(
     accountId: costOfGoodsAccount.accountId,
     branchId,
     narration: `${narration} - Cost of Goods Sold`,
-    debit: '0',
+    debit: unitsToDecimal(inventoryCostUnits),
     credit: '0',
     accountCode: costOfGoodsAccount.accountCode,
     accountName: costOfGoodsAccount.accountName,
@@ -1380,7 +1410,7 @@ async function buildDirectSaleVoucherPreview(
     branchId,
     narration: `${narration} - Inventory`,
     debit: '0',
-    credit: '0',
+    credit: unitsToDecimal(inventoryCostUnits),
     accountCode: inventoryAccount.accountCode,
     accountName: inventoryAccount.accountName,
   });
@@ -1402,7 +1432,7 @@ async function buildDirectSaleVoucherPreview(
       accountName: line.accountName,
     };
   });
-  const totalUnits = amountUnits + (loadingIsNotBilled ? loadingUnits : 0n);
+  const totalUnits = amountUnits + (loadingIsNotBilled ? loadingUnits : 0n) + inventoryCostUnits;
   return {
     id: null,
     saleId: sale.id,

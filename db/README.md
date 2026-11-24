@@ -178,6 +178,11 @@ following files in dependency order:
   preserving the recorded stock source for existing orders. Fresh installs
   include it; existing databases should apply it through the numbered
   migration runner.
+- `migrate/76_direct_sale_cogs_journal_lines.sql` adds the missing COGS and
+  Inventory lines to posted Direct Sale journals using recorded stock-ledger
+  rates or branch stock costs. Existing partial cost entries are preserved and
+  used to balance their missing counterpart. Fresh installs include it;
+  existing databases should apply it through the numbered migration runner.
 - `27_branch_attendance_geofence.sql` adds per-branch geofence settings,
   the nullable legacy `organization_users.branch_id` field when absent,
   organization-scoped user-branch assignment constraints, optional

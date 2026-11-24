@@ -140,7 +140,9 @@ function configurePaymentStore() {
     }
     if (sql.includes('FROM customer_receipts')) {
       const rows = customerReceipts.filter((receipt) => (
-        receipt.customerId === values[0] && receipt.organizationId === values[1]
+        receipt.customerId === values[0]
+        && receipt.organizationId === values[1]
+        && (values[2] === true || receipt.approved === true)
       ));
       return { rows, rowCount: rows.length };
     }
@@ -151,7 +153,8 @@ function configurePaymentStore() {
         .filter((payment) => payment.customerId === values[0]
           && payment.organizationId === values[1]
           && payment.partyType === 'Customer'
-          && (!values[2] || payment.id !== values[2]))
+          && (!values[2] || payment.id !== values[2])
+          && (values[3] === true || payment.approved === true))
         .map((payment) => ({
           customerInvoiceId: payment.customerInvoiceId,
           amount: String(payment.amount),
@@ -394,7 +397,9 @@ function configurePaymentApprovalClient() {
       }
       if (sql.includes('FROM customer_receipts')) {
         const rows = customerReceipts.filter((receipt) => (
-          receipt.customerId === values[0] && receipt.organizationId === values[1]
+          receipt.customerId === values[0]
+          && receipt.organizationId === values[1]
+          && (values[2] === true || receipt.approved === true)
         ));
         return { rows, rowCount: rows.length };
       }
@@ -404,7 +409,8 @@ function configurePaymentApprovalClient() {
           .filter((payment) => payment.customerId === values[0]
             && payment.organizationId === values[1]
             && payment.partyType === 'Customer'
-            && (!values[2] || payment.id !== values[2]))
+            && (!values[2] || payment.id !== values[2])
+            && (values[3] === true || payment.approved === true))
           .map((payment) => ({
             customerInvoiceId: payment.customerInvoiceId,
             amount: String(payment.amount),
@@ -815,6 +821,7 @@ test('customer invoice payments show outstanding and post a receipt journal', as
     invoiceNo: 'DS-01',
     amount: '25',
     invoiceMode: 'Invoice by Invoice',
+    approved: true,
   }];
   const posting = configurePaymentApprovalClient();
   try {
@@ -880,6 +887,70 @@ test('customer invoice payments show outstanding and post a receipt journal', as
       headers: headers(orgAToken, 'org-a'),
     });
     assert.equal((await updatedBalances.json()).data[0].outstanding, 0);
+  } finally {
+    await api.close();
+  }
+});
+
+test('customer invoice balances ignore unapproved receipts and payments', async () => {
+  const api = await startSupplierPaymentApi();
+  customerSales = [{
+    id: 'sale-a',
+    invoiceNo: 'DS-01',
+    date: '2026-10-25',
+    total: 125,
+    customerId: 'customer-a',
+    organizationId: 'org-a',
+    approved: true,
+  }];
+  customerReceipts = [{
+    customerId: 'customer-a',
+    organizationId: 'org-a',
+    invoiceNo: 'DS-01',
+    amount: '25',
+    invoiceMode: 'Invoice by Invoice',
+    approved: true,
+  }];
+  payments = [{
+    id: 'draft-customer-payment',
+    customerId: 'customer-a',
+    organizationId: 'org-a',
+    partyType: 'Customer',
+    customerInvoiceId: 'sale-a',
+    amount: 100,
+    invoiceMode: 'Invoice by Invoice',
+    approved: false,
+  }];
+  configurePaymentApprovalClient();
+
+  try {
+    const listed = await fetch(`${api.baseUrl}/customer-invoices/customer-a`, {
+      headers: headers(orgAToken, 'org-a'),
+    });
+    assert.equal(listed.status, 200);
+    assert.deepEqual((await listed.json()).data, [{
+      id: 'sale-a',
+      invoiceNo: 'DS-01',
+      date: '2026-10-25',
+      total: 125,
+      paid: 25,
+      outstanding: 100,
+    }]);
+
+    const duplicateDraft = await fetch(api.baseUrl, {
+      method: 'POST',
+      headers: headers(orgAToken, 'org-a'),
+      body: JSON.stringify({
+        ...createPayload('duplicate-draft', 'SP-18', 'org-a'),
+        partyType: 'Customer',
+        customerId: 'customer-a',
+        supplierId: null,
+        invoiceMode: 'Invoice by Invoice',
+        customerInvoiceId: 'sale-a',
+        amount: 1,
+      }),
+    });
+    assert.equal(duplicateDraft.status, 409);
   } finally {
     await api.close();
   }

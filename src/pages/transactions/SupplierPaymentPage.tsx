@@ -175,6 +175,7 @@ const SupplierPaymentPage: React.FC = () => {
     reset,
     watch,
     setValue,
+    getFieldState,
     control,
     formState: { errors, isDirty },
   } = useForm<SupplierPaymentFormValues>()
@@ -448,9 +449,11 @@ const SupplierPaymentPage: React.FC = () => {
   const handlePartyTypeChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const partyType = event.currentTarget.value === 'Customer' ? 'Customer' : 'Supplier'
     setValue('partyId', '', { shouldDirty: true })
+    setValue('amount', 0)
     setValue('purchaseInvoiceId', undefined, { shouldDirty: true })
     setValue('customerInvoiceId', undefined, { shouldDirty: true })
     setValue('invoiceMode', 'Invoice by Invoice', { shouldDirty: true })
+    setCustomerInvoiceOptions([])
   }
 
   /**
@@ -741,6 +744,7 @@ const SupplierPaymentPage: React.FC = () => {
       setCustomerInvoiceOptions([])
       return
     }
+    setCustomerInvoiceOptions([])
     const controller = new AbortController()
     const excludePaymentId = editing && !viewing ? editing.id : undefined
     void getSupplierPaymentCustomerInvoices(watchedPartyId, excludePaymentId, controller.signal)
@@ -752,6 +756,33 @@ const SupplierPaymentPage: React.FC = () => {
       })
     return () => controller.abort()
   }, [editing, records, t, viewing, watchedPartyId, watchedPartyType])
+
+  useEffect(() => {
+    if (
+      editing
+      || viewing
+      || watchedPartyType !== 'Customer'
+      || !watchedPartyId
+      || watchedInvoiceMode !== 'Cumulative'
+      || getFieldState('amount').isDirty
+    ) {
+      return
+    }
+    const outstandingAmount = Math.round(customerCumulativeSummary.outstanding)
+    if (watchedAmount !== outstandingAmount) {
+      setValue('amount', outstandingAmount)
+    }
+  }, [
+    customerCumulativeSummary.outstanding,
+    editing,
+    getFieldState,
+    setValue,
+    viewing,
+    watchedAmount,
+    watchedInvoiceMode,
+    watchedPartyId,
+    watchedPartyType,
+  ])
 
   useEffect(() => {
     if (watchedPartyType === 'Customer' && watchedInvoiceMode !== 'Invoice by Invoice' && watchedCustomerInvoiceId) {
@@ -924,7 +955,14 @@ const SupplierPaymentPage: React.FC = () => {
                   <select
                     disabled={viewing}
                     className="w-full rounded-full border border-slate-200 px-3 py-1.5"
-                    {...register('partyId', { required: true })}
+                    {...register('partyId', {
+                      required: true,
+                      onChange: () => {
+                        setValue('amount', 0)
+                        setValue('customerInvoiceId', undefined, { shouldDirty: true })
+                        setCustomerInvoiceOptions([])
+                      },
+                    })}
                   >
                     <option value="">{watchedPartyType === 'Customer' ? t('Select customer') : t('Select supplier')}</option>
                     {watchedPartyType === 'Customer'

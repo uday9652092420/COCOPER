@@ -69,6 +69,9 @@ function mockTransaction(queryHandler) {
 
 function previewQueries(text, values) {
   if (text.includes('FROM direct_sales ds')) return { rows: [source], rowCount: 1 };
+  if (text.includes('FROM direct_sales sale') && text.includes('direct_sale_items item')) {
+    return { rows: [{ cost: '25.00' }], rowCount: 1 };
+  }
   if (text.includes('FROM branches b')) return { rows: [{ id: branchId }], rowCount: 1 };
   if (text.includes('FROM finance_journals') && text.includes("source_type = 'direct-sale'")) {
     return { rows: [], rowCount: 0 };
@@ -123,12 +126,12 @@ test('previews loading cost, sales, COGS, inventory, and customer voucher lines'
   })), [
     { accountId: 'receivable-account', debit: 120, credit: 0 },
     { accountId: 'loading-account', debit: 10, credit: 0 },
-    { accountId: 'cogs-account', debit: 0, credit: 0 },
+    { accountId: 'cogs-account', debit: 25, credit: 0 },
     { accountId: 'sales-account', debit: 0, credit: 130 },
-    { accountId: 'inventory-account', debit: 0, credit: 0 },
+    { accountId: 'inventory-account', debit: 0, credit: 25 },
   ]);
   assert.equal(voucher.debitTotal, voucher.creditTotal);
-  assert.equal(voucher.debitTotal, '130.0000');
+  assert.equal(voucher.debitTotal, '155.0000');
   assert.ok(statements.some((sql) => sql.includes('pg_advisory_xact_lock')));
 });
 
@@ -141,8 +144,10 @@ test('applied loading charges are included in the customer and sales accounts', 
   assert.equal(voucher.lines.find(({ accountId }) => accountId === 'receivable-account')?.debit, '130.0000');
   assert.equal(voucher.lines.find(({ accountId }) => accountId === 'sales-account')?.credit, '130.0000');
   assert.equal(voucher.lines.some(({ accountId }) => accountId === 'loading-account'), false);
-  assert.equal(voucher.lines.find(({ accountId }) => accountId === 'cogs-account')?.debit, '0');
-  assert.equal(voucher.lines.find(({ accountId }) => accountId === 'inventory-account')?.credit, '0');
+  assert.equal(voucher.lines.find(({ accountId }) => accountId === 'cogs-account')?.debit, '25.0000');
+  assert.equal(voucher.lines.find(({ accountId }) => accountId === 'inventory-account')?.credit, '25.0000');
+  assert.equal(voucher.debitTotal, '155.0000');
+  assert.equal(voucher.creditTotal, '155.0000');
 });
 
 test('posts the voucher once and returns the saved voucher on a repeat request', async () => {
@@ -159,9 +164,11 @@ test('posts the voucher once and returns the saved voucher on a repeat request',
   assert.equal(postedVoucher.status, 'Posted');
   assert.equal(postedVoucher.canPost, false);
   assert.equal(postedVoucher.lines.length, 5);
-  assert.equal(postedVoucher.lines.find(({ accountId }) => accountId === 'cogs-account')?.debit, '0');
-  assert.equal(postedVoucher.lines.find(({ accountId }) => accountId === 'inventory-account')?.credit, '0');
-  assert.equal(inserted.filter((sql) => sql.includes('INSERT INTO finance_journal_lines')).length, 3);
+  assert.equal(postedVoucher.lines.find(({ accountId }) => accountId === 'cogs-account')?.debit, '25.0000');
+  assert.equal(postedVoucher.lines.find(({ accountId }) => accountId === 'inventory-account')?.credit, '25.0000');
+  assert.equal(postedVoucher.debitTotal, '155.0000');
+  assert.equal(postedVoucher.creditTotal, '155.0000');
+  assert.equal(inserted.filter((sql) => sql.includes('INSERT INTO finance_journal_lines')).length, 5);
 
   const duplicate = mockTransaction((text) => {
     if (text.includes('FROM direct_sales ds')) return { rows: [source], rowCount: 1 };
@@ -187,7 +194,7 @@ test('posts the voucher once and returns the saved voucher on a repeat request',
             ...line,
             costCenter: null,
           })),
-        rowCount: 3,
+        rowCount: 5,
       };
     }
     if (text.includes('FROM public.business_units') || text.includes('FROM public.account_mappings mapping')) {
@@ -200,7 +207,7 @@ test('posts the voucher once and returns the saved voucher on a repeat request',
   assert.equal(repeatedVoucher.id, postedVoucher.id);
   assert.equal(repeatedVoucher.status, 'Posted');
   assert.equal(repeatedVoucher.lines.length, 5);
-  assert.equal(repeatedVoucher.lines.find(({ accountId }) => accountId === 'cogs-account')?.debit, '0');
-  assert.equal(repeatedVoucher.lines.find(({ accountId }) => accountId === 'inventory-account')?.credit, '0');
+  assert.equal(repeatedVoucher.lines.find(({ accountId }) => accountId === 'cogs-account')?.debit, '25.0000');
+  assert.equal(repeatedVoucher.lines.find(({ accountId }) => accountId === 'inventory-account')?.credit, '25.0000');
   assert.equal(duplicate.some((sql) => sql.includes('INSERT INTO finance_journals')), false);
 });

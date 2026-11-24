@@ -23,6 +23,9 @@ export async function createItem(
   payload.name = String(payload.name).trim();
   payload.category = String(payload.category).trim();
   payload.uom = String(payload.uom).trim();
+  if (payload.purchase_uom !== undefined) {
+    payload.purchase_uom = payload.purchase_uom?.trim() || null;
+  }
 
   return createItemRepo(payload);
 }
@@ -40,6 +43,9 @@ export async function updateItem(
   payload.name = String(payload.name).trim();
   payload.category = String(payload.category).trim();
   payload.uom = String(payload.uom).trim();
+  if (payload.purchase_uom !== undefined) {
+    payload.purchase_uom = payload.purchase_uom?.trim() || null;
+  }
 
   return updateItemRepo(id, payload, organizationId);
 }

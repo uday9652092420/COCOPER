@@ -19,7 +19,6 @@ export interface SupplierPayload {
   id: string
   code?: string
   name: string
-  name_ar?: string
   email?: string
   phone?: string
   address?: string

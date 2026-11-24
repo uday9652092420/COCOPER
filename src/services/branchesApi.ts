@@ -9,8 +9,6 @@ export interface BranchData {
   businessUnitName?: string
   code: string
   name: string
-  nameAr?: string
-  name_ar?: string
   isActive: boolean
   allowNegativeStock?: boolean
   registrationNumber?: string

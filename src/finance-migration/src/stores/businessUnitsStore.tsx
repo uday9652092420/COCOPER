@@ -18,7 +18,6 @@ export interface BusinessUnit {
   organizationId: string
   organizationName: string
   name: string
-  nameAr?: string
   registrationNumber?: string
   vatNumber?: string
   buildingNo?: string
@@ -56,7 +55,6 @@ function convertApiToInternal(apiData: BusinessUnitData): BusinessUnit {
     organizationId: apiData.org_id,
     organizationName: apiData.organization_name,
     name: apiData.name,
-    nameAr: apiData.name_ar,
     registrationNumber: apiData.registration_number,
     vatNumber: apiData.vat_number,
     buildingNo: apiData.building_no,
@@ -88,7 +86,6 @@ function convertInternalToApi(bu: Omit<BusinessUnit, 'id' | 'createdAt' | 'organ
     code: bu.code,
     org_id: bu.organizationId,
     name: bu.name,
-    name_ar: bu.nameAr,
     registration_number: bu.registrationNumber,
     vat_number: bu.vatNumber,
     building_no: bu.buildingNo,

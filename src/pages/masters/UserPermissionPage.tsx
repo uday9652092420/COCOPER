@@ -34,6 +34,7 @@ const permissionSections: { title: string; codes: string[] }[] = [
     title: 'MASTERS',
     codes: [
       'branch-master',
+      'uom',
       'item',
       'gunnybag',
       'supplier',

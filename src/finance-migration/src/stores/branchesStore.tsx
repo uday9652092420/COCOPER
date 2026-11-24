@@ -16,7 +16,6 @@ export interface Branch {
   businessUnitId: string
   businessUnitName: string
   name: string
-  nameAr?: string
   allowNegativeStock?: boolean
   registrationNumber?: string
   vatNumber?: string
@@ -66,7 +65,6 @@ export const useBranchesStore = create<BranchesState>((set, get) => ({
           businessUnitId: b.businessUnitId,
           businessUnitName: b.businessUnitName,
           name: b.name,
-          nameAr: b.nameAr || undefined,
           allowNegativeStock: b.allowNegativeStock ?? false,
           registrationNumber: b.registrationNumber || '',
           vatNumber: b.vatNumber || '',
@@ -151,9 +149,11 @@ export const useBranchesStore = create<BranchesState>((set, get) => ({
       branches = branches.map((b: any) => {
         // Handle both 'isActive' and 'status' properties from different API versions
         const isActive = b.isActive !== false && b.status !== 'Inactive'
+        const branchFields = Object.fromEntries(
+          Object.entries(b).filter(([key]) => key !== 'nameAr' && key !== 'name_ar'),
+        )
         const mapped = {
-          ...b,
-          nameAr: b.nameAr ?? b.name_ar,
+          ...branchFields,
           allowNegativeStock: b.allowNegativeStock ?? b.allow_negative_stock ?? false,
           status: isActive ? 'Active' : 'Inactive'
         }

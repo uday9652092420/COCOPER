@@ -28,6 +28,7 @@ import profitLossRoutes from "../modules/profit-loss/profitLoss.routes.js";
 import mobileRoutes from "../modules/mobile/mobile.routes.js";
 import resourcesRoutes from "../modules/resources/resources.routes.js";
 import financeRoutes from "../modules/finance/finance.routes.js";
+import uomRoutes from "../modules/uom/uom.routes.js";
 import { requireMobileAppCapability } from '../middleware/mobileAppCapability.js';
 import { requireOrganizationScope } from '../utils/requestScope.js';
 
@@ -105,4 +106,5 @@ router.use("/profit-loss", requireOrganizationScope, profitLossRoutes);
 router.use("/mobile", requireOrganizationScope, mobileRoutes);
 router.use("/resources", requireOrganizationScope, resourcesRoutes);
 router.use("/finance", requireOrganizationScope, financeRoutes);
+router.use("/inventory/uoms", requireOrganizationScope, uomRoutes);
 export default router;

@@ -64,13 +64,12 @@ export class AccountsMappingRepository {
     try {
       console.log(`[Repository] Fetching chart of accounts`)
 
-      // More defensive query - handle both name_ar and name variations
       const result = await this.db.query<any>(
         `SELECT 
           id,
           code,
-          COALESCE(name_en, name_ar, '') as name_en,
-          COALESCE(name_ar, name_en, '') as name,
+          COALESCE(name_en, '') as name_en,
+          COALESCE(name_en, '') as name,
           account_type
          FROM chart_of_accounts
          WHERE is_active = true

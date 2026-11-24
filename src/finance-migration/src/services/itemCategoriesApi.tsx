@@ -18,7 +18,6 @@ export interface ItemCategoryDto {
   orgId: string
   businessUnitId?: string | null
   nameEn: string
-  nameAr?: string | null
   code?: string | null
   parentId?: string | null
   createdAt: Date
@@ -29,14 +28,12 @@ export interface CreateItemCategoryPayload {
   fiscalYearId?: string | undefined
   businessUnitId: string
   nameEn: string
-  nameAr?: string | null
   code?: string | null
   parentId?: string | null
 }
 
 export interface UpdateItemCategoryPayload {
   nameEn?: string
-  nameAr?: string | null
   code?: string | null
   parentId?: string | null
 }

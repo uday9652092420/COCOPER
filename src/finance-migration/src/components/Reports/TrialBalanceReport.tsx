@@ -433,10 +433,10 @@ export default function TrialBalanceReport() {
       const reportData = trialBalanceData.map((row) => ({
         [columnAccountCode]: row.account_code,
         [columnAccountName]: row.account_name,
-        [columnOpeningDebit]: row.opening_balance && row.opening_balance > 0 ? row.opening_balance : '',
-        [columnOpeningCredit]: row.opening_balance && row.opening_balance < 0 ? Math.abs(row.opening_balance) : '',
-        [columnDebit]: row.debit > 0 ? row.debit : '',
-        [columnCredit]: row.credit > 0 ? row.credit : ''
+        [columnOpeningDebit]: row.sub_type === 'Account' && row.opening_balance && row.opening_balance > 0 ? row.opening_balance : '',
+        [columnOpeningCredit]: row.sub_type === 'Account' && row.opening_balance && row.opening_balance < 0 ? Math.abs(row.opening_balance) : '',
+        [columnDebit]: row.sub_type === 'Account' && row.debit > 0 ? row.debit : '',
+        [columnCredit]: row.sub_type === 'Account' && row.credit > 0 ? row.credit : ''
       }))
 
       // Add totals row with localized label
@@ -687,24 +687,31 @@ export default function TrialBalanceReport() {
               </TableHeader>
               <TableBody>
                 {paginatedTrialBalanceData.map((row) => (
-                  <TableRow key={row.account_id} className="hover:bg-[var(--aq-color-primary-soft)]">
+                  <TableRow
+                    key={row.account_id}
+                    className={row.sub_type === 'Account'
+                      ? 'hover:bg-[var(--aq-color-primary-soft)]'
+                      : 'bg-[var(--aq-color-surface-subtle)] font-semibold'}
+                  >
                     <TableCell className="font-medium">{row.account_code}</TableCell>
-                    <TableCell>{row.account_name}</TableCell>
+                    <TableCell style={{ paddingLeft: `${16 + row.hierarchy_depth * 20}px` }}>
+                      {row.account_name}
+                    </TableCell>
                     {/* Opening balance - positive goes to Opening Debit */}
                     <TableCell className="text-right font-mono tabular-nums">
-                      {row.opening_balance && row.opening_balance > 0 ? formatBalance(row.opening_balance) : '-'}
+                      {row.sub_type === 'Account' && row.opening_balance && row.opening_balance > 0 ? formatBalance(row.opening_balance) : ''}
                     </TableCell>
                     {/* Opening balance - negative goes to Opening Credit (as absolute) */}
                     <TableCell className="text-right font-mono tabular-nums">
-                      {row.opening_balance && row.opening_balance < 0 ? formatBalance(Math.abs(row.opening_balance)) : '-'}
+                      {row.sub_type === 'Account' && row.opening_balance && row.opening_balance < 0 ? formatBalance(Math.abs(row.opening_balance)) : ''}
                     </TableCell>
                     {/* Period debit activity */}
                     <TableCell className="text-right font-mono tabular-nums">
-                      {row.debit > 0 ? formatBalance(row.debit) : '-'}
+                      {row.sub_type === 'Account' && row.debit > 0 ? formatBalance(row.debit) : ''}
                     </TableCell>
                     {/* Period credit activity */}
                     <TableCell className="text-right font-mono tabular-nums">
-                      {row.credit > 0 ? formatBalance(row.credit) : '-'}
+                      {row.sub_type === 'Account' && row.credit > 0 ? formatBalance(row.credit) : ''}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -841,20 +848,30 @@ export default function TrialBalanceReport() {
                 </thead>
                 <tbody>
                   {trialBalanceData.map((row, idx) => (
-                    <tr key={row.account_id} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}>
+                    <tr
+                      key={row.account_id}
+                      className={row.sub_type === 'Account'
+                        ? (idx % 2 === 0 ? 'bg-white' : 'bg-slate-50')
+                        : 'bg-slate-100 font-semibold'}
+                    >
                       <td className="border border-slate-300 px-3 py-2 text-slate-700 font-mono">{row.account_code}</td>
-                      <td className="border border-slate-300 px-3 py-2 text-slate-700">{row.account_name}</td>
-                      <td className="border border-slate-300 px-3 py-2 text-right font-mono text-slate-700">
-                        {row.opening_balance && row.opening_balance > 0 ? formatBalance(row.opening_balance) : '-'}
+                      <td
+                        className="border border-slate-300 px-3 py-2 text-slate-700"
+                        style={{ paddingLeft: `${12 + row.hierarchy_depth * 20}px` }}
+                      >
+                        {row.account_name}
                       </td>
                       <td className="border border-slate-300 px-3 py-2 text-right font-mono text-slate-700">
-                        {row.opening_balance && row.opening_balance < 0 ? formatBalance(Math.abs(row.opening_balance)) : '-'}
+                        {row.sub_type === 'Account' && row.opening_balance && row.opening_balance > 0 ? formatBalance(row.opening_balance) : ''}
                       </td>
                       <td className="border border-slate-300 px-3 py-2 text-right font-mono text-slate-700">
-                        {row.debit > 0 ? formatBalance(row.debit) : '-'}
+                        {row.sub_type === 'Account' && row.opening_balance && row.opening_balance < 0 ? formatBalance(Math.abs(row.opening_balance)) : ''}
                       </td>
                       <td className="border border-slate-300 px-3 py-2 text-right font-mono text-slate-700">
-                        {row.credit > 0 ? formatBalance(row.credit) : '-'}
+                        {row.sub_type === 'Account' && row.debit > 0 ? formatBalance(row.debit) : ''}
+                      </td>
+                      <td className="border border-slate-300 px-3 py-2 text-right font-mono text-slate-700">
+                        {row.sub_type === 'Account' && row.credit > 0 ? formatBalance(row.credit) : ''}
                       </td>
                     </tr>
                   ))}

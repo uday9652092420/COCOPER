@@ -42,6 +42,7 @@ export async function createItemRepo(
     payload.name,
     payload.category ?? null,
     payload.uom ?? null,
+    payload.purchase_uom ?? null,
     payload.status ?? "Active",
     payload.organization_id ?? null,
     payload.branch_wise_stock ?? 0,
@@ -56,6 +57,7 @@ export async function createItemRepo(
       name,
       category,
       uom,
+      purchase_uom,
       status,
       organization_id,
       branch_wise_stock,
@@ -71,6 +73,7 @@ export async function createItemRepo(
       $6,
       $7,
       $8,
+      $9,
       CURRENT_DATE
     )
     RETURNING
@@ -79,6 +82,7 @@ export async function createItemRepo(
       name,
       category,
       uom,
+      purchase_uom,
       status,
       organization_id,
       branch_id,
@@ -103,6 +107,7 @@ export async function listItemsRepo(organizationId: string): Promise<Item[]> {
       name,
       category,
       uom,
+      purchase_uom,
       status,
       organization_id,
       branch_id,
@@ -133,6 +138,7 @@ export async function getItemByIdRepo(
       name,
       category,
       uom,
+      purchase_uom,
       status,
       organization_id,
       branch_id,
@@ -163,15 +169,17 @@ export async function updateItemRepo(
       name=$3,
       category=$4,
       uom=$5,
-      status=$6,
-      branch_wise_stock=$7
-    WHERE id=$1 AND organization_id=$8
+      purchase_uom=CASE WHEN $6 THEN $7 ELSE purchase_uom END,
+      status=$8,
+      branch_wise_stock=$9
+    WHERE id=$1 AND organization_id=$10
     RETURNING
       id,
       code,
       name,
       category,
       uom,
+      purchase_uom,
       status,
       organization_id,
       branch_id,
@@ -184,6 +192,8 @@ export async function updateItemRepo(
       payload.name,
       payload.category ?? null,
       payload.uom ?? null,
+      Object.prototype.hasOwnProperty.call(payload, "purchase_uom"),
+      payload.purchase_uom ?? null,
       payload.status ?? "Active",
       payload.branch_wise_stock ?? 0,
       organizationId,

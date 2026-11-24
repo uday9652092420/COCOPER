@@ -7,7 +7,6 @@ export interface BusinessUnitData {
   org_id: string
   organization_name: string
   name: string
-  name_ar?: string
   registration_number?: string
   vat_number?: string
   building_no?: string

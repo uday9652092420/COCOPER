@@ -5,9 +5,11 @@
  * Extended: Adds optional Business Unit selection for scoping the fiscal year.
  */
 
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X, Lock, Unlock, CalendarPlus, Save } from 'lucide-react'
+import DateInput from '@/components/common/DateInput'
+import { parseDateToIso } from '@/utils/dateFormat'
 import { normalizeDate, formatDateForDisplay, parseLocalDate, dateToYYYYMMDD } from '../../utils/dateUtils'
 import { checkDateOverlap } from '../../services/financeSettingsApi'
 import { getResourcesAsArray, getDefaultResources } from '../../services/orgSettingsApi'
@@ -123,6 +125,8 @@ export default function FiscalYearModal({
   const [name, setName] = useState('')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
+  const startDateInputRef = useRef<HTMLInputElement>(null)
+  const endDateInputRef = useRef<HTMLInputElement>(null)
   const [generatedPeriods, setGeneratedPeriods] = useState<{ name: string; startDate: string; endDate: string; locked: boolean }[]>([])
   const [businessUnitId, setBusinessUnitId] = useState<string | null>(null)
   const [isClosed, setIsClosed] = useState(false)
@@ -279,16 +283,20 @@ export default function FiscalYearModal({
    */
   async function handleStartDateChange(newStartDate: string) {
     setStartDate(newStartDate)
-    // Validate date range
-    if (newStartDate && endDate) {
-      if (parseLocalDate(newStartDate) >= parseLocalDate(endDate)) {
-        setDateError(getResource('dateErrorEndGreaterThanStart', 'End date must be greater than start date.'))
-        setOverlapError(null)
-        return
-      }
+    if (!newStartDate || !endDate) {
       setDateError(null)
-      await validateDateOverlap(newStartDate, endDate)
+      setOverlapError(null)
+      return
     }
+
+    // Validate date range
+    if (parseLocalDate(newStartDate) >= parseLocalDate(endDate)) {
+      setDateError(getResource('dateErrorEndGreaterThanStart', 'End date must be greater than start date.'))
+      setOverlapError(null)
+      return
+    }
+    setDateError(null)
+    await validateDateOverlap(newStartDate, endDate)
   }
 
   /**
@@ -296,16 +304,20 @@ export default function FiscalYearModal({
    */
   async function handleEndDateChange(newEndDate: string) {
     setEndDate(newEndDate)
-    // Validate date range
-    if (startDate && newEndDate) {
-      if (parseLocalDate(newEndDate) <= parseLocalDate(startDate)) {
-        setDateError(getResource('dateErrorEndGreaterThanStart', 'End date must be greater than start date.'))
-        setOverlapError(null)
-        return
-      }
+    if (!startDate || !newEndDate) {
       setDateError(null)
-      await validateDateOverlap(startDate, newEndDate)
+      setOverlapError(null)
+      return
     }
+
+    // Validate date range
+    if (parseLocalDate(newEndDate) <= parseLocalDate(startDate)) {
+      setDateError(getResource('dateErrorEndGreaterThanStart', 'End date must be greater than start date.'))
+      setOverlapError(null)
+      return
+    }
+    setDateError(null)
+    await validateDateOverlap(startDate, newEndDate)
   }
 
   /**
@@ -314,6 +326,10 @@ export default function FiscalYearModal({
   function handleGenerate() {
     if (!startDate || !endDate) {
       window.alert(getResource('selectStartEndDates', 'Select start and end dates first.'))
+      return
+    }
+    if (parseLocalDate(startDate) >= parseLocalDate(endDate)) {
+      setDateError(getResource('dateErrorEndGreaterThanStart', 'End date must be greater than start date.'))
       return
     }
     const p = partitionIntoMonths(startDate, endDate)
@@ -338,12 +354,15 @@ export default function FiscalYearModal({
    * handleSave - validate and call onSave
    */
   function handleSave() {
+    const startDateValue = parseDateToIso(startDateInputRef.current?.value)
+    const endDateValue = parseDateToIso(endDateInputRef.current?.value)
+
     if (!name.trim()) {
       window.alert(getResource('nameLabel', 'Name') + ' ' + getResource('isRequired', 'is required'))
       return
     }
-    if (!startDate || !endDate) {
-      window.alert(getResource('startEndDatesRequired', 'Start and end dates are required.'))
+    if (!startDateValue || !endDateValue) {
+      window.alert(getResource('dateInvalidFormat', 'Enter valid dates in dd-mm-yyyy format.'))
       return
     }
     // Check for date validation error
@@ -357,14 +376,14 @@ export default function FiscalYearModal({
       return
     }
     // Use parseLocalDate to avoid timezone issues
-    if (parseLocalDate(startDate) >= parseLocalDate(endDate)) {
+    if (parseLocalDate(startDateValue) >= parseLocalDate(endDateValue)) {
       window.alert(getResource('invalidDateRange', 'End date must be after start date.'))
       return
     }
     const payload = {
       name: name.trim(),
-      startDate,
-      endDate,
+      startDate: startDateValue,
+      endDate: endDateValue,
       periods: generatedPeriods.map((p) => ({ name: p.name, startDate: p.startDate, endDate: p.endDate, locked: p.locked })),
       businessUnitId: businessUnitId ?? null,
       businessUnitName: businessUnitId ? (businessUnits.find((b) => b.id === businessUnitId)?.name ?? null) : null,
@@ -435,25 +454,27 @@ export default function FiscalYearModal({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
               <label className="aq-muted mb-1 block text-xs">{getResource('startDateLabel', 'Start Date')}</label>
-              <input
-                type="date"
+              <DateInput
+                ref={startDateInputRef}
                 value={startDate}
-                onChange={(e) => handleStartDateChange(e.target.value)} 
+                onChange={(e) => void handleStartDateChange(e.target.value)}
+                max={endDate || undefined}
                 disabled={readonly || isCheckingOverlap}
                 autoComplete="off"
-                className={`aq-input h-[38px] !min-h-[38px] w-full !px-[10px] !py-[8px] !text-[13px] !leading-[19.5px] ${readonly ? '!bg-[var(--aq-color-surface-subtle)] !text-[var(--aq-color-muted)]' : ''} ${dateError || overlapError ? '!border-[var(--aq-color-danger)]' : ''}`}
+                className={`aq-input h-[38px] !min-h-[38px] w-full !px-[10px] !pr-9 !py-[8px] !text-[13px] !leading-[19.5px] ${readonly ? '!bg-[var(--aq-color-surface-subtle)] !text-[var(--aq-color-muted)]' : ''} ${dateError || overlapError ? '!border-[var(--aq-color-danger)]' : ''}`}
               />
             </div>
 
             <div>
               <label className="aq-muted mb-1 block text-xs">{getResource('endDateLabel', 'End Date')}</label>
-              <input
-                type="date"
+              <DateInput
+                ref={endDateInputRef}
                 value={endDate}
-                onChange={(e) => handleEndDateChange(e.target.value)} 
+                onChange={(e) => void handleEndDateChange(e.target.value)}
+                min={startDate || undefined}
                 disabled={readonly || isCheckingOverlap}
                 autoComplete="off"
-                className={`aq-input h-[38px] !min-h-[38px] w-full !px-[10px] !py-[8px] !text-[13px] !leading-[19.5px] ${readonly ? '!bg-[var(--aq-color-surface-subtle)] !text-[var(--aq-color-muted)]' : ''} ${dateError || overlapError ? '!border-[var(--aq-color-danger)]' : ''}`}
+                className={`aq-input h-[38px] !min-h-[38px] w-full !px-[10px] !pr-9 !py-[8px] !text-[13px] !leading-[19.5px] ${readonly ? '!bg-[var(--aq-color-surface-subtle)] !text-[var(--aq-color-muted)]' : ''} ${dateError || overlapError ? '!border-[var(--aq-color-danger)]' : ''}`}
               />
             </div>
           </div>
@@ -568,7 +589,7 @@ export default function FiscalYearModal({
         <div className="flex justify-end gap-2 border-t border-[var(--aq-color-border)] px-4 py-3">
           <button type="button" onClick={onClose} className="aq-button aq-button--secondary h-[38px] !min-h-[38px] !px-[13px] !text-xs">{getResource('closeButton', 'Close')}</button>
           {!readonly && (
-            <button type="button" onClick={handleSave} className="aq-button aq-button--success inline-flex h-[38px] !min-h-[38px] items-center gap-[7px] !px-[13px] !text-xs">
+            <button type="button" onClick={handleSave} disabled={isCheckingOverlap} className="aq-button aq-button--success inline-flex h-[38px] !min-h-[38px] items-center gap-[7px] !px-[13px] !text-xs disabled:cursor-not-allowed disabled:opacity-50">
               <Save size={14} aria-hidden="true" />
               {getResource('saveFiscalYearButton', 'Save Finacal Year')}
             </button>

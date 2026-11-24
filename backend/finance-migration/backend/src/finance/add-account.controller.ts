@@ -30,7 +30,6 @@ interface AddAccountRequest {
   sub_account_type: 'Group' | 'Sub Group' | 'Account';
   account_number: number;
   name_en: string;
-  name_ar?: string;
   parent_id?: string | null;
   is_active?: boolean;
   currency_code?: string;
@@ -55,7 +54,6 @@ export class AddAccountController {
    *   "sub_account_type": "Account",
    *   "account_number": 1140,
    *   "name_en": "Bank Account - USD",
-   *   "name_ar": "حساب البنك - دولار",
    *   "parent_id": "uuid",
    *   "is_active": true,
    *   "currency_code": "USD"

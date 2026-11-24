@@ -1,7 +1,16 @@
 import { apiFetch } from './api'
+import { getProfitLoss } from './profitLossApi'
+import {
+  getBalanceSheetAccountAmount,
+  isRetainedEarningsAccount,
+} from '../utils/balanceSheetRetainedEarnings'
 
 export interface BalanceSheetItem {
+  accountId: string
+  accountCode: string
   name: string
+  subType: string
+  parentId: string | null
   amount: number
 }
 
@@ -27,8 +36,12 @@ export interface BalanceSheetResponse {
 }
 
 interface FinanceReportRow {
+  accountId: string
+  accountCode: string
   accountName: string
   accountType: string
+  subType?: string
+  parentId?: string | null
   currentBalance: number | string
 }
 
@@ -57,6 +70,26 @@ export async function getBalanceSheet(
     throw new Error('COCOPER returned an invalid Balance Sheet report response.')
   }
 
+  let retainedEarningsNetProfit: number | null = null
+  if (response.data.some((row) =>
+    row.accountType === 'Equity' && isRetainedEarningsAccount(row.accountName, row.subType),
+  )) {
+    const profitLoss = await getProfitLoss(organizationId, {
+      businessUnitId: filters?.businessUnitId,
+      branchId: branchId ?? undefined,
+      dateFrom: filters?.dateFrom,
+      dateTo: filters?.dateTo,
+    })
+    retainedEarningsNetProfit = profitLoss.data.netProfit
+  }
+  const currentBalance = (row: FinanceReportRow) =>
+    getBalanceSheetAccountAmount(
+      row.accountName,
+      row.subType,
+      row.currentBalance,
+      retainedEarningsNetProfit,
+    )
+
   const grouped = {
     Assets: response.data.filter((row) => row.accountType === 'Assets'),
     Liabilities: response.data.filter((row) => row.accountType === 'Liabilities'),
@@ -64,13 +97,19 @@ export async function getBalanceSheet(
   }
   const toCategory = (category: keyof typeof grouped): BalanceSheetCategory[] => {
     const items = grouped[category].map((row) => ({
+      accountId: row.accountId,
+      accountCode: row.accountCode,
       name: row.accountName,
-      amount: Number(row.currentBalance),
+      subType: row.subType ?? 'Account',
+      parentId: row.parentId ?? null,
+      amount: currentBalance(row),
     }))
     return items.length ? [{ category, items }] : []
   }
   const total = (category: keyof typeof grouped) =>
-    grouped[category].reduce((sum, row) => sum + Number(row.currentBalance), 0)
+    grouped[category]
+      .filter((row) => !row.subType || row.subType === 'Account')
+      .reduce((sum, row) => sum + currentBalance(row), 0)
 
   return {
     success: true,

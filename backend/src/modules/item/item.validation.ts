@@ -21,5 +21,13 @@ export function validateItemPayload(
     errors.uom = "UOM is required";
   }
 
+  if (
+    payload.purchase_uom !== undefined &&
+    payload.purchase_uom !== null &&
+    typeof payload.purchase_uom !== "string"
+  ) {
+    errors.purchase_uom = "Purchase UOM must be text";
+  }
+
   return Object.keys(errors).length ? errors : null;
 }

@@ -995,12 +995,12 @@ export default function PaymentModal({
         }
 
         // Determine which parent account to look for based on payment mode
-        // Try multiple names: English, Arabic, and variations
+        // Match the payment mode against the account's English name or type.
         let parentAccountNames: string[] = []
         if (paymentMode === 'Cash') {
-          parentAccountNames = ['Cash', 'نقد', 'cash', 'نقدي']
+          parentAccountNames = ['cash']
         } else if (paymentMode === 'Bank Transfer' || paymentMode === 'Cheque') {
-          parentAccountNames = ['Bank', 'البنك', 'bank', 'بنكي']
+          parentAccountNames = ['bank']
         }
 
         // Find the parent account that matches the payment mode
@@ -1008,8 +1008,7 @@ export default function PaymentModal({
           (acc: ChartOfAccountPayload) =>
             parentAccountNames.some(
               (name: string) =>
-                (acc.nameEn?.toLowerCase().trim() === name.toLowerCase() ||
-                  acc.nameAr?.toLowerCase().trim() === name.toLowerCase()) &&
+                acc.nameEn?.toLowerCase().trim() === name.toLowerCase() &&
                 acc.isGroup === true
             )
         )
@@ -1026,7 +1025,6 @@ export default function PaymentModal({
               (acc: ChartOfAccountPayload) =>
                 acc.isGroup === true &&
                 (acc.nameEn?.toLowerCase().includes('cash') ||
-                  acc.nameAr?.toLowerCase().includes('نقد') ||
                   acc.accountType?.toLowerCase().includes('cash'))
             )
           } else if (paymentMode === 'Bank Transfer' || paymentMode === 'Cheque') {
@@ -1035,7 +1033,6 @@ export default function PaymentModal({
               (acc: ChartOfAccountPayload) =>
                 acc.isGroup === true &&
                 (acc.nameEn?.toLowerCase().includes('bank') ||
-                  acc.nameAr?.toLowerCase().includes('بنك') ||
                   acc.accountType?.toLowerCase().includes('bank'))
             )
           }
@@ -1044,7 +1041,7 @@ export default function PaymentModal({
         if (!parentAccount) {
           console.warn(
             `[PaymentModal] Parent account not found for payment mode: ${paymentMode}. Using all leaf accounts as fallback.`,
-            allAccounts.filter((a: ChartOfAccountPayload) => a.isGroup).map((a: ChartOfAccountPayload) => ({ nameEn: a.nameEn, nameAr: a.nameAr, id: a.id }))
+            allAccounts.filter((a: ChartOfAccountPayload) => a.isGroup).map((a: ChartOfAccountPayload) => ({ nameEn: a.nameEn, id: a.id }))
           )
           // Fallback: get all active leaf accounts from any parent
           const allLeafAccounts = allAccounts.filter((acc: ChartOfAccountPayload) => acc.isGroup === false && acc.isActive === true)

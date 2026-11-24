@@ -38,12 +38,18 @@ import {
   SI_SPINNER_SM,
 } from '../../styles/salesInvoiceUiStyles'
 import { REPORT_FIELD_CLASS } from './ReportPageHeader'
+import { buildReportAccountHierarchy } from '../../utils/reportAccountHierarchy'
 
 const PROFIT_LOSS_PAGE_SIZE = 50
 
+type ProfitLossAccountDisplayRow =
+  | { kind: 'group'; key: string; section: 'revenue' | 'expenses'; item: ProfitLossLineItem; depth: number }
+  | { kind: 'subgroup'; key: string; section: 'revenue' | 'expenses'; item: ProfitLossLineItem; depth: number }
+  | { kind: 'account'; key: string; section: 'revenue' | 'expenses'; item: ProfitLossLineItem; depth: number }
+
 type ProfitLossDisplayRow =
   | { kind: 'section'; key: string; label: string; section: 'revenue' | 'expenses' }
-  | { kind: 'account'; key: string; section: 'revenue' | 'expenses'; item: ProfitLossLineItem }
+  | ProfitLossAccountDisplayRow
   | { kind: 'subtotal'; key: string; section: 'revenue' | 'expenses'; label: string; amount: number }
   | { kind: 'net'; key: string; amount: number }
 
@@ -79,6 +85,31 @@ function branchIdFromUserScope(user: AuthUser | null | undefined): string | unde
     return String(user.scope_value)
   }
   return undefined
+}
+
+function getHierarchicalProfitLossRows(
+  items: ProfitLossLineItem[],
+  section: 'revenue' | 'expenses',
+): ProfitLossAccountDisplayRow[] {
+  return buildReportAccountHierarchy(
+    items.map((item) => ({
+      ...item,
+      accountId: item.account_id,
+      accountCode: item.account_code,
+      accountName: item.account_name,
+      subType: item.sub_type,
+      parentId: item.parent_id,
+    })),
+    (item) => item.amount,
+    0,
+    (left, right) => left + right,
+  ).map(({ account, depth, kind, value }) => ({
+    kind,
+    key: `${section}-${account.account_id}`,
+    section,
+    item: { ...account, amount: value },
+    depth,
+  }))
 }
 
 export default function ProfitLossReport() {
@@ -330,10 +361,10 @@ export default function ProfitLossReport() {
   const netProfit = -totalRevenue - totalExpense
   const statementRows: ProfitLossDisplayRow[] = [
     { kind: 'section', key: 'revenue-section', label: getResource('sectionIncome', 'INCOME'), section: 'revenue' },
-    ...plData.revenue.items.map((item) => ({ kind: 'account' as const, key: `revenue-${item.account_id}`, section: 'revenue' as const, item })),
+    ...getHierarchicalProfitLossRows(plData.revenue.items, 'revenue'),
     { kind: 'subtotal', key: 'revenue-total', section: 'revenue', label: getResource('totalIncomeLabel', 'Total Income'), amount: Math.abs(totalRevenue) },
     { kind: 'section', key: 'expense-section', label: getResource('sectionExpenses', 'EXPENSES'), section: 'expenses' },
-    ...plData.expenses.items.map((item) => ({ kind: 'account' as const, key: `expense-${item.account_id}`, section: 'expenses' as const, item })),
+    ...getHierarchicalProfitLossRows(plData.expenses.items, 'expenses'),
     { kind: 'subtotal', key: 'expense-total', section: 'expenses', label: getResource('totalExpensesLabel', 'Total Expenses'), amount: Math.abs(totalExpense) },
     { kind: 'net', key: 'net-profit', amount: netProfit },
   ]
@@ -455,15 +486,22 @@ export default function ProfitLossReport() {
                     </tr>
                   )
                 }
-                if (row.kind === 'account') {
+                if (row.kind === 'account' || row.kind === 'group' || row.kind === 'subgroup') {
                   return (
-                    <tr key={row.key} className="transition-colors hover:bg-[var(--aq-color-primary-soft)]">
-                      <td className="px-4 py-2 pl-8">{row.item.account_name}</td>
-                      <td className="px-4 py-2 text-right font-mono tabular-nums">
-                        {row.item.amount > 0 ? `${baseCurrency} ${formatAmount(row.item.amount)}` : '-'}
+                    <tr
+                      key={row.key}
+                      className={row.kind === 'account'
+                        ? 'transition-colors hover:bg-[var(--aq-color-primary-soft)]'
+                        : 'bg-[var(--aq-color-surface-subtle)] font-semibold'}
+                    >
+                      <td className="px-4 py-2" style={{ paddingLeft: `${32 + row.depth * 20}px` }}>
+                        {row.item.account_name}
                       </td>
                       <td className="px-4 py-2 text-right font-mono tabular-nums">
-                        {row.item.amount < 0 ? `${baseCurrency} ${formatAmount(Math.abs(row.item.amount))}` : '-'}
+                        {row.kind === 'account' && row.item.amount > 0 ? `${baseCurrency} ${formatAmount(row.item.amount)}` : ''}
+                      </td>
+                      <td className="px-4 py-2 text-right font-mono tabular-nums">
+                        {row.kind === 'account' && row.item.amount < 0 ? `${baseCurrency} ${formatAmount(Math.abs(row.item.amount))}` : ''}
                       </td>
                     </tr>
                   )
@@ -601,14 +639,19 @@ export default function ProfitLossReport() {
                   <tr className="bg-emerald-50 font-bold">
                     <td colSpan={3} className="border border-slate-300 px-4 py-2 text-emerald-700">{getResource('sectionIncome', 'INCOME')}</td>
                   </tr>
-                  {plData.revenue.items.map((item) => (
-                    <tr key={item.account_id} className="bg-white">
-                      <td className="border border-slate-300 px-4 py-2 pl-8 text-slate-600">{item.account_name}</td>
+                  {getHierarchicalProfitLossRows(plData.revenue.items, 'revenue').map((row) => (
+                    <tr key={row.key} className={row.kind === 'account' ? 'bg-white' : 'bg-slate-100 font-semibold'}>
+                      <td
+                        className="border border-slate-300 px-4 py-2 text-slate-600"
+                        style={{ paddingLeft: `${32 + row.depth * 20}px` }}
+                      >
+                        {row.item.account_name}
+                      </td>
                       <td className="border border-slate-300 px-4 py-2 text-right font-mono text-blue-600">
-                        {item.amount > 0 ? `${baseCurrency} ${formatAmount(item.amount)}` : '-'}
+                        {row.kind === 'account' && row.item.amount > 0 ? `${baseCurrency} ${formatAmount(row.item.amount)}` : ''}
                       </td>
                       <td className="border border-slate-300 px-4 py-2 text-right font-mono text-indigo-600">
-                        {item.amount < 0 ? `${baseCurrency} ${formatAmount(Math.abs(item.amount))}` : '-'}
+                        {row.kind === 'account' && row.item.amount < 0 ? `${baseCurrency} ${formatAmount(Math.abs(row.item.amount))}` : ''}
                       </td>
                     </tr>
                   ))}
@@ -622,14 +665,19 @@ export default function ProfitLossReport() {
                   <tr className="bg-rose-50 font-bold">
                     <td colSpan={3} className="border border-slate-300 px-4 py-2 text-rose-700">{getResource('sectionExpenses', 'EXPENSES')}</td>
                   </tr>
-                  {plData.expenses.items.map((item) => (
-                    <tr key={item.account_id} className="bg-white">
-                      <td className="border border-slate-300 px-4 py-2 pl-8 text-slate-600">{item.account_name}</td>
+                  {getHierarchicalProfitLossRows(plData.expenses.items, 'expenses').map((row) => (
+                    <tr key={row.key} className={row.kind === 'account' ? 'bg-white' : 'bg-slate-100 font-semibold'}>
+                      <td
+                        className="border border-slate-300 px-4 py-2 text-slate-600"
+                        style={{ paddingLeft: `${32 + row.depth * 20}px` }}
+                      >
+                        {row.item.account_name}
+                      </td>
                       <td className="border border-slate-300 px-4 py-2 text-right font-mono text-blue-600">
-                        {item.amount > 0 ? `${baseCurrency} ${formatAmount(item.amount)}` : '-'}
+                        {row.kind === 'account' && row.item.amount > 0 ? `${baseCurrency} ${formatAmount(row.item.amount)}` : ''}
                       </td>
                       <td className="border border-slate-300 px-4 py-2 text-right font-mono text-indigo-600">
-                        {item.amount < 0 ? `${baseCurrency} ${formatAmount(Math.abs(item.amount))}` : '-'}
+                        {row.kind === 'account' && row.item.amount < 0 ? `${baseCurrency} ${formatAmount(Math.abs(row.item.amount))}` : ''}
                       </td>
                     </tr>
                   ))}

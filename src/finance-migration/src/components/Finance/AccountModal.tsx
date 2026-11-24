@@ -57,7 +57,6 @@ interface Props {
     parentAccountId?: string
     number?: number
     name?: string
-    nameAr?: string
     description?: string
     isActive?: boolean
     currencyCode?: string
@@ -73,7 +72,6 @@ interface Props {
     parentAccountId?: string
     number: number
     name: string
-    nameAr?: string
     description?: string
   }) => void
   onAccountCreated?: (account: {
@@ -106,7 +104,6 @@ const AccountModal: React.FC<Props> = ({ open, initial, onClose, onSave, onAccou
   const [parentAccountId, setParentAccountId] = useState<string>(initial?.parentAccountId ?? '')
   const [number, setNumber] = useState<number | ''>(initial?.number ?? '')
   const [name, setName] = useState<string>(initial?.name ?? '')
-  const [nameAr, setNameAr] = useState<string>(initial?.nameAr ?? '')
   const [description, setDescription] = useState<string>(initial?.description ?? '')
   const [isActive, setIsActive] = useState<boolean>(initial?.isActive ?? true)
   const [isSaving, setIsSaving] = useState(false)
@@ -133,7 +130,6 @@ const AccountModal: React.FC<Props> = ({ open, initial, onClose, onSave, onAccou
       'account_type': 'Account Type',
       'sub_account_type': 'Sub Account Type',
       'name_en': 'Account Name',
-      'name_ar': 'Account Name (Arabic)',
       'description': 'Description',
       'business_unit_id': 'Business Unit',
       'parent_id': 'Parent Account',
@@ -261,7 +257,6 @@ const AccountModal: React.FC<Props> = ({ open, initial, onClose, onSave, onAccou
       setParentAccountId(initial.parentAccountId ?? '')
       setNumber(initial.number ?? '')
       setName(initial.name ?? '')
-      setNameAr(initial.nameAr ?? '')
       setDescription(initial.description ?? '')
       setIsActive(initial.isActive ?? true)
     } else {
@@ -271,7 +266,6 @@ const AccountModal: React.FC<Props> = ({ open, initial, onClose, onSave, onAccou
       setParentAccountId('')
       setNumber('')
       setName('')
-      setNameAr('')
       setDescription('')
       setIsActive(true)
     }
@@ -538,7 +532,6 @@ const AccountModal: React.FC<Props> = ({ open, initial, onClose, onSave, onAccou
           subType: subType as 'Group' | 'Sub Group' | 'Account',
           parentId: parentIdForSave,
           description: description.trim(),
-          nameAr: nameAr.trim(),
           isActive,
         })
         console.log('[AccountModal] Account updated successfully:', result)
@@ -553,7 +546,6 @@ const AccountModal: React.FC<Props> = ({ open, initial, onClose, onSave, onAccou
           sub_account_type: subType as 'Group' | 'Sub Group' | 'Account',
           account_number: Number(number),
           name_en: name.trim(),
-          name_ar: nameAr.trim() || undefined,
           description: description.trim() || undefined,
           parent_id: parentIdForSave,
           is_active: true,
@@ -583,7 +575,6 @@ const AccountModal: React.FC<Props> = ({ open, initial, onClose, onSave, onAccou
         parentAccountId: parentAccountId || undefined,
         number: Number(number),
         name: name.trim(),
-        nameAr: nameAr.trim() || undefined,
         description: description.trim() || undefined
       }
       toast.success(successMessage)

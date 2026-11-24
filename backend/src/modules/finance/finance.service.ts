@@ -16,6 +16,10 @@ import {
   type FinanceAccountScope,
   type FinanceAccountSubType,
 } from './finance.accountHierarchy.js';
+import {
+  ensurePurchaseInvoiceSchema,
+  postPurchaseInvoiceStockRepo,
+} from '../purchase-invoices/purchaseInvoice.repository.js';
 
 type FinanceScope = { organizationId: string; userId: string; isElevated: boolean };
 type ChartAccountParentRow = FinanceAccountHierarchyRecord & {
@@ -274,13 +278,6 @@ export async function listAccounts(req: Request) {
                 LIMIT 1
               ), '') AS description,
               is_active AS "isActive",
-              COALESCE((
-                SELECT legacy.name_ar FROM public.chart_of_accounts legacy
-                WHERE legacy.org_id = finance_accounts.organization_id
-                  AND legacy.code = finance_accounts.code
-                ORDER BY legacy.business_unit_id NULLS FIRST, legacy.id
-                LIMIT 1
-              ), '') AS "nameAr",
               EXISTS (
                 SELECT 1 FROM public.chart_of_accounts legacy
                 WHERE legacy.org_id = finance_accounts.organization_id
@@ -311,7 +308,7 @@ export async function listChartAccountParentOptions(req: Request) {
 export async function listTaxCategories(req: Request) {
   const { organizationId } = await getScope(req);
   const { rows } = await pool.query(
-    `SELECT id, code, name, arabic_name AS "arabicName", rate::text,
+    `SELECT id, code, name, rate::text,
             start_date AS "startDate", end_date AS "endDate",
             account_receivable_id AS "accountReceivableId",
             account_payable_id AS "accountPayableId",
@@ -362,9 +359,6 @@ export async function createChartAccount(req: Request) {
 
   const code = `${range.prefix}${accountNumber}`;
   const name = requiredText(data.name_en, 'Account name', 160);
-  const nameAr = data.name_ar === undefined || data.name_ar === null || data.name_ar === ''
-    ? null
-    : requiredText(data.name_ar, 'Arabic account name', 160);
   const description = String(data.description ?? '');
   const isActive = data.is_active ?? true;
   if (typeof isActive !== 'boolean') {
@@ -453,13 +447,12 @@ export async function createChartAccount(req: Request) {
            is_group, is_active, coa_template_id, is_cloned_from_template,
            is_manually_created, description, level_no, created_at, updated_at
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULL, FALSE, TRUE, $10, $11, NOW(), NOW())`,
+         VALUES ($1, $2, $3, $4, NULL, $5, $6, $7, $8, NULL, FALSE, TRUE, $9, $10, NOW(), NOW())`,
         [
           organizationId,
           businessUnitId,
           code,
           name,
-          nameAr,
           accountType,
           parentRow?.legacyId ?? null,
           subType !== 'Account',
@@ -558,8 +551,6 @@ export async function updateAccount(req: Request) {
   const subType = validateAccountSubType(data.subType);
   const parentId = data.parentId ? validateAccountId(data.parentId, 'Parent account ID') : null;
   const description = String(data.description ?? '');
-  const nameAr = data.nameAr === undefined ? null : String(data.nameAr);
-  if (nameAr !== null && nameAr.length > 160) throw new AppError('Arabic account name must be 160 characters or fewer.', 400);
   const isActive = data.isActive ?? true;
   if (typeof isActive !== 'boolean') throw new AppError('Account active status must be a boolean.', 400);
   if (subType === 'Group' && parentId) {
@@ -678,17 +669,17 @@ export async function updateAccount(req: Request) {
         `UPDATE public.chart_of_accounts legacy
          SET code = $3, name_en = $4, account_type = $5,
              is_group = $6, is_active = $7, description = $8,
-             name_ar = COALESCE($9::varchar, legacy.name_ar), updated_at = NOW(),
-             parent_id = CASE WHEN $10::boolean THEN (
+             updated_at = NOW(),
+             parent_id = CASE WHEN $9::boolean THEN (
                SELECT parent.id
                FROM public.chart_of_accounts parent
                WHERE parent.org_id = $1
                  AND parent.business_unit_id IS NOT DISTINCT FROM legacy.business_unit_id
-                 AND parent.code = $11
+                 AND parent.code = $10
              ) ELSE legacy.parent_id END
          WHERE legacy.org_id = $1 AND legacy.code = $2`,
         [organizationId, account.code, code, name, accountType, subType !== 'Account', isActive,
-          description, nameAr, parentId !== (account.parentId ?? null), parentCode],
+          description, parentId !== (account.parentId ?? null), parentCode],
       );
       return rows[0];
     });
@@ -814,6 +805,7 @@ type PurchaseInvoiceVoucherSource = {
   supplierName: string;
   branchId: string;
   branchName: string;
+  purchaseOrderId: string | null;
 };
 
 type PurchaseInvoiceVoucherLine = JournalLineInput & {
@@ -858,7 +850,8 @@ async function getPurchaseInvoiceVoucherSource(
             COALESCE(pi.apply_freight_inventory, FALSE) AS "applyFreightInventory",
             pi.supplier_id AS "supplierId",
             COALESCE(s.name, pi.supplier_id) AS "supplierName",
-            pi.branch_id AS "branchId", COALESCE(b.branch_name, pi.branch_id) AS "branchName"
+            pi.branch_id AS "branchId", COALESCE(b.branch_name, pi.branch_id) AS "branchName",
+            pi.purchase_order_id AS "purchaseOrderId"
      FROM purchase_invoices pi
      LEFT JOIN suppliers s ON s.id = pi.supplier_id AND s.organization_id = pi.organization_id
      LEFT JOIN branches b ON b.id::text = pi.branch_id AND b.organization_id = pi.organization_id
@@ -1123,6 +1116,7 @@ export async function postPurchaseInvoiceVoucher(req: Request) {
   const scope = await getScope(req);
   const { organizationId, userId } = scope;
   const invoiceId = requiredText(req.params.id, 'Purchase invoice ID', 80);
+  await ensurePurchaseInvoiceSchema();
   return withTransaction(async (client) => {
     const invoice = await getPurchaseInvoiceVoucherSource(client, organizationId, invoiceId, true);
     if (!invoice) throw new AppError('Purchase invoice not found.', 404);
@@ -1140,6 +1134,14 @@ export async function postPurchaseInvoiceVoucher(req: Request) {
           [invoiceId, organizationId],
         );
       }
+      await postPurchaseInvoiceStockRepo(client, {
+        id: invoice.id,
+        invoiceNo: invoice.invoiceNo,
+        organizationId,
+        branchId: invoice.branchId,
+        invoiceDate: invoice.invoiceDate,
+        purchaseOrderId: invoice.purchaseOrderId,
+      });
       return savedVoucher;
     }
     if (invoice.status !== 'Approved' && invoice.status !== 'Posted') {
@@ -1168,6 +1170,14 @@ export async function postPurchaseInvoiceVoucher(req: Request) {
     if (!updatedInvoices.length) {
       throw new AppError('Purchase invoice status changed before posting.', 409);
     }
+    await postPurchaseInvoiceStockRepo(client, {
+      id: invoice.id,
+      invoiceNo: invoice.invoiceNo,
+      organizationId,
+      branchId: invoice.branchId,
+      invoiceDate: invoice.invoiceDate,
+      purchaseOrderId: invoice.purchaseOrderId,
+    });
     return { ...preview, id: journals[0].id, status: 'Posted', canPost: false };
   });
 }
@@ -2035,7 +2045,8 @@ export async function getFinanceReport(req: Request) {
                 COALESCE($3::date, CURRENT_DATE) AS end_date
        )
        SELECT a.id AS "accountId", a.code AS "accountCode", a.name AS "accountName",
-              a.account_type AS "accountType",
+              a.account_type AS "accountType", a.sub_type AS "subType",
+              a.parent_id AS "parentId",
               COALESCE(SUM(CASE WHEN j.entry_date BETWEEN bounds.start_date AND bounds.end_date
                 THEN CASE WHEN a.account_type = 'Income' THEN l.credit - l.debit ELSE l.debit - l.credit END ELSE 0 END), 0)::text AS "currentPeriod",
               COALESCE(SUM(CASE WHEN j.entry_date BETWEEN bounds.start_date - INTERVAL '1 year'
@@ -2064,7 +2075,8 @@ export async function getFinanceReport(req: Request) {
          SELECT COALESCE($2::date, CURRENT_DATE) AS end_date
        )
        SELECT a.id AS "accountId", a.code AS "accountCode", a.name AS "accountName",
-              a.account_type AS "accountType",
+              a.account_type AS "accountType", a.sub_type AS "subType",
+              a.parent_id AS "parentId",
               COALESCE(SUM(CASE WHEN j.entry_date <= bounds.end_date
                 THEN CASE WHEN a.account_type = 'Assets' THEN l.debit - l.credit ELSE l.credit - l.debit END
                 ELSE 0 END), 0)::text AS "currentBalance",
@@ -2088,7 +2100,8 @@ export async function getFinanceReport(req: Request) {
   }
   const { rows } = await pool.query(
     `SELECT a.id AS "accountId", a.code AS "accountCode", a.name AS "accountName",
-            a.account_type AS "accountType", a.parent_id AS "parentId",
+            a.account_type AS "accountType", a.sub_type AS "subType",
+            a.parent_id AS "parentId",
             opening.balance AS "openingBalance",
             COALESCE(SUM(l.debit) FILTER (
               WHERE j.id IS NOT NULL
@@ -2385,20 +2398,30 @@ export async function saveTaxCategory(req: Request) {
     `INSERT INTO finance_tax_categories
        (organization_id, code, name, arabic_name, rate, start_date, end_date,
         account_receivable_id, account_payable_id, description, is_active)
-     VALUES ($1, $2, $3, $4, $5::numeric, $6, $7, $8, $9, $10, $11)
+     VALUES ($1, $2, $3, NULL, $4::numeric, $5, $6, $7, $8, $9, $10)
      ON CONFLICT (organization_id, code) DO UPDATE SET
-       name = EXCLUDED.name, arabic_name = EXCLUDED.arabic_name, rate = EXCLUDED.rate,
+       name = EXCLUDED.name, rate = EXCLUDED.rate,
        start_date = EXCLUDED.start_date, end_date = EXCLUDED.end_date,
        account_receivable_id = EXCLUDED.account_receivable_id,
        account_payable_id = EXCLUDED.account_payable_id,
        description = EXCLUDED.description, is_active = EXCLUDED.is_active
-     RETURNING id, code, name, arabic_name AS "arabicName", rate::text,
+     RETURNING id, code, name, rate::text,
        start_date AS "startDate", end_date AS "endDate",
        account_receivable_id AS "accountReceivableId",
        account_payable_id AS "accountPayableId",
        description, is_active AS "isActive"`,
-    [organizationId, requiredText(code, 'VAT code', 40), name, String(data.arabicName ?? ''),
-      rate, startDate, endDate, accountReceivableId, accountPayableId, String(data.description ?? ''), isActive],
+    [
+      organizationId,
+      requiredText(code, 'VAT code', 40),
+      name,
+      rate,
+      startDate,
+      endDate,
+      accountReceivableId,
+      accountPayableId,
+      String(data.description ?? ''),
+      isActive,
+    ],
   );
   return rows[0];
 }
@@ -2521,7 +2544,7 @@ export async function listFinanceMasters(req: Request) {
   const [currencies, taxes, settings, bankAccounts] = await Promise.all([
     pool.query(`SELECT id, code, name, symbol, decimal_places AS "decimalPlaces", is_active AS "isActive"
                 FROM finance_currencies WHERE organization_id = $1 AND code = 'INR' AND is_active = TRUE`, [organizationId]),
-    pool.query(`SELECT id, code, name, arabic_name AS "arabicName", rate::text,
+    pool.query(`SELECT id, code, name, rate::text,
                   start_date AS "startDate", end_date AS "endDate",
                   account_receivable_id AS "accountReceivableId",
                   account_payable_id AS "accountPayableId",
@@ -2671,7 +2694,7 @@ export async function listBusinessUnitAccountMappings(req: Request) {
       `SELECT mapping.account_mapping_id::text AS account_mapping_id,
               mapping.account_type,
               COALESCE(account.code, '') AS account_code,
-              COALESCE(account.name_en, account.name_ar, '') AS account_name,
+              COALESCE(account.name_en, '') AS account_name,
               mapping.account_id::text AS account_id
        FROM public.account_mappings mapping
        LEFT JOIN public.chart_of_accounts account
@@ -2700,7 +2723,7 @@ export async function listBusinessUnitMappingAccounts(req: Request) {
 
   const { rows } = await pool.query(
     `SELECT account.id, account.code,
-            COALESCE(account.name_en, account.name_ar, account.code) AS name,
+            COALESCE(account.name_en, account.code) AS name,
             account.account_type AS type
      FROM public.chart_of_accounts account
      WHERE account.business_unit_id = $1

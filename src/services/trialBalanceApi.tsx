@@ -1,10 +1,14 @@
 import { apiFetch } from './api'
+import { buildReportAccountHierarchy } from '../finance-migration/src/utils/reportAccountHierarchy'
 
 export interface TrialBalanceEntry {
   account_id: string
   account_code: string
   account_name: string
   account_type: string
+  sub_type: string
+  parent_id: string | null
+  hierarchy_depth: number
   opening_debit: number
   opening_credit: number
   opening_balance: number
@@ -26,6 +30,8 @@ interface FinanceReportRow {
   accountCode: string
   accountName: string
   accountType: string
+  subType?: string
+  parentId?: string | null
   openingBalance: number | string
   debit: number | string
   credit: number | string
@@ -59,19 +65,48 @@ export async function getTrialBalance(
     throw new Error('COCOPER returned an invalid Trial Balance report response.')
   }
 
-  const entries = response.data.map((row): TrialBalanceEntry => {
-    const openingBalance = Number(row.openingBalance)
+  const hierarchy = buildReportAccountHierarchy(
+    response.data,
+    (row) => ({
+      openingBalance: Number(row.openingBalance),
+      debit: Number(row.debit),
+      credit: Number(row.credit),
+    }),
+    { openingBalance: 0, debit: 0, credit: 0 },
+    (left, right) => ({
+      openingBalance: left.openingBalance + right.openingBalance,
+      debit: left.debit + right.debit,
+      credit: left.credit + right.credit,
+    }),
+  )
+  const visibleRows = hierarchy.filter(({ account, kind }) => {
+    if (filters?.level === 'group') {
+      return kind === 'group' || (kind === 'account' && !account.parentId)
+    }
+    if (filters?.level === 'subgroup') {
+      const parent = response.data.find((candidate) => candidate.accountId === account.parentId)
+      return kind === 'subgroup' ||
+        (kind === 'account' && (!account.parentId || parent?.subType === 'Group'))
+    }
+    return kind === 'account'
+  })
+
+  const entries = visibleRows.map(({ account, depth, kind, value }): TrialBalanceEntry => {
+    const openingBalance = value.openingBalance
     return {
-      account_id: row.accountId,
-      account_code: row.accountCode,
-      account_name: row.accountName,
-      account_type: row.accountType,
+      account_id: account.accountId,
+      account_code: account.accountCode,
+      account_name: account.accountName,
+      account_type: account.accountType,
+      sub_type: kind === 'group' ? 'Group' : kind === 'subgroup' ? 'Sub Group' : 'Account',
+      parent_id: account.parentId ?? null,
+      hierarchy_depth: depth,
       opening_debit: Math.max(openingBalance, 0),
       opening_credit: Math.max(-openingBalance, 0),
       opening_balance: openingBalance,
-      debit: Number(row.debit),
-      credit: Number(row.credit),
-      balance: Number(row.balance),
+      debit: value.debit,
+      credit: value.credit,
+      balance: value.debit - value.credit,
     }
   })
   const totalDebit = entries.reduce((sum, row) => sum + row.debit, 0)

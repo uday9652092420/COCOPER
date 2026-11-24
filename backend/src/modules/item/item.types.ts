@@ -3,7 +3,8 @@ export type Item = {
   code: string;
   name: string;
   category?: string;
- uom?: string;
+  uom?: string;
+  purchase_uom?: string | null;
   status?: "Active" | "Inactive";
   created_at?: string;
   organization_id?: string | null;

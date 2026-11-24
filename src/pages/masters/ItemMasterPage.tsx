@@ -25,6 +25,7 @@ import {
   saveItemBranchStock,
   type ItemResponse,
 } from "../../services/itemservices/item.service";
+import { getActiveUoms, type Uom } from "../../services/uomservices/uom.service";
 import { getBranches, type Branch } from "../../services/branchesservices/branches.service";
 import { onScopeChange } from "../../utils/scopeEvents";
 import { usePermissions } from "../../hooks/usePermissions";
@@ -38,6 +39,7 @@ interface ItemFormValues {
   name: string
   category: string
   uom: string
+  purchase_uom: string
   status: string
   branchWiseStock: number
 }
@@ -66,6 +68,8 @@ const ItemMasterPage: React.FC = () => {
  const [editing, setEditing] = useState<ItemResponse | null>(null)
  const [confirmDelete, setConfirmDelete] = useState<ItemResponse | null>(null)
  const [branches, setBranches] = useState<Branch[]>([])
+ const [baseUoms, setBaseUoms] = useState<Uom[]>([])
+ const [loadingBaseUoms, setLoadingBaseUoms] = useState(false)
  const [branchStockRows, setBranchStockRows] = useState<BranchStockRow[]>([])
  const [branchWiseStockTotal, setBranchWiseStockTotal] = useState(0)
 
@@ -98,12 +102,32 @@ const ItemMasterPage: React.FC = () => {
   }
 };
 
+const loadBaseUoms = async () => {
+  setLoadingBaseUoms(true);
+  setBaseUoms([]);
+  try {
+    setBaseUoms(await getActiveUoms());
+  } catch (error: unknown) {
+    toast.error(
+      error instanceof Error && error.message
+        ? error.message
+        : t('Operation failed'),
+    );
+  } finally {
+    setLoadingBaseUoms(false);
+  }
+};
+
 useEffect(() => {
   loadItems();
+  void loadBaseUoms();
   getBranches().then(setBranches).catch(() => setBranches([]));
 
   // Re-fetch when the organization or branch changes in the header.
-  return onScopeChange(() => loadItems());
+  return onScopeChange(() => {
+    void loadItems();
+    void loadBaseUoms();
+  });
   // eslint-disable-next-line react-hooks/exhaustive-deps
 }, []);
 
@@ -152,7 +176,8 @@ useEffect(() => {
     { key: 'code', label: t('Code') },
     { key: 'name', label: t('Name') },
     { key: 'category', label: t('Category') },
-    { key: 'uom', label: t('UOM') },
+    { key: 'uom', label: t('Base UOM') },
+    { key: 'purchase_uom', label: t('Purchase UOM') },
     {
       key: 'status',
       label: t('Status'),
@@ -201,7 +226,27 @@ useEffect(() => {
     { name: 'code', label: t('Item Code'), type: 'text', required: true },
     { name: 'name', label: t('Item Name'), type: 'text', required: true },
     { name: 'category', label: t('Category'), type: 'text', required: true },
-    { name: 'uom', label: t('UOM'), type: 'text', required: true },
+    {
+      name: 'uom',
+      label: t('Base UOM'),
+      type: 'select',
+      required: true,
+      readOnly: loadingBaseUoms || baseUoms.length === 0,
+      options: baseUoms.map((uom) => ({
+        label: `${uom.name} (${uom.symbol})`,
+        value: uom.name,
+      })),
+    },
+    {
+      name: 'purchase_uom',
+      label: t('Purchase UOM'),
+      type: 'select',
+      readOnly: loadingBaseUoms || baseUoms.length === 0,
+      options: baseUoms.map((uom) => ({
+        label: `${uom.name} (${uom.symbol})`,
+        value: uom.name,
+      })),
+    },
     { name: 'branchWiseStock', label: t('Opening Stock'), type: 'number', required: true, readOnly: true },
     {
       name: 'status',
@@ -244,6 +289,7 @@ const openAdd = async () => {
     name: "",
     category: "",
     uom: "",
+    purchase_uom: "",
     status: "Active",
     created_at: "",
   });
@@ -286,6 +332,7 @@ const openEdit = (row: ItemResponse) => {
         name: values.name,
         category: values.category,
         uom: values.uom,
+        purchase_uom: values.purchase_uom,
         status: values.status as "Active" | "Inactive",
           branchWiseStock: declaredStock,
       });
@@ -296,6 +343,7 @@ const openEdit = (row: ItemResponse) => {
         name: values.name,
         category: values.category,
         uom: values.uom,
+        purchase_uom: values.purchase_uom,
         status: values.status as "Active" | "Inactive",
           branchWiseStock: declaredStock,
       });
@@ -331,6 +379,7 @@ const openEdit = (row: ItemResponse) => {
         name: "",
         category: "",
         uom: "",
+        purchase_uom: "",
         status: "Active",
         created_at: "",
       });
@@ -376,9 +425,10 @@ const openEdit = (row: ItemResponse) => {
                 name: editing.name,
                 category: editing.category,
                 uom: editing.uom,
+                purchase_uom: editing.purchase_uom ?? '',
                 status: editing.status,
               }
-                  : { code: '', name: '', category: '', uom: '', status: 'Active' }
+                  : { code: '', name: '', category: '', uom: '', purchase_uom: '', status: 'Active' }
         }
         syncedValues={{ branchWiseStock: branchWiseStockTotal }}
                 customSection={

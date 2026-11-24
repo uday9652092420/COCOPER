@@ -74,6 +74,7 @@ export async function initializeDatabase(): Promise<void> {
       ('supplier_payments', 'party_type'),
       ('supplier_payments', 'customer_id'),
       ('supplier_payments', 'bank_account_id'),
+      ('items', 'purchase_uom'),
       ('supplier_payments', 'customer_invoice_id')
     ) AS expected(table_name, column_name)
     LEFT JOIN information_schema.columns actual

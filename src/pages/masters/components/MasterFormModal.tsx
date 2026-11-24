@@ -43,6 +43,7 @@ export interface FormFieldConfig {
   required?: boolean;
   readOnly?: boolean;
   numericOnly?: boolean;
+  inputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode'];
   maxLength?: number;
   emptyOptionLabel?: string;
   options?: {
@@ -421,7 +422,7 @@ export const MasterFormModal = <
                       }
                     )}
                     maxLength={field.maxLength}
-                    inputMode={field.numericOnly ? "numeric" : undefined}
+                    inputMode={field.numericOnly ? "numeric" : field.inputMode}
                     onInput={
                       field.numericOnly
                         ? (event) => {

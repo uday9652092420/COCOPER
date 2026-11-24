@@ -32,7 +32,7 @@ export class VATCategoriesRepository {
           data.account_payable_id || null,
           data.status || 'Active',
           data.created_by || null,
-          data.vat_name_ar || null,
+          null,
           data.vat_code || null,
           data.business_unit_id || null,
           data.tax_code || null,
@@ -71,7 +71,7 @@ export class VATCategoriesRepository {
           data.status || null,
           data.modified_by || null,
           data.business_unit_id || null,
-          data.vat_name_ar !== undefined ? data.vat_name_ar : null,
+          null,
         ]
       )
 
@@ -202,7 +202,6 @@ export class VATCategoriesRepository {
       id: row.id,
       vat_code: row.vat_code,
       vat_name: row.vat_name,
-      vat_name_ar: row.vat_name_ar || undefined,
       start_date: normalizeDate(row.start_date),
       end_date: normalizeDate(row.end_date),
       description: row.description,

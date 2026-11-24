@@ -634,13 +634,11 @@ export default function AccountsTreeModal({ open, onClose, onCreateAccount, crea
     setUpdateError(null)
     
     try {
-      // Prepare API payload - MUST use snake_case for backend compatibility
-      // Backend expects: org_id, business_unit_id, name_en, name_ar, account_type, parent_id, etc.
+      // Prepare API payload using the backend's snake_case contract.
       const payload: any = {
         org_id: draggedAccount.orgId,
         business_unit_id: draggedAccount.businessUnitId,
         name_en: draggedAccount.name,
-        name_ar: draggedAccount.name,
         account_type: draggedAccount.type,
         parent_id: newParentId,
         is_active: true

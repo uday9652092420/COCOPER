@@ -20,7 +20,6 @@ interface FinanceAccount {
   subType: string
   parentId: string | null
   description?: string
-  nameAr?: string
   isActive: boolean
   isClonedFromTemplate?: boolean
 }
@@ -59,8 +58,6 @@ export interface ChartOfAccountPayload {
   code: string
   /** English name */
   nameEn: string
-  /** Arabic / alternative language name */
-  nameAr?: string | null
   /** Account type eg. Asset | Liability | Equity | Revenue | Expense */
   accountType?: string | null
   /** Parent account id for hierarchy */
@@ -86,9 +83,15 @@ export interface AccountTreeNode extends ChartOfAccountPayload {
 
 function toChartOfAccountPayload(account: FinanceAccount): ChartOfAccountPayload {
   return {
-    ...account,
+    id: account.id,
+    code: account.code,
+    name: account.name,
     nameEn: account.name,
-    nameAr: account.nameAr,
+    accountType: account.accountType,
+    subType: account.subType,
+    parentId: account.parentId,
+    description: account.description,
+    isActive: account.isActive,
     isClonedFromTemplate: account.isClonedFromTemplate,
     isGroup: account.subType === 'Group' || account.subType === 'Sub Group',
   }
@@ -104,7 +107,6 @@ export const updateFinanceChartAccount = (
     subType: string
     parentId: string | null
     description: string
-    nameAr: string
     isActive: boolean
   },
 ) => {
@@ -313,7 +315,6 @@ export interface AddAccountRequest {
   sub_account_type: 'Group' | 'Sub Group' | 'Account'
   account_number: number
   name_en: string
-  name_ar?: string
   description?: string
   parent_id?: string | null
   is_active?: boolean
@@ -362,7 +363,6 @@ export interface EditAccountRequest {
   account_type?: string
   sub_account_type?: 'Group' | 'Sub Group' | 'Account'
   name_en: string
-  name_ar?: string
   description?: string
   is_active?: boolean
   currency_code?: string
@@ -388,7 +388,7 @@ export interface EditAccountResponse {
  * Purpose: Update an existing Chart of Accounts entry via backend API
  * PUT /finance/coa/accounts/:id
  *
- * Allowed updates: name_en, name_ar, is_active, currency_code
+ * Allowed updates: name_en, is_active, currency_code
  * Immutable fields: code, account_type, sub_account_type, hierarchy
  *
  * @param accountId - Account UUID to update

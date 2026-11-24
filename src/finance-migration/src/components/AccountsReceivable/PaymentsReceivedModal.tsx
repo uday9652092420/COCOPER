@@ -596,9 +596,9 @@ console.log('[PaymentsReceivedModal] Base Currency:', settings?.baseCurrency)
         // Determine which parent account to look for based on payment mode
         let parentAccountNames: string[] = []
         if (paymentMode === 'Cash') {
-          parentAccountNames = ['Cash', 'نقد', 'cash', 'نقدي']
+          parentAccountNames = ['cash']
         } else if (paymentMode === 'Bank' || paymentMode === 'Cheque') {
-          parentAccountNames = ['Bank', 'البنك', 'bank', 'بنكي']
+          parentAccountNames = ['bank']
         }
 
         // Find the parent account that matches the payment mode
@@ -606,8 +606,7 @@ console.log('[PaymentsReceivedModal] Base Currency:', settings?.baseCurrency)
           (acc: ChartOfAccountPayload) =>
             parentAccountNames.some(
               (name: string) =>
-                (acc.nameEn?.toLowerCase().trim() === name.toLowerCase() ||
-                  acc.nameAr?.toLowerCase().trim() === name.toLowerCase()) &&
+                acc.nameEn?.toLowerCase().trim() === name.toLowerCase() &&
                 acc.isGroup === true
             )
         )
@@ -623,7 +622,6 @@ console.log('[PaymentsReceivedModal] Base Currency:', settings?.baseCurrency)
               (acc: ChartOfAccountPayload) =>
                 acc.isGroup === true &&
                 (acc.nameEn?.toLowerCase().includes('cash') ||
-                  acc.nameAr?.toLowerCase().includes('نقد') ||
                   acc.accountType?.toLowerCase().includes('cash'))
             )
           } else if (paymentMode === 'Bank' || paymentMode === 'Cheque') {
@@ -631,7 +629,6 @@ console.log('[PaymentsReceivedModal] Base Currency:', settings?.baseCurrency)
               (acc: ChartOfAccountPayload) =>
                 acc.isGroup === true &&
                 (acc.nameEn?.toLowerCase().includes('bank') ||
-                  acc.nameAr?.toLowerCase().includes('بنك') ||
                   acc.accountType?.toLowerCase().includes('bank'))
             )
           }

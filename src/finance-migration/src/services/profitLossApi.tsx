@@ -1,10 +1,13 @@
 import { apiFetch } from './api'
+import { buildReportAccountHierarchy } from '../utils/reportAccountHierarchy'
 
 export interface ProfitLossLineItem {
   account_id: string
   account_code: string
   account_name: string
   account_type: string
+  sub_type: string
+  parent_id: string | null
   amount: number
   percentage?: number
 }
@@ -38,6 +41,8 @@ interface FinanceReportRow {
   accountCode: string
   accountName: string
   accountType: string
+  subType?: string
+  parentId?: string | null
   currentPeriod: number | string
 }
 
@@ -69,21 +74,30 @@ export async function getProfitLoss(
 
   const incomeRows = response.data.filter((row) => row.accountType === 'Income')
   const expenseRows = response.data.filter((row) => row.accountType === 'Expenses')
-  const revenueTotal = incomeRows.reduce((total, row) => total + Number(row.currentPeriod), 0)
-  const expenseTotal = expenseRows.reduce((total, row) => total + Number(row.currentPeriod), 0)
+  const isPostingAccount = (row: FinanceReportRow) => !row.subType || row.subType === 'Account'
+  const revenueTotal = incomeRows
+    .filter(isPostingAccount)
+    .reduce((total, row) => total + Number(row.currentPeriod), 0)
+  const expenseTotal = expenseRows
+    .filter(isPostingAccount)
+    .reduce((total, row) => total + Number(row.currentPeriod), 0)
   const income = incomeRows.map((row): ProfitLossLineItem => ({
     account_id: row.accountId,
     account_code: row.accountCode,
     account_name: row.accountName,
     account_type: row.accountType,
-    amount: -Number(row.currentPeriod),
+    sub_type: row.subType ?? 'Account',
+    parent_id: row.parentId ?? null,
+    amount: isPostingAccount(row) ? -Number(row.currentPeriod) : 0,
   }))
   const expenses = expenseRows.map((row): ProfitLossLineItem => ({
     account_id: row.accountId,
     account_code: row.accountCode,
     account_name: row.accountName,
     account_type: row.accountType,
-    amount: Number(row.currentPeriod),
+    sub_type: row.subType ?? 'Account',
+    parent_id: row.parentId ?? null,
+    amount: isPostingAccount(row) ? Number(row.currentPeriod) : 0,
   }))
   const netProfit = revenueTotal - expenseTotal
 

@@ -53,7 +53,6 @@ interface AddAccountRequest {
   sub_account_type: SubAccountType; // 'Group', 'Sub Group', 'Account'
   account_number: number; // Numeric part (e.g., 1140)
   name_en: string;
-  name_ar?: string;
   description?: string;
   parent_id?: string | null; // Required for Sub Group & Account
   is_active?: boolean;
@@ -348,7 +347,7 @@ export class AddAccountService {
         request.sub_account_type,
         request.code,
         request.name_en,
-        request.name_ar || null,
+        null,
         request.parent_id || null,
         request.is_active !== false, // Default to true
         request.currency_code || 'USD',
@@ -496,7 +495,7 @@ export class AddAccountService {
    * Uses update_chart_of_account stored procedure for validation and update
    *
    * Allowed updates:
-   * - name_en, name_ar
+   * - name_en
    * - description
    * - is_active
    * - currency_code
@@ -511,7 +510,6 @@ export class AddAccountService {
    * @param orgId - Organization ID
    * @param businessUnitId - Business Unit ID
    * @param nameEn - English name (required)
-   * @param nameAr - Arabic name (optional)
    * @param description - Account description (optional)
    * @param isActive - Active status (optional, defaults to true)
    * @param currencyCode - Currency code (optional, defaults to USD)
@@ -523,7 +521,6 @@ export class AddAccountService {
     orgId: string,
     businessUnitId: string,
     nameEn: string,
-    nameAr?: string,
     isActive: boolean = true,
     currencyCode: string = 'USD',
     description?: string,
@@ -565,7 +562,7 @@ export class AddAccountService {
         orgId,
         businessUnitId,
         nameEn.trim(),
-        nameAr || null,
+        null,
         isActive,
         currencyCode || 'USD',
         description || null,
@@ -706,7 +703,6 @@ export class AddAccountService {
           business_unit_id,
           code,
           name_en,
-          name_ar,
           account_type,
           parent_id,
           is_group,

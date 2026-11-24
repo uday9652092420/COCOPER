@@ -1511,7 +1511,6 @@ export default function FinanceModulePage() {
           {pathname.endsWith('/vat-categories') ? (
             <div key={String(vatCategoryToEdit?.id ?? 'new-vat')} className="grid gap-3 sm:grid-cols-2">
               <input type="hidden" name="code" value={String(vatCategoryToEdit?.code ?? '')} readOnly />
-              <input type="hidden" name="arabicName" value={String(vatCategoryToEdit?.arabicName ?? '')} readOnly />
               {[
                 { name: 'name', label: 'VAT Name', required: true },
                 { name: 'rate', label: 'Tax Percentage', required: true },

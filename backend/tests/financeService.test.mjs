@@ -893,7 +893,6 @@ test('saving VAT category persists effective dates, account links, active state,
 
   const category = await finance.saveTaxCategory(request({}, {}, {
     name: 'Standard',
-    arabicName: 'قياسي',
     rate: '5.000000',
     startDate: '2026-01-01',
     endDate: '2026-12-31',
@@ -905,12 +904,15 @@ test('saving VAT category persists effective dates, account links, active state,
   const query = calls.find(({ text }) => text.includes('INSERT INTO finance_tax_categories'));
   assert.equal(category.code, 'STANDARD');
   assert.equal(category.isActive, false);
+  assert.equal('arabicName' in category, false);
   assert.equal(query.values[0], 'org-a');
-  assert.deepEqual(query.values.slice(1, 10), [
-    'STANDARD', 'Standard', 'قياسي', '5.000000', '2026-01-01',
+  assert.match(query.text, /VALUES \(\$1, \$2, \$3, NULL,/);
+  assert.doesNotMatch(query.text, /arabic_name\s*=\s*EXCLUDED\.arabic_name/);
+  assert.deepEqual(query.values.slice(1, 9), [
+    'STANDARD', 'Standard', '5.000000', '2026-01-01',
     '2026-12-31', 'ar-a', 'ap-a', 'Standard rate',
   ]);
-  assert.equal(query.values[10], false);
+  assert.equal(query.values[9], false);
 });
 
 test('saving VAT category rejects an end date before its start date', async () => {

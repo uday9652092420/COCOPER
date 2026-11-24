@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS items (
   name TEXT NOT NULL,
   category TEXT,
   uom TEXT,
+  purchase_uom TEXT,
   status item_status DEFAULT 'Active',
   organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
   branch_id UUID REFERENCES branches(id) ON DELETE SET NULL,
@@ -49,6 +50,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_items_global_code
   WHERE organization_id IS NULL;
 
 ALTER TABLE items ADD COLUMN IF NOT EXISTS branch_wise_stock NUMERIC NOT NULL DEFAULT 0;
+ALTER TABLE items ADD COLUMN IF NOT EXISTS purchase_uom TEXT;
 
 CREATE TABLE IF NOT EXISTS item_branch_stock (
   id TEXT PRIMARY KEY,

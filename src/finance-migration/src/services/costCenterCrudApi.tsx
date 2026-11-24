@@ -21,7 +21,6 @@ export interface CostCenter {
   org_id: string
   code: string
   name: string
-  name_arabic?: string
   business_unit_id?: string
   business_unit_name?: string
   description?: string

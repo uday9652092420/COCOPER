@@ -40,6 +40,9 @@ function mockPurchaseInvoiceVoucher(status = 'Approved', overrides = {}, include
   const seen = [];
   let insertedLines = 0;
   const insertedLineValues = [];
+  let inventoryStockApplied = false;
+  let postedJournal = false;
+  const purchaseOrderInventoryStockSource = overrides.purchaseOrderInventoryStockSource ?? 'none';
   const invoice = {
     id: invoiceId,
     invoiceNo: 'PI-01',
@@ -59,6 +62,7 @@ function mockPurchaseInvoiceVoucher(status = 'Approved', overrides = {}, include
     supplierAccountId: null,
     branchId,
     branchName: 'Main Branch',
+    purchaseOrderId: null,
     ...overrides,
   };
 
@@ -70,10 +74,44 @@ function mockPurchaseInvoiceVoucher(status = 'Approved', overrides = {}, include
       if (text.includes('FROM purchase_invoices pi')) return { rows: [invoice], rowCount: 1 };
       if (text.includes('FROM branches b')) return { rows: [{ id: branchId }], rowCount: 1 };
       if (text.includes('FROM finance_journals') && text.includes("source_type = 'purchase-invoice'")) {
-        return { rows: [], rowCount: 0 };
+        return {
+          rows: postedJournal ? [{
+            id: 'journal-1',
+            voucherNumber: 'JV-000014',
+            date: '2026-03-01',
+            reference: 'PI-01',
+            description: 'Purchase Invoice through PI-01',
+            status: 'Posted',
+          }] : [],
+          rowCount: postedJournal ? 1 : 0,
+        };
       }
       if (text.includes('FROM finance_journal_lines line')) return { rows: [], rowCount: 0 };
       if (text.includes('FROM finance_periods')) return { rows: [], rowCount: 0 };
+      if (text.includes('SELECT inventory_stock_applied AS "inventoryStockApplied"')) {
+        return { rows: [{ inventoryStockApplied }], rowCount: 1 };
+      }
+      if (text.includes('FROM purchase_invoice_items')) {
+        return {
+          rows: [{ itemId: 'ITEM-1', quantity: '3', pieces: '6', purchaseAmount: '60' }],
+          rowCount: 1,
+        };
+      }
+      if (text.includes('SELECT code FROM items')) return { rows: [{ code: 'ITEM-1' }], rowCount: 1 };
+      if (text.includes('FROM branches WHERE')) return { rows: [{ branchName: 'Main Branch' }], rowCount: 1 };
+      if (text.includes('FROM purchase_orders') && text.includes('inventory_stock_source')) {
+        return { rows: [{ inventoryStockSource: purchaseOrderInventoryStockSource }], rowCount: 1 };
+      }
+      if (text.includes('SELECT item_id AS "itemId", base_cost AS "baseCost"')) {
+        return { rows: [{ itemId: 'ITEM-1', baseCost: '10' }], rowCount: 1 };
+      }
+      if (text.includes('INSERT INTO item_branch_stock')) return { rows: [], rowCount: 1 };
+      if (text.includes('UPDATE items SET branch_wise_stock')) return { rows: [], rowCount: 1 };
+      if (text.includes('DELETE FROM item_stock_ledger')) return { rows: [], rowCount: 0 };
+      if (text.includes('INSERT INTO item_stock_ledger')) return { rows: [], rowCount: 1 };
+      if (text.includes('UPDATE purchase_orders') && text.includes('inventory_stock_source')) {
+        return { rows: [], rowCount: 1 };
+      }
       if (text.includes('FROM finance_account_mappings mapping')) {
         return {
           rows: [{
@@ -125,6 +163,9 @@ function mockPurchaseInvoiceVoucher(status = 'Approved', overrides = {}, include
       if (text.includes('INSERT INTO public.account_mappings')) {
         return { rows: [], rowCount: 4 };
       }
+      if (text.includes('UPDATE public.account_mappings AS mapping')) {
+        return { rows: [], rowCount: 4 };
+      }
       if (text.includes('pg_advisory_xact_lock')) return { rows: [], rowCount: 1 };
       if (text.includes('SELECT voucher_prefix FROM finance_settings')) {
         return { rows: [{ voucher_prefix: 'JV' }], rowCount: 1 };
@@ -133,6 +174,7 @@ function mockPurchaseInvoiceVoucher(status = 'Approved', overrides = {}, include
         return { rows: [{ next: 14 }], rowCount: 1 };
       }
       if (text.includes('INSERT INTO finance_journals')) {
+        postedJournal = true;
         return { rows: [{ id: 'journal-1' }], rowCount: 1 };
       }
       if (text.includes('INSERT INTO finance_journal_lines')) {
@@ -142,6 +184,10 @@ function mockPurchaseInvoiceVoucher(status = 'Approved', overrides = {}, include
       }
       if (text.includes("UPDATE purchase_invoices SET status = 'Posted'")) {
         return { rows: [{ id: invoiceId }], rowCount: 1 };
+      }
+      if (text.includes('SET inventory_stock_applied = TRUE')) {
+        inventoryStockApplied = true;
+        return { rows: [], rowCount: 1 };
       }
       throw new Error(`Unexpected purchase invoice finance query: ${text}`);
     },
@@ -153,7 +199,12 @@ function mockPurchaseInvoiceVoucher(status = 'Approved', overrides = {}, include
     if (text.includes('FROM auth_sessions')) return { rows: [{}], rowCount: 1 };
     return { rows: [], rowCount: 0 };
   };
-  return { seen, insertedLineValues, get insertedLines() { return insertedLines; } };
+  return {
+    seen,
+    insertedLineValues,
+    get insertedLines() { return insertedLines; },
+    get inventoryStockApplied() { return inventoryStockApplied; },
+  };
 }
 
 test('previews a balanced purchase voucher using the next finance journal number', async () => {
@@ -187,7 +238,73 @@ test('posting an approved invoice saves its posted finance journal and voucher l
   assert.equal(mocked.insertedLines, 2);
   assert.ok(mocked.seen.some(({ text }) => text.includes("source_type, source_id") && text.includes("'purchase-invoice'")));
   assert.ok(mocked.seen.some(({ text }) => text.includes("UPDATE purchase_invoices SET status = 'Posted'")));
+  const quantityStockInsert = mocked.seen.find(({ text }) => (
+    text.includes('INSERT INTO item_branch_stock') && text.includes('branch_name, stock)')
+  ));
+  assert.ok(quantityStockInsert);
+  assert.equal(quantityStockInsert.values[4], branchId);
+  assert.equal(quantityStockInsert.values[6], 3);
+  assert.ok(mocked.seen.some(({ text }) => text.includes('UPDATE items SET branch_wise_stock')));
+  assert.ok(mocked.seen.some(({ text }) => text.includes('INSERT INTO item_stock_ledger')));
+  assert.equal(mocked.inventoryStockApplied, true);
   assert.ok(mocked.seen.some(({ text }) => text === 'COMMIT'));
+});
+
+test('posting a linked invoice does not double-count quantity already added by its purchase order', async () => {
+  const mocked = mockPurchaseInvoiceVoucher('Approved', {
+    purchaseOrderId: 'PO-1',
+    purchaseOrderInventoryStockSource: 'purchase_order',
+  });
+
+  await finance.postPurchaseInvoiceVoucher(request());
+
+  assert.equal(
+    mocked.seen.some(({ text }) => (
+      text.includes('INSERT INTO item_branch_stock') && text.includes('branch_name, stock)')
+    )),
+    false
+  );
+  assert.equal(mocked.seen.some(({ text }) => text.includes('UPDATE items SET branch_wise_stock')), false);
+  const purchaseOrderQuery = mocked.seen.find(({ text }) => (
+    text.includes('FROM purchase_orders') && text.includes('inventory_stock_source')
+  ));
+  assert.ok(purchaseOrderQuery);
+  assert.equal(purchaseOrderQuery.values[0], 'PO-1');
+});
+
+test('posting a linked invoice adds quantity when its purchase order has not added stock', async () => {
+  const mocked = mockPurchaseInvoiceVoucher('Approved', {
+    purchaseOrderId: 'PO-1',
+    purchaseOrderInventoryStockSource: 'none',
+  });
+
+  await finance.postPurchaseInvoiceVoucher(request());
+
+  const quantityStockInsert = mocked.seen.find(({ text }) => (
+    text.includes('INSERT INTO item_branch_stock') && text.includes('branch_name, stock)')
+  ));
+  assert.ok(quantityStockInsert);
+  assert.equal(quantityStockInsert.values[6], 3);
+  const markInvoiceStockSource = mocked.seen.find(({ text }) => text.includes('SET inventory_stock_source = $1'));
+  assert.ok(markInvoiceStockSource);
+  assert.equal(markInvoiceStockSource.values[0], 'purchase_invoice');
+  assert.equal(markInvoiceStockSource.values[1], 'PO-1');
+});
+
+test('repeating purchase invoice posting does not add its stock a second time', async () => {
+  const mocked = mockPurchaseInvoiceVoucher();
+
+  await finance.postPurchaseInvoiceVoucher(request());
+  await finance.postPurchaseInvoiceVoucher(request());
+
+  assert.equal(
+    mocked.seen.filter(({ text }) => text.includes('INSERT INTO item_branch_stock')).length,
+    2
+  );
+  assert.equal(
+    mocked.seen.filter(({ text }) => text.includes('SET inventory_stock_applied = TRUE')).length,
+    1
+  );
 });
 
 test('applied invoice charges are included in the inventory debit', async () => {

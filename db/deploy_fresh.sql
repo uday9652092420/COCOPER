@@ -85,3 +85,6 @@
 \ir migrate/74_default_purchase_charge_coa_accounts.sql
 \ir migrate/75_purchase_invoice_stock_timing.sql
 \ir migrate/76_direct_sale_cogs_journal_lines.sql
+\ir migrate/77_uoms_and_conversions.sql
+\ir migrate/78_item_purchase_uom.sql
+\ir migrate/79_purchase_invoice_stock_posting.sql

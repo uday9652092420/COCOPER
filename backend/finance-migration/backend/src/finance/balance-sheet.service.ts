@@ -44,38 +44,27 @@ export class BalanceSheetService {
 
       const data = await this.repository.getBalanceSheet(orgId, params)
 
-      // Fetch P&L data to get Net Profit/Loss (Retained Earnings)
       let netProfitLoss = 0
       let plFetchSucceeded = false
       try {
-        console.log('[BalanceSheetService] Fetching P&L data for retained earnings...')
         const plResponse = await this.plService.getProfitLoss(orgId, {
           businessUnitId: params.businessUnitId,
           branchId: undefined,
           dateFrom: params.dateFrom,
           dateTo: params.dateTo
         })
-        
-        if (!plResponse.success) {
-          console.warn('[BalanceSheetService] P&L returned success=false')
-        } else {
-          // The P&L repository uses inverted sign for income (Debit - Credit instead of Credit - Debit)
-          // Retained Earnings = negative of (totalRevenue + totalExpenses)
+
+        if (plResponse.success) {
           const totalRevenue = plResponse.data?.revenue?.subtotal || 0
           const totalExpenses = plResponse.data?.expenses?.subtotal || 0
           netProfitLoss = totalRevenue + totalExpenses
-          //netProfitLoss = -(totalRevenue + totalExpenses)
           plFetchSucceeded = true
-          console.log('[BalanceSheetService] ✅ P&L totalRevenue:', totalRevenue, 'totalExpenses:', totalExpenses)
-          console.log('[BalanceSheetService] ✅ Calculated Retained Earnings (negative value):', netProfitLoss)
         }
       } catch (err: any) {
-        console.warn('[BalanceSheetService] ❌ Could not fetch P&L data for retained earnings:', err.message)
+        console.warn('[BalanceSheetService] Could not fetch P&L data for retained earnings:', err.message)
       }
 
-      // Always update Retained Earnings if P&L fetch succeeded (even if value is 0)
       if (plFetchSucceeded) {
-        // Find or create Shareholders Equity category
         let shareholdersEquity = data.equity.find(cat => cat.category === 'Shareholders Equity')
         if (!shareholdersEquity) {
           shareholdersEquity = {
@@ -85,12 +74,9 @@ export class BalanceSheetService {
           data.equity.push(shareholdersEquity)
         }
 
-        // Remove any existing Retained Earnings account (database balance) and replace with P&L-derived value
         shareholdersEquity.items = shareholdersEquity.items.filter(
-          item => item.name.toLowerCase().trim() !== 'retained earnings'
+          item => !/^retained earnings?$/i.test(item.name.trim())
         )
-        
-        console.log('[BalanceSheetService] ✅ Updated Retained Earnings to P&L value:', netProfitLoss)
         shareholdersEquity.items.push({
           name: 'Retained Earnings',
           amount: netProfitLoss

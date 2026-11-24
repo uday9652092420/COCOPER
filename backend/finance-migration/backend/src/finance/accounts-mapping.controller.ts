@@ -282,7 +282,6 @@ export const getIncomeAccounts = async (
         id,
         code,
         name_en as "nameEn",
-        name_ar as "nameAr",
         account_type as "accountType",
         is_active as "isActive",
         business_unit_id as "businessUnitId"
@@ -346,7 +345,6 @@ export const getExpenseAccounts = async (
         id,
         code,
         name_en as "nameEn",
-        name_ar as "nameAr",
         account_type as "accountType",
         is_active as "isActive",
         business_unit_id as "businessUnitId"
@@ -406,7 +404,6 @@ export const getCashAndBankAccounts = async (
           id,
           code,
           name_en,
-          name_ar,
           parent_id,
           is_group,
           business_unit_id,
@@ -422,7 +419,6 @@ export const getCashAndBankAccounts = async (
           coa.id,
           coa.code,
           coa.name_en,
-          coa.name_ar,
           coa.parent_id,
           coa.is_group,
           coa.business_unit_id,
@@ -437,7 +433,6 @@ export const getCashAndBankAccounts = async (
         id,
         code,
         name_en as "nameEn",
-        name_ar as "nameAr",
         is_group as "isGroup"
       FROM cash_bank_hierarchy
       WHERE is_group = false  -- Only leaf accounts (actual posting accounts)

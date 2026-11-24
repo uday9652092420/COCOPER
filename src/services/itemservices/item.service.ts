@@ -7,6 +7,7 @@ export interface ItemResponse {
   name: string;
   category: string;
   uom: string;
+  purchase_uom?: string | null;
   status: "Active" | "Inactive";
   created_at: string;
     branch_wise_stock?: number;
@@ -20,6 +21,7 @@ export async function createItem(payload: {
   name: string;
   category: string;
   uom: string;
+  purchase_uom?: string;
   status: "Active" | "Inactive";
     branchWiseStock?: number;
 }): Promise<ItemResponse> {
@@ -96,6 +98,7 @@ export async function updateItem(
     name: string;
     category: string;
     uom: string;
+    purchase_uom?: string;
     status: "Active" | "Inactive";
       branchWiseStock?: number;
   }

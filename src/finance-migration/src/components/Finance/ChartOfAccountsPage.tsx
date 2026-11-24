@@ -191,7 +191,6 @@ export default function ChartOfAccountsPage() {
       parentAccountId: account.parentAccountId,
       number: account.number,
       name: account.name,
-      nameAr: account.nameAr,
       description: account.description,
       isActive: account.isActive,
       isClonedFromTemplate: account.isClonedFromTemplate,
@@ -256,7 +255,6 @@ export default function ChartOfAccountsPage() {
       await updateFinanceChartAccount(account.id, orgId, {
         code: currentAccount.code,
         name: currentAccount.name,
-        nameAr: currentAccount.nameAr || '',
         accountType: currentAccount.type,
         subType: currentAccount.subType || 'Account',
         parentId: currentAccount.parentAccountId || null,

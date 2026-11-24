@@ -7,7 +7,6 @@ export interface VATCategoryDto {
   id: string
   vat_code: string
   vat_name: string
-  vat_name_ar?: string
   start_date: string
   end_date?: string
   description?: string
@@ -26,7 +25,6 @@ export interface VATCategoryDto {
 
 export interface CreateVATCategoryDto {
   vat_name: string
-  vat_name_ar?: string
   start_date: string
   end_date?: string
   description?: string
@@ -42,7 +40,6 @@ export interface CreateVATCategoryDto {
 
 export interface UpdateVATCategoryDto {
   vat_name?: string
-  vat_name_ar?: string
   start_date?: string
   end_date?: string
   description?: string

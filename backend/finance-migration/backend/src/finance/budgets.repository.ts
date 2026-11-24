@@ -134,7 +134,7 @@ export class BudgetsRepository {
   ): Promise<BudgetLineRow | null> {
     const result = await this.db.query(
       `SELECT bd.detail_id, bd.account_id, coa.code AS account_code,
-              COALESCE(coa.name_en, coa.name_ar, coa.code) AS account_name,
+              COALESCE(coa.name_en, coa.code) AS account_name,
               bd.previous_budget, bd.current_budget, bd.running_balance
        FROM public.budget_details bd
        INNER JOIN public.budget_header bh ON bh.budget_id = bd.budget_id
@@ -366,7 +366,7 @@ export class BudgetsRepository {
   private async getBudgetLines(budgetId: string): Promise<BudgetLineRow[]> {
     const result = await this.db.query(
       `SELECT bd.detail_id, bd.account_id, coa.code AS account_code,
-              COALESCE(coa.name_en, coa.name_ar, coa.code) AS account_name,
+              COALESCE(coa.name_en, coa.code) AS account_name,
               bd.previous_budget, bd.current_budget, bd.running_balance
        FROM public.budget_details bd
        LEFT JOIN public.chart_of_accounts coa ON coa.id = bd.account_id

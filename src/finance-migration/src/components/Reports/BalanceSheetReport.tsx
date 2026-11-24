@@ -38,13 +38,16 @@ import {
 } from '../../styles/salesInvoiceUiStyles'
 import { REPORT_FIELD_CLASS } from './ReportPageHeader'
 import { formatDateDDMMYYYY } from '@/utils/dateFormat'
+import { buildReportAccountHierarchy } from '../../utils/reportAccountHierarchy'
 
 const BALANCE_SHEET_PAGE_SIZE = 50
 
 type BalanceSheetDisplayRow =
   | { kind: 'section'; key: string; label: string }
   | { kind: 'category'; key: string; label: string }
-  | { kind: 'item'; key: string; label: string; amount: number }
+  | { kind: 'group'; key: string; label: string; amount: number; depth: number }
+  | { kind: 'subgroup'; key: string; label: string; amount: number; depth: number }
+  | { kind: 'item'; key: string; label: string; amount: number; depth: number }
   | { kind: 'total'; key: string; label: string; amount: number; grand?: boolean }
 
 function normalizeScopeType(raw?: string | null): 'organization' | 'businessUnit' | 'branch' {
@@ -71,6 +74,28 @@ function defaultBusinessUnitIdForScope(
     return String(user.business_unit_id)
   }
   return ''
+}
+
+function getHierarchicalBalanceSheetItems(
+  items: BalanceSheetResponse['data']['assets'][number]['items'],
+): Array<{ kind: 'group' | 'subgroup' | 'item'; key: string; label: string; amount: number; depth: number }> {
+  return buildReportAccountHierarchy(
+    items.map((item) => ({
+      ...item,
+      accountName: item.name,
+      subType: item.subType,
+      parentId: item.parentId,
+    })),
+    (item) => item.amount,
+    0,
+    (left, right) => left + right,
+  ).map(({ account, depth, kind, value }) => ({
+    kind: kind === 'account' ? 'item' : kind,
+    key: account.accountId,
+    label: account.name,
+    amount: value,
+    depth,
+  }))
 }
 
 /**
@@ -170,6 +195,7 @@ export default function BalanceSheetReport() {
       selectedFiscalYear,
     )
   }, [fiscalYears, selectedBusinessUnitId, selectedFiscalYear])
+  const selectedBuFiscalStartDate = selectedBuFiscalBounds?.startDate
 
   //const isBalanced = Math.abs(totals.totalAssets - (totals.totalLiabilities + totals.totalEquity)) < 0.01
 const assetsValue = Number(totals.totalAssets || 0)
@@ -177,27 +203,25 @@ const liabilitiesValue = Number(totals.totalLiabilities || 0)
 const equityValue = Number(totals.totalEquity || 0)
 
 const liabilitiesAndEquity = liabilitiesValue + equityValue
-const equationTotal = assetsValue + liabilitiesAndEquity
-
-const isBalanced = Math.abs(equationTotal) < 0.01
+const isBalanced = Math.abs(assetsValue - liabilitiesAndEquity) < 0.01
 
 const statementRows: BalanceSheetDisplayRow[] = [
   { kind: 'section', key: 'assets-section', label: getResource('sectionAssets', 'ASSETS') },
   ...reportData.assets.flatMap((category, categoryIndex) => [
     { kind: 'category' as const, key: `assets-category-${categoryIndex}`, label: category.category },
-    ...category.items.map((item, itemIndex) => ({ kind: 'item' as const, key: `assets-${categoryIndex}-${itemIndex}`, label: item.name, amount: item.amount })),
+    ...getHierarchicalBalanceSheetItems(category.items),
   ]),
   { kind: 'total', key: 'assets-total', label: getResource('totalAssets', 'TOTAL ASSETS'), amount: totals.totalAssets },
   { kind: 'section', key: 'liabilities-section', label: getResource('sectionLiabilities', 'LIABILITIES') },
   ...reportData.liabilities.flatMap((category, categoryIndex) => [
     { kind: 'category' as const, key: `liabilities-category-${categoryIndex}`, label: category.category },
-    ...category.items.map((item, itemIndex) => ({ kind: 'item' as const, key: `liabilities-${categoryIndex}-${itemIndex}`, label: item.name, amount: item.amount })),
+    ...getHierarchicalBalanceSheetItems(category.items),
   ]),
   { kind: 'total', key: 'liabilities-total', label: getResource('totalLiabilities', 'TOTAL LIABILITIES'), amount: totals.totalLiabilities },
   { kind: 'section', key: 'equity-section', label: getResource('sectionEquity', 'EQUITY') },
   ...reportData.equity.flatMap((category, categoryIndex) => [
     { kind: 'category' as const, key: `equity-category-${categoryIndex}`, label: category.category },
-    ...category.items.map((item, itemIndex) => ({ kind: 'item' as const, key: `equity-${categoryIndex}-${itemIndex}`, label: item.name, amount: item.amount })),
+    ...getHierarchicalBalanceSheetItems(category.items),
   ]),
   { kind: 'total', key: 'equity-total', label: getResource('totalEquity', 'TOTAL EQUITY'), amount: totals.totalEquity },
   { kind: 'total', key: 'liabilities-equity-total', label: getResource('totalLiabilitiesEquity', 'Total Liabilities & Equity'), amount: liabilitiesAndEquity, grand: true },
@@ -261,7 +285,7 @@ useEffect(() => {
         cat.items.forEach((item) => {
           exportData.push({
             'Account': item.name,
-            'Amount': item.amount
+            'Amount': item.subType === 'Account' ? item.amount : ''
           })
         })
       })
@@ -279,7 +303,7 @@ useEffect(() => {
           cat.items.forEach((item) => {
             exportData.push({
               'Account': item.name,
-              'Amount': item.amount
+              'Amount': item.subType === 'Account' ? item.amount : ''
             })
           })
         })
@@ -298,7 +322,7 @@ useEffect(() => {
           cat.items.forEach((item) => {
             exportData.push({
               'Account': item.name,
-              'Amount': item.amount
+              'Amount': item.subType === 'Account' ? item.amount : ''
             })
           })
         })
@@ -426,6 +450,7 @@ useEffect(() => {
 
         const response = await getBalanceSheet(orgId, {
           businessUnitId: selectedBusinessUnitId,
+          dateFrom: selectedBuFiscalStartDate,
           dateTo: dateTo
         })
 
@@ -448,7 +473,7 @@ useEffect(() => {
     if (orgId && selectedBusinessUnitId) {
       loadBalanceSheet()
     }
-  }, [orgId, selectedBusinessUnitId, dateTo])
+  }, [orgId, selectedBusinessUnitId, selectedBuFiscalStartDate, dateTo])
 
   return (
     <div className={`${SI_PAGE} font-[var(--aq-font-sans)] text-[var(--aq-color-text)]`} dir={language === 'ar' ? 'rtl' : 'ltr'}>
@@ -576,10 +601,18 @@ useEffect(() => {
                   </tr>
                 )
               }
+              if (row.kind === 'group' || row.kind === 'subgroup') {
+                return (
+                  <tr key={row.key} className="bg-[var(--aq-color-surface-subtle)] font-semibold">
+                    <td className="px-4 py-2" style={{ paddingLeft: `${24 + row.depth * 20}px` }}>{row.label}</td>
+                    <td className="px-4 py-2 text-right font-mono tabular-nums" />
+                  </tr>
+                )
+              }
               if (row.kind === 'item') {
                 return (
                   <tr key={row.key} className="transition-colors hover:bg-[var(--aq-color-primary-soft)]">
-                    <td className="px-4 py-2 pl-10">{row.label}</td>
+                    <td className="px-4 py-2" style={{ paddingLeft: `${24 + row.depth * 20}px` }}>{row.label}</td>
                     <td className="px-4 py-2 text-right font-mono tabular-nums">{formatAmount(row.amount)}</td>
                   </tr>
                 )
@@ -711,10 +744,15 @@ useEffect(() => {
                         <tr className="bg-slate-100">
                           <td colSpan={2} className="border border-slate-300 px-4 py-2 font-bold text-slate-700">{cat.category}</td>
                         </tr>
-                        {cat.items.map((item) => (
-                          <tr key={item.name} className="bg-white">
-                            <td className="border border-slate-300 px-4 py-2 pl-8 text-slate-600">{item.name}</td>
-                            <td className="border border-slate-300 px-4 py-2 text-right font-mono text-slate-700">{formatAmount(item.amount)}</td>
+                        {getHierarchicalBalanceSheetItems(cat.items).map((item) => (
+                          <tr key={item.key} className={item.kind === 'item' ? 'bg-white' : 'bg-slate-100 font-semibold'}>
+                            <td
+                              className="border border-slate-300 px-4 py-2 text-slate-600"
+                              style={{ paddingLeft: `${32 + item.depth * 20}px` }}
+                            >
+                              {item.label}
+                            </td>
+                            <td className="border border-slate-300 px-4 py-2 text-right font-mono text-slate-700">{item.kind === 'item' ? formatAmount(item.amount) : ''}</td>
                           </tr>
                         ))}
                       </React.Fragment>
@@ -753,10 +791,15 @@ useEffect(() => {
                             <tr className="bg-slate-100">
                               <td colSpan={2} className="border border-slate-300 px-4 py-2 font-semibold text-slate-700">{cat.category}</td>
                             </tr>
-                            {cat.items.map((item) => (
-                              <tr key={item.name} className="bg-white">
-                                <td className="border border-slate-300 px-4 py-2 pl-8 text-slate-600">{item.name}</td>
-                                <td className="border border-slate-300 px-4 py-2 text-right font-mono text-slate-700">{formatAmount(item.amount)}</td>
+                            {getHierarchicalBalanceSheetItems(cat.items).map((item) => (
+                              <tr key={item.key} className={item.kind === 'item' ? 'bg-white' : 'bg-slate-100 font-semibold'}>
+                                <td
+                                  className="border border-slate-300 px-4 py-2 text-slate-600"
+                                  style={{ paddingLeft: `${32 + item.depth * 20}px` }}
+                                >
+                                  {item.label}
+                                </td>
+                                <td className="border border-slate-300 px-4 py-2 text-right font-mono text-slate-700">{item.kind === 'item' ? formatAmount(item.amount) : ''}</td>
                               </tr>
                             ))}
                           </React.Fragment>
@@ -779,10 +822,15 @@ useEffect(() => {
                             <tr className="bg-slate-100">
                               <td colSpan={2} className="border border-slate-300 px-4 py-2 font-semibold text-slate-700">{cat.category}</td>
                             </tr>
-                            {cat.items.map((item) => (
-                              <tr key={item.name} className="bg-white">
-                                <td className="border border-slate-300 px-4 py-2 pl-8 text-slate-600">{item.name}</td>
-                                <td className="border border-slate-300 px-4 py-2 text-right font-mono text-slate-700">{formatAmount(item.amount)}</td>
+                            {getHierarchicalBalanceSheetItems(cat.items).map((item) => (
+                              <tr key={item.key} className={item.kind === 'item' ? 'bg-white' : 'bg-slate-100 font-semibold'}>
+                                <td
+                                  className="border border-slate-300 px-4 py-2 text-slate-600"
+                                  style={{ paddingLeft: `${32 + item.depth * 20}px` }}
+                                >
+                                  {item.label}
+                                </td>
+                                <td className="border border-slate-300 px-4 py-2 text-right font-mono text-slate-700">{item.kind === 'item' ? formatAmount(item.amount) : ''}</td>
                               </tr>
                             ))}
                           </React.Fragment>

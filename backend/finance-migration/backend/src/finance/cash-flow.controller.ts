@@ -133,7 +133,6 @@ export async function getOpeningCashBalance(req: Request, res: Response): Promis
             AND COALESCE(coa.is_active, TRUE) = TRUE
             AND (
               LOWER(COALESCE(coa.name_en, '')) LIKE '%Cash A/C%'
-              OR LOWER(COALESCE(coa.name_ar, '')) LIKE '%cash a/c%'
               OR LOWER(COALESCE(coa.name_en, '')) LIKE '%cash a/c%'
               OR LOWER(COALESCE(coa.name_en, '')) LIKE '%cash%'
               OR LOWER(COALESCE(coa.code, '')) LIKE '%cash%'

@@ -16,7 +16,7 @@ const calculateBaseCost = (amount: number, pieces: number): number =>
 
 let purchaseInvoiceSchemaReady: Promise<void> | null = null;
 
-async function ensurePurchaseInvoiceSchema(): Promise<void> {
+export async function ensurePurchaseInvoiceSchema(): Promise<void> {
   if (!purchaseInvoiceSchemaReady) {
     purchaseInvoiceSchemaReady = pool
       .query(
@@ -26,7 +26,14 @@ async function ensurePurchaseInvoiceSchema(): Promise<void> {
          ADD COLUMN IF NOT EXISTS apply_loading_cost_inventory BOOLEAN NOT NULL DEFAULT FALSE,
          ADD COLUMN IF NOT EXISTS apply_market_cess_inventory BOOLEAN NOT NULL DEFAULT FALSE,
          ADD COLUMN IF NOT EXISTS apply_bags_and_sticks_inventory BOOLEAN NOT NULL DEFAULT FALSE,
-         ADD COLUMN IF NOT EXISTS apply_freight_inventory BOOLEAN NOT NULL DEFAULT FALSE;
+         ADD COLUMN IF NOT EXISTS apply_freight_inventory BOOLEAN NOT NULL DEFAULT FALSE,
+         ADD COLUMN IF NOT EXISTS inventory_stock_applied BOOLEAN;
+       UPDATE purchase_invoices
+       SET inventory_stock_applied = TRUE
+       WHERE inventory_stock_applied IS NULL;
+       ALTER TABLE purchase_invoices
+         ALTER COLUMN inventory_stock_applied SET DEFAULT FALSE,
+         ALTER COLUMN inventory_stock_applied SET NOT NULL;
        ALTER TABLE purchase_invoice_items
          ADD COLUMN IF NOT EXISTS pieces_percentage NUMERIC DEFAULT 0,
          ADD COLUMN IF NOT EXISTS pieces NUMERIC DEFAULT 0,
@@ -492,6 +499,75 @@ async function reconcileInvoiceQuantityStock(
   }
 }
 
+export async function postPurchaseInvoiceStockRepo(
+  client: import("pg").PoolClient,
+  invoice: {
+    id: string
+    invoiceNo: string
+    organizationId: string
+    branchId: string
+    invoiceDate: string
+    purchaseOrderId: string | null
+  }
+): Promise<void> {
+  const invoiceResult = await client.query(
+    `SELECT inventory_stock_applied AS "inventoryStockApplied"
+     FROM purchase_invoices
+     WHERE id = $1 AND organization_id = $2
+     FOR UPDATE`,
+    [invoice.id, invoice.organizationId]
+  )
+  if (!invoiceResult.rows[0]) throw new Error("Purchase invoice not found")
+  if (invoiceResult.rows[0].inventoryStockApplied) return
+
+  const linesResult = await client.query(
+    `SELECT item_id AS "itemId", quantity_tons AS quantity, pieces,
+            purchase_amount AS "purchaseAmount"
+     FROM purchase_invoice_items
+     WHERE purchase_invoice_id = $1
+     FOR UPDATE`,
+    [invoice.id]
+  )
+  const stockLines = linesResult.rows as InvoiceStockLine[]
+  const quantityLines = linesResult.rows as InvoiceQuantityLine[]
+  await reconcileInvoicePieceStock(
+    client,
+    invoice.organizationId,
+    null,
+    [],
+    invoice.branchId,
+    stockLines
+  )
+  await reconcileInvoiceQuantityStock(
+    client,
+    invoice.organizationId,
+    null,
+    [],
+    null,
+    invoice.branchId,
+    quantityLines,
+    invoice.purchaseOrderId
+  )
+  await replacePurchaseInvoiceLedger(
+    client,
+    invoice.id,
+    invoice.invoiceNo,
+    invoice.organizationId,
+    invoice.branchId,
+    toLedgerDate(invoice.invoiceDate),
+    quantityLines
+  )
+  const updateResult = await client.query(
+    `UPDATE purchase_invoices
+     SET inventory_stock_applied = TRUE
+     WHERE id = $1 AND organization_id = $2 AND inventory_stock_applied = FALSE`,
+    [invoice.id, invoice.organizationId]
+  )
+  if (updateResult.rowCount !== 1) {
+    throw new Error("Purchase invoice stock was not marked as applied")
+  }
+}
+
 export async function listPurchaseInvoicesRepo(
   organizationId?: string | null
 ): Promise<PurchaseInvoiceRow[]> {
@@ -519,12 +595,8 @@ export async function createPurchaseInvoiceRepo(
   payload: PurchaseInvoiceCreateDTO
 ): Promise<PurchaseInvoiceRow> {
   await ensurePurchaseInvoiceSchema();
-  if (!payload.organizationId) {
-    throw new Error("An organization is required to update purchase invoice stock")
-  }
-  if (!payload.branchId) {
-    throw new Error("A branch is required to update purchase invoice stock")
-  }
+  if (!payload.organizationId) throw new Error("An organization is required to create a purchase invoice")
+  if (!payload.branchId) throw new Error("A branch is required to create a purchase invoice")
   const id = payload.id || `PINV-${Date.now()}`;
   const client = await pool.connect();
   try {
@@ -535,8 +607,8 @@ export async function createPurchaseInvoiceRepo(
         loading_cost, apply_loading_cost_inventory, market_cess, apply_market_cess_inventory,
         bags_and_sticks, apply_bags_and_sticks_inventory, freight, apply_freight_inventory,
         grand_total, outstanding_amount,
-        supplier_payment_receipt_status, status, purchase_order_id)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
+        supplier_payment_receipt_status, status, purchase_order_id, inventory_stock_applied)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,FALSE)`,
       [
         id,
         payload.invoiceNo,
@@ -580,43 +652,6 @@ export async function createPurchaseInvoiceRepo(
         ]
       );
     }
-    await reconcileInvoicePieceStock(
-      client,
-      payload.organizationId ?? null,
-      null,
-      [],
-      payload.branchId || null,
-      (payload.lines || []).map((line) => ({
-        itemId: line.itemId,
-        pieces: Number(line.pieces) || 0,
-        purchaseAmount: Number(line.purchaseAmount) || 0,
-      }))
-    )
-    await reconcileInvoiceQuantityStock(
-      client,
-      payload.organizationId ?? null,
-      null,
-      [],
-      null,
-      payload.branchId || null,
-      (payload.lines || []).map((line) => ({
-        itemId: line.itemId,
-        quantity: Number(line.quantityTons) || 0,
-      })),
-      payload.purchaseOrderId ?? null
-    )
-    await replacePurchaseInvoiceLedger(
-      client,
-      id,
-      payload.invoiceNo,
-      payload.organizationId!,
-      payload.branchId!,
-      toLedgerDate(payload.invoiceDate ?? ""),
-      (payload.lines || []).map((line) => ({
-        itemId: line.itemId,
-        quantity: Number(line.quantityTons) || 0,
-      }))
-    )
     if (payload.purchaseOrderId) {
       await client.query(
         `UPDATE purchase_orders SET purchase_order_invoice_status = TRUE, status = 'Invoiced'
@@ -654,7 +689,8 @@ export async function updatePurchaseInvoiceRepo(
     const invoiceHeaderResult = await client.query(
             `SELECT organization_id AS "organizationId", branch_id AS "branchId",
               purchase_order_id AS "purchaseOrderId", invoice_no AS "invoiceNo",
-              invoice_date AS "invoiceDate", status
+              invoice_date AS "invoiceDate", status,
+              inventory_stock_applied AS "inventoryStockApplied"
        FROM purchase_invoices
        WHERE id = $1 AND organization_id = $2
        FOR UPDATE`,
@@ -743,7 +779,7 @@ export async function updatePurchaseInvoiceRepo(
       throw new Error("Purchase invoice not found");
     }
 
-    if (payload.lines !== undefined || nextBranchId !== previousBranchId) {
+    if (invoiceHeader.inventoryStockApplied && (payload.lines !== undefined || nextBranchId !== previousBranchId)) {
       await reconcileInvoicePieceStock(
         client,
         resolvedOrganizationId ?? null,
@@ -754,11 +790,11 @@ export async function updatePurchaseInvoiceRepo(
       )
     }
 
-    if (
+    if (invoiceHeader.inventoryStockApplied && (
       payload.lines !== undefined ||
       nextBranchId !== previousBranchId ||
       nextPurchaseOrderId !== previousPurchaseOrderId
-    ) {
+    )) {
       await reconcileInvoiceQuantityStock(
         client,
         resolvedOrganizationId ?? null,
@@ -771,12 +807,12 @@ export async function updatePurchaseInvoiceRepo(
       )
     }
 
-    if (
+    if (invoiceHeader.inventoryStockApplied && (
       payload.lines !== undefined ||
       nextBranchId !== previousBranchId ||
       nextInvoiceNo !== invoiceHeader.invoiceNo ||
       nextInvoiceDate !== invoiceHeader.invoiceDate
-    ) {
+    )) {
       await replacePurchaseInvoiceLedger(
         client,
         id,
@@ -836,7 +872,8 @@ export async function deletePurchaseInvoiceRepo(
     await client.query("BEGIN")
     const invoiceResult = await client.query(
             `SELECT organization_id AS "organizationId", branch_id AS "branchId",
-              purchase_order_id AS "purchaseOrderId", status
+              purchase_order_id AS "purchaseOrderId", status,
+              inventory_stock_applied AS "inventoryStockApplied"
        FROM purchase_invoices
        WHERE id = $1 AND organization_id = $2::uuid
        FOR UPDATE`,
@@ -850,10 +887,6 @@ export async function deletePurchaseInvoiceRepo(
     if (invoice.status === "Posted") {
       throw new AppError("Posted purchase invoices cannot be deleted.", 409)
     }
-    await client.query(
-      "DELETE FROM item_stock_ledger WHERE source_id = $1 AND stock_type = 'Purchase'",
-      [id]
-    )
     const linesResult = await client.query(
             `SELECT item_id AS "itemId", quantity_tons AS quantity, pieces,
               purchase_amount AS "purchaseAmount"
@@ -862,24 +895,30 @@ export async function deletePurchaseInvoiceRepo(
        FOR UPDATE`,
       [id]
     )
-    await reconcileInvoicePieceStock(
-      client,
-      invoice.organizationId ?? null,
-      invoice.branchId || null,
-      linesResult.rows as InvoiceStockLine[],
-      null,
-      []
-    )
-    await reconcileInvoiceQuantityStock(
-      client,
-      invoice.organizationId ?? null,
-      invoice.branchId || null,
-      linesResult.rows as InvoiceQuantityLine[],
-      invoice.purchaseOrderId || null,
-      null,
-      [],
-      null
-    )
+    if (invoice.inventoryStockApplied) {
+      await client.query(
+        "DELETE FROM item_stock_ledger WHERE source_id = $1 AND stock_type = 'Purchase'",
+        [id]
+      )
+      await reconcileInvoicePieceStock(
+        client,
+        invoice.organizationId ?? null,
+        invoice.branchId || null,
+        linesResult.rows as InvoiceStockLine[],
+        null,
+        []
+      )
+      await reconcileInvoiceQuantityStock(
+        client,
+        invoice.organizationId ?? null,
+        invoice.branchId || null,
+        linesResult.rows as InvoiceQuantityLine[],
+        invoice.purchaseOrderId || null,
+        null,
+        [],
+        null
+      )
+    }
     const result = await client.query(
       "DELETE FROM purchase_invoices WHERE id = $1 AND organization_id = $2",
       [id, organizationId ?? null],

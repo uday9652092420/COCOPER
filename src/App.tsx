@@ -15,6 +15,7 @@ import RegisterPage from './pages/Auth/RegisterPage'
 import { FiscalYearProvider } from './context/FiscalYearContext'
 const DashboardPage = lazy(() => import('./pages/Dashboard/DashboardPage'))
 const BranchMasterPage = lazy(() => import('./pages/masters/BranchMasterPage'))
+const UomMasterPage = lazy(() => import('./pages/masters/UomMasterPage'))
 const ItemMasterPage = lazy(() => import('./pages/masters/ItemMasterPage'))
 const GunnyBagMasterPage = lazy(() => import('./pages/masters/GunnyBagMasterPage'))
 const SupplierMasterPage = lazy(() => import('./pages/masters/SupplierMasterPage'))
@@ -115,6 +116,7 @@ export default function App() {
           {/* Masters */}
          
           <Route path="masters/branch-master" element={<PermissionGuard module="branch-master"><BranchMasterPage /></PermissionGuard>} />
+          <Route path="masters/uom" element={<PermissionGuard module="uom"><UomMasterPage /></PermissionGuard>} />
           <Route path="masters/items" element={<PermissionGuard module="item"><ItemMasterPage /></PermissionGuard>} />
           <Route path="masters/gunny-bags" element={<PermissionGuard module="gunnybag"><GunnyBagMasterPage /></PermissionGuard>} />
           <Route path="masters/suppliers" element={<PermissionGuard module="supplier"><SupplierMasterPage /></PermissionGuard>} />

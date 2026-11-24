@@ -20,7 +20,6 @@ export interface CostCenter {
   org_id: string
   code: string
   name: string
-  name_arabic?: string
   business_unit_id?: string
   business_unit_name?: string
   description?: string
@@ -48,7 +47,6 @@ export class CostCentersRepository {
       org_id: String(row.org_id),
       code: String(row.code),
       name: String(row.name),
-      name_arabic: row.name_arabic ? String(row.name_arabic) : undefined,
       business_unit_id: row.business_unit_id ? String(row.business_unit_id) : undefined,
       business_unit_name: row.business_unit_name ? String(row.business_unit_name) : undefined,
       description: row.description ? String(row.description) : undefined,
@@ -164,7 +162,6 @@ export class CostCentersRepository {
 
   async saveCostCenterExtendedFields(
     costCenterId: string,
-    nameArabic?: string,
     accountType?: string,
     accountIds: string[] = [],
     expenseAccountIds: string[] = [],
@@ -185,11 +182,10 @@ export class CostCentersRepository {
 
       await client.query(
         `UPDATE public.cost_centers
-         SET name_arabic = $2,
-             account_type = $3,
+         SET account_type = $2,
              updated_at = CURRENT_TIMESTAMP
          WHERE id = $1::uuid`,
-        [costCenterId, nameArabic?.trim() || null, derivedAccountType],
+        [costCenterId, derivedAccountType],
       )
       await client.query(
         `DELETE FROM public.cost_center_accounts WHERE cost_center_id = $1::uuid`,
@@ -243,7 +239,7 @@ export class CostCentersRepository {
    */
   async getAllCostCenters(): Promise<CostCenter[]> {
     const result = await this.db.query(
-      `SELECT id, org_id, code, name, name_arabic, business_unit_id, business_unit_name,
+      `SELECT id, org_id, code, name, business_unit_id, business_unit_name,
               description, account_type, is_active, created_at
        FROM public.cost_centers
        ORDER BY created_at DESC`,
@@ -258,7 +254,7 @@ export class CostCentersRepository {
     try {
       // Get cost centers specifically for this business unit only
       const result = await this.db.query(
-        `SELECT id, org_id, code, name, name_arabic, business_unit_id, business_unit_name,
+        `SELECT id, org_id, code, name, business_unit_id, business_unit_name,
                 description, account_type, is_active, created_at
          FROM public.cost_centers
          WHERE business_unit_id = $1::UUID AND is_active = true
@@ -288,7 +284,7 @@ export class CostCentersRepository {
     accountId: string,
   ): Promise<CostCenter[]> {
     const result = await this.db.query(
-      `SELECT DISTINCT cc.id, cc.org_id, cc.code, cc.name, cc.name_arabic,
+      `SELECT DISTINCT cc.id, cc.org_id, cc.code, cc.name,
               cc.business_unit_id, cc.business_unit_name, cc.description,
               cc.account_type, cc.is_active, cc.created_at
        FROM public.cost_centers cc
@@ -307,7 +303,7 @@ export class CostCentersRepository {
    */
   async getCostCenterById(id: string): Promise<CostCenter | null> {
     const result = await this.db.query(
-      `SELECT id, org_id, code, name, name_arabic, business_unit_id, business_unit_name,
+      `SELECT id, org_id, code, name, business_unit_id, business_unit_name,
               description, account_type, is_active, created_at
        FROM public.cost_centers
        WHERE id = $1::UUID`,
@@ -339,7 +335,6 @@ export class CostCentersRepository {
     business_unit_name?: string,
     description?: string,
     is_active: boolean = true,
-    name_arabic?: string,
     account_type?: string,
     account_ids: string[] = [],
     expense_account_ids: string[] = [],
@@ -405,7 +400,6 @@ export class CostCentersRepository {
     const created = this.mapCostCenterRow(resultRow)
     await this.saveCostCenterExtendedFields(
       created.id,
-      name_arabic,
       account_type,
       account_ids,
       expense_account_ids,
@@ -414,7 +408,6 @@ export class CostCentersRepository {
     )
     return this.enrichCostCenter({
       ...created,
-      name_arabic: name_arabic?.trim() || undefined,
       account_type: account_type?.trim() || undefined,
     })
   }
@@ -429,7 +422,6 @@ export class CostCentersRepository {
     business_unit_name?: string,
     description?: string,
     is_active?: boolean,
-    name_arabic?: string,
     account_type?: string,
     account_ids?: string[],
     expense_account_ids?: string[],
@@ -444,7 +436,6 @@ export class CostCentersRepository {
       throw new Error('Failed to update cost center')
     }
     if (
-      name_arabic !== undefined ||
       account_type !== undefined ||
       account_ids !== undefined ||
       expense_account_ids !== undefined ||
@@ -453,7 +444,6 @@ export class CostCentersRepository {
     ) {
       await this.saveCostCenterExtendedFields(
         id,
-        name_arabic,
         account_type,
         account_ids ?? [],
         expense_account_ids ?? [],

@@ -16,7 +16,6 @@ export interface CostCenterPayload {
   org_id: string
   code?: string
   name: string
-  name_arabic?: string
   business_unit_id?: string
   business_unit_name?: string
   description?: string
@@ -140,7 +139,6 @@ export class CostCentersService {
         payload.business_unit_name?.trim(),
         payload.description?.trim(),
         payload.is_active,
-        payload.name_arabic?.trim(),
         payload.account_type?.trim(),
         payload.account_ids ?? [],
         payload.expense_account_ids ?? [],
@@ -180,7 +178,6 @@ export class CostCentersService {
         payload.business_unit_name?.trim(),
         payload.description?.trim(),
         payload.is_active,
-        payload.name_arabic?.trim(),
         payload.account_type?.trim(),
         payload.account_ids,
         payload.expense_account_ids,

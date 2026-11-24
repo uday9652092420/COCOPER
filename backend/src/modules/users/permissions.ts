@@ -33,6 +33,7 @@ export const PERMISSION_MODULES: PermissionModule[] = [
   { code: 'user-permission', name: 'User Permission' },
   { code: 'branches', name: 'User Branches' },
   { code: 'branch-master', name: 'Branch Master' },
+  { code: 'uom', name: 'Units of Measurements' },
   { code: 'purchase-order', name: 'Purchase Order' },
   { code: 'purchase-invoice', name: 'Purchase Invoice' },
   { code: 'sales-order', name: 'Sales Order' },

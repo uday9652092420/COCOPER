@@ -39,7 +39,6 @@ export interface ChartAccount {
   /** Full code including prefix (e.g. AS1001) */
   code: string
   name: string
-  nameAr?: string
   description?: string
   createdAt: string
   /** Whether account was cloned from template (true = cannot delete) */
@@ -194,7 +193,6 @@ export const useChartOfAccountsStore = create<ChartAccountsState>((set, get) => 
           number: parseInt(acc.code?.replace(/[^0-9]/g, '') || '0'),
           code: acc.code,
           name: acc.nameEn || acc.name,
-          nameAr: acc.nameAr,
           description: acc.description,
           createdAt: acc.createdAt || new Date().toISOString(),
           isClonedFromTemplate: acc.isClonedFromTemplate === true,

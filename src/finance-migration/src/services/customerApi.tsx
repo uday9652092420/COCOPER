@@ -10,7 +10,6 @@ export interface CustomerPayload {
   code: string
   orgId?: string
   name: string
-  nameAr?: string
   group?: string
   contact?: string
   email?: string
@@ -87,7 +86,6 @@ function mapCustomer(raw: any): any {
   console.log('[customerApi] ========== MAPPING CUSTOMER START ==========')
   console.log('[customerApi] Raw API Response Keys:', Object.keys(raw))
   console.log('[customerApi] Raw name:', raw.name)
-  console.log('[customerApi] Raw name_ar:', raw.name_ar)
   console.log('[customerApi] Raw street:', raw.street)
   console.log('[customerApi] Raw street_ar:', raw.street_ar)
   console.log('[customerApi] Raw district:', raw.district)
@@ -98,7 +96,6 @@ function mapCustomer(raw: any): any {
     id: raw.id,
     code: raw.code,
     name: raw.name,
-    nameAr: raw.name_ar,
     group: raw.group,
     contact: raw.contact,
     email: raw.email,
@@ -129,7 +126,6 @@ function mapCustomer(raw: any): any {
     updatedAt: raw.updated_at,
   }
   
-  console.log('[customerApi] Mapped nameAr:', mapped.nameAr)
   console.log('[customerApi] Mapped streetAr:', mapped.streetAr)
   console.log('[customerApi] Mapped districtAr:', mapped.districtAr)
   console.log('[customerApi] ========== MAPPING CUSTOMER END ==========')

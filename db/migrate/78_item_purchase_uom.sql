@@ -1,0 +1,6 @@
+BEGIN;
+
+ALTER TABLE public.items
+  ADD COLUMN IF NOT EXISTS purchase_uom TEXT;
+
+COMMIT;

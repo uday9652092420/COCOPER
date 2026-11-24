@@ -15,6 +15,7 @@ const screens = {
   'user-permission': 'pages/masters/UserPermissionPage.tsx',
   branches: 'pages/masters/BranchesMasterPage.tsx',
   'branch-master': 'pages/masters/BranchMasterPage.tsx',
+  uom: 'pages/masters/UomMasterPage.tsx',
   item: 'pages/masters/ItemMasterPage.tsx',
   gunnybag: 'pages/masters/GunnyBagMasterPage.tsx',
   supplier: 'pages/masters/SupplierMasterPage.tsx',

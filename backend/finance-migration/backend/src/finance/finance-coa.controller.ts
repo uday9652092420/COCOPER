@@ -76,7 +76,6 @@ export class FinanceCoaService {
           bu.name as "businessUnitName",
           coa.code,
           coa.name_en as "nameEn",
-          coa.name_ar as "nameAr",
           coa.account_type as "accountType",
           coa.parent_id as "parentId",
           coa.is_group as "isGroup",
@@ -118,7 +117,6 @@ export class FinanceCoaService {
           coa.id,
           coa.code,
           coa.name_en as "nameEn",
-          coa.name_ar as "nameAr",
           coa.account_type as "accountType",
           coa.is_group as "isGroup"
         FROM chart_of_accounts coa
@@ -156,7 +154,6 @@ export class FinanceCoaService {
           coa.id,
           coa.code,
           coa.name_en as "nameEn",
-          coa.name_ar as "nameAr",
           coa.account_type as "accountType",
           coa.parent_id as "parentId",
           coa.is_group as "isGroup",
@@ -198,7 +195,6 @@ export class FinanceCoaService {
             id,
             code,
             name_en,
-            name_ar,
             parent_id,
             is_group,
             business_unit_id,
@@ -216,7 +212,6 @@ export class FinanceCoaService {
             coa.id,
             coa.code,
             coa.name_en,
-            coa.name_ar,
             coa.parent_id,
             coa.is_group,
             coa.business_unit_id,
@@ -231,7 +226,6 @@ export class FinanceCoaService {
           id,
           code,
           name_en as "nameEn",
-          name_ar as "nameAr",
           is_group as "isGroup"
         FROM ap_hierarchy
         WHERE is_group = false  -- Only leaf accounts (actual posting accounts)
@@ -261,7 +255,6 @@ export class FinanceCoaService {
             id,
             code,
             name_en,
-            name_ar,
             parent_id,
             is_group,
             business_unit_id,
@@ -279,7 +272,6 @@ export class FinanceCoaService {
             coa.id,
             coa.code,
             coa.name_en,
-            coa.name_ar,
             coa.parent_id,
             coa.is_group,
             coa.business_unit_id,
@@ -294,7 +286,6 @@ export class FinanceCoaService {
           id,
           code,
           name_en as "nameEn",
-          name_ar as "nameAr",
           is_group as "isGroup"
         FROM ar_hierarchy
         WHERE is_group = false  -- Only leaf accounts (actual posting accounts)
@@ -322,7 +313,6 @@ export class FinanceCoaService {
           coa.id,
           coa.code,
           coa.name_en as "nameEn",
-          coa.name_ar as "nameAr",
           coa.account_type as "accountType",
           coa.parent_id as "parentId",
           coa.is_group as "isGroup",
@@ -393,7 +383,6 @@ export class FinanceCoaService {
           coa.id,
           coa.code,
           coa.name_en,
-          coa.name_ar,
           coa.account_type,
           coa.is_group,
           coa.parent_id,
@@ -910,7 +899,6 @@ export default function financeCoaHandler(req: http.IncomingMessage, res: http.S
             parsedPayload.org_id,
             parsedPayload.business_unit_id,
             parsedPayload.name_en,
-            parsedPayload.name_ar || undefined,
             parsedPayload.is_active !== false,
             parsedPayload.currency_code || 'USD',
             parsedPayload.description || undefined,

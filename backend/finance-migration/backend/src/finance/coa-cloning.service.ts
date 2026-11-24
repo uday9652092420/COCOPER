@@ -17,7 +17,6 @@ interface CreateBusinessUnitWithCoaRequest {
     code: string;
     org_id: string;
     name: string;
-    name_ar?: string;
     registration_number?: string;
     vat_number?: string;
     building_no?: string;
@@ -127,7 +126,6 @@ export class CoaCloningService {
                 code: request.code,
                 org_id: request.org_id,
                 name: request.name,
-                name_ar: request.name_ar,
                 street_name: request.street_name,
                 street_ar: request.street_ar,
                 district: request.district,
@@ -143,7 +141,7 @@ export class CoaCloningService {
                     request.code,
                     request.org_id,
                     request.name,
-                    request.name_ar || null,
+                    null,
                     request.registration_number || null,
                     request.vat_number || null,
                     request.building_no || null,

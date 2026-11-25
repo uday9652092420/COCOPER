@@ -14,7 +14,7 @@ import { formatAmount, formatCurrency, formatDate } from '../../utils/format'
 import { getCustomers, type CustomerResponse } from '../../services/customerservices/customer.service'
 import { getSuppliers, type SupplierResponse } from '../../services/supplierservices/supplier.service'
 import { getPurchaseInvoices, type PurchaseInvoiceDTO } from '../../services/purchaseinvoiceservices/purchaseInvoice.service'
-import { getFinanceJournal, type FinanceJournalDetail } from '../../services/finance.service'
+import { getFinanceBankAccounts, getFinanceJournal, type FinanceBankAccount, type FinanceJournalDetail } from '../../services/finance.service'
 import { usePermissions } from '../../hooks/usePermissions'
 
 interface CustomerReceiptRow {
@@ -209,6 +209,8 @@ const CustomerReceiptPage: React.FC = () => {
   const [customers, setCustomers] = useState<CustomerResponse[]>([])
   const [suppliers, setSuppliers] = useState<SupplierResponse[]>([])
   const [supplierInvoices, setSupplierInvoices] = useState<PurchaseInvoiceDTO[]>([])
+  const [bankAccounts, setBankAccounts] = useState<FinanceBankAccount[]>([])
+  const [bankAccountsLoaded, setBankAccountsLoaded] = useState(false)
   const [directSales, setDirectSales] = useState<DirectSaleOption[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
@@ -250,8 +252,27 @@ const CustomerReceiptPage: React.FC = () => {
   const watchedPartyType = watch('party_type')
   const watchedInvoiceMode = watch('invoice_mode')
   const watchedInvoiceNo = watch('invoice_no')
+  const watchedPaymentMode = watch('payment_mode')
   const watchedAmount = Number.isFinite(Number(watch('amount'))) ? Number(watch('amount')) : 0
   const watchedAttachment = watch('attachment')
+  const receiptBankAccounts = useMemo(
+    () => bankAccounts.filter((account) =>
+      account.isActive
+      && Boolean(account.ledgerAccountId)
+      && account.type === (watchedPaymentMode === 'Cash' ? 'Cash' : 'Bank')),
+    [bankAccounts, watchedPaymentMode],
+  )
+
+  const ensureBankAccountsLoaded = async () => {
+    if (bankAccountsLoaded) return
+    try {
+      setBankAccounts(await getFinanceBankAccounts())
+      setBankAccountsLoaded(true)
+    } catch (error) {
+      console.error('Failed to load receipt bank accounts.', error)
+      toast.error(error instanceof Error ? error.message : t('Unable to load Bank & Cash Accounts.'))
+    }
+  }
   const selectedAttachmentName = attachmentFileInfo
     ? attachmentFileInfo.name
     : watchedAttachment && watchedAttachment.length > 0
@@ -539,6 +560,7 @@ const CustomerReceiptPage: React.FC = () => {
   }, [cumulativeCustomerSummary.outstanding, watchedCustomerId, watchedAmount, watchedPartyType])
 
   const openAdd = async () => {
+    await ensureBankAccountsLoaded()
     try {
       const response = await fetch(`${API}/customer-receipts/next-no`, { headers: getOrgHeader() })
       const payload = await response.json().catch(() => null) as {
@@ -583,9 +605,10 @@ const CustomerReceiptPage: React.FC = () => {
     }
   }
 
-  const openEdit = (row: CustomerReceiptRow) => {
+  const openEdit = async (row: CustomerReceiptRow, readOnly = false) => {
+    await ensureBankAccountsLoaded()
     setEditing(row)
-    setViewing(row.approved === true)
+    setViewing(readOnly || row.approved === true)
     setVoucherModalOpen(false)
     setReceiptVoucher(null)
     setAttachmentPreviewUrl(null)
@@ -619,8 +642,7 @@ const CustomerReceiptPage: React.FC = () => {
   }
 
   const openView = (row: CustomerReceiptRow) => {
-    openEdit(row)
-    setViewing(true)
+    void openEdit(row, true)
   }
 
   const onSubmit = async (values: CustomerReceiptFormValues) => {
@@ -690,6 +712,10 @@ const CustomerReceiptPage: React.FC = () => {
 
     if (!Number(values.amount) || Number(values.amount) <= 0) {
       toast.error(t('Amount must be greater than zero.'))
+      return
+    }
+    if (receiptBankAccounts.length > 1 && !values.bank_account_id) {
+      toast.error(t('Select a Bank & Cash Account.'))
       return
     }
     try {
@@ -936,7 +962,6 @@ const CustomerReceiptPage: React.FC = () => {
             </div>
             <form onSubmit={handleSubmit(onSubmit)} className="mt-3 max-h-[72vh] overflow-y-auto pr-1 text-xs">
               <fieldset disabled={viewing}>
-              <input type="hidden" {...register('bank_account_id')} />
               <div className="space-y-3">
                 <div className="grid gap-3 md:grid-cols-2">
                 <div>
@@ -1099,6 +1124,21 @@ const CustomerReceiptPage: React.FC = () => {
                     <option value="UPI">{t('UPI')}</option>
                   </select>
                 </div>
+
+                {receiptBankAccounts.length > 1 ? (
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Cash / Bank Account')}</label>
+                    <select
+                      className="w-full rounded-full border border-slate-200 px-3 py-1.5"
+                      {...register('bank_account_id', { required: true })}
+                    >
+                      <option value="">{t('Select account')}</option>
+                      {receiptBankAccounts.map((account) => (
+                        <option key={account.id} value={account.id}>{account.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                ) : null}
 
                 <div>
                   <label className="mb-1 block text-[11px] font-medium text-slate-700">{t('Amount')}</label>

@@ -12,6 +12,15 @@ export type FinanceAccount = {
   isActive: boolean
 }
 
+export type FinanceBankAccount = {
+  id: string
+  name: string
+  type: 'Bank' | 'Cash'
+  bankName: string
+  ledgerAccountId: string | null
+  isActive: boolean
+}
+
 export type FinanceJournalLine = {
   accountId: string
   branchId?: string | null
@@ -116,7 +125,7 @@ export const getBudgetActuals = (id: string) =>
   request<Record<string, unknown>[]>(`/budgets/${encodeURIComponent(id)}/actual`)
 export const getFinanceMasters = () => request<Record<string, unknown>>('/masters')
 export const getFinanceCurrencies = () => request<Record<string, unknown>[]>('/currencies')
-export const getFinanceBankAccounts = () => request<Record<string, unknown>[]>('/bank-accounts')
+export const getFinanceBankAccounts = () => request<FinanceBankAccount[]>('/bank-accounts')
 export const saveFinanceCurrency = (payload: Record<string, unknown>) =>
   request<Record<string, unknown>>('/currencies', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
 export const saveFinanceTaxCategory = (payload: Record<string, unknown>) =>

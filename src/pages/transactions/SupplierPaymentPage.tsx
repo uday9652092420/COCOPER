@@ -29,7 +29,9 @@ import {
   getNextSupplierPaymentNo,
   getSupplierPayments,
   getSupplierPaymentCustomerInvoices,
+  getSupplierPaymentBankAccounts,
   updateSupplierPayment,
+  type SupplierPaymentBankAccount,
   type SupplierPaymentCustomerInvoice,
   type SupplierCumulativeSummary,
 } from '../../services/supplierpaymentservices/supplierPayment.service'
@@ -123,6 +125,7 @@ interface SupplierPaymentFormValues {
   remarks: string
   purchaseInvoiceId?: string
   customerInvoiceId?: string
+  bankAccountId?: string
   attachments?: File[]
 }
 
@@ -159,6 +162,7 @@ const SupplierPaymentPage: React.FC = () => {
   const [customerOptions, setCustomerOptions] = useState<CustomerResponse[]>([])
   const [purchaseInvoiceOptions, setPurchaseInvoiceOptions] = useState<PurchaseInvoiceDTO[]>([])
   const [customerInvoiceOptions, setCustomerInvoiceOptions] = useState<SupplierPaymentCustomerInvoice[]>([])
+  const [bankAccountOptions, setBankAccountOptions] = useState<SupplierPaymentBankAccount[]>([])
   const [cumulativeSupplierSummary, setCumulativeSupplierSummary] = useState<SupplierCumulativeSummary | null>(null)
   const [voucherModalOpen, setVoucherModalOpen] = useState(false)
   const [voucherLoading, setVoucherLoading] = useState(false)
@@ -188,15 +192,23 @@ const SupplierPaymentPage: React.FC = () => {
   const watchedInvoiceMode = watch('invoiceMode')
   const watchedPaymentMode = watch('paymentMode')
   const watchedAmount = Number(watch('amount') ?? 0)
+  const availableBankAccounts = useMemo(
+    () => bankAccountOptions.filter((account) =>
+      account.isActive
+      && Boolean(account.ledgerAccountId)
+      && account.type === (watchedPaymentMode === 'Cash' ? 'Cash' : 'Bank')),
+    [bankAccountOptions, watchedPaymentMode],
+  )
 
   const loadSupplierPayments = useCallback(async () => {
     try {
       setLoading(true)
-      const [supplierResult, customerResult, invoiceResult, paymentResult] = await Promise.allSettled([
+      const [supplierResult, customerResult, invoiceResult, paymentResult, bankAccountResult] = await Promise.allSettled([
         getSuppliers(selectedOrganizationId ?? user?.organizationId ?? undefined),
         getCustomers(),
         getPurchaseInvoices(),
         getSupplierPayments(),
+        getSupplierPaymentBankAccounts(),
       ])
       if (supplierResult.status === 'rejected') {
         throw supplierResult.reason
@@ -207,6 +219,12 @@ const SupplierPaymentPage: React.FC = () => {
       const customerIds = new Set(customers.map((customer) => customer.id))
       const invoices = invoiceResult.status === 'fulfilled' ? invoiceResult.value : []
       let serverPayments = paymentResult.status === 'fulfilled' ? paymentResult.value : []
+      if (bankAccountResult.status === 'fulfilled') {
+        setBankAccountOptions(bankAccountResult.value)
+      } else {
+        console.error(bankAccountResult.reason)
+        toast.error(t('Unable to load Bank & Cash Accounts.'))
+      }
       if (customerResult.status === 'rejected') {
         console.error(customerResult.reason)
         toast.error(t('Unable to load customers. Customer payments are unavailable.'))
@@ -434,6 +452,7 @@ const SupplierPaymentPage: React.FC = () => {
       date: toDisplayDate(row.date),
       paymentMode: row.paymentMode,
       amount: toNumericAmount(row.amount),
+      bankAccountId: row.bankAccountId ?? undefined,
       remarks: row.remarks ?? '',
       attachments: [],
       purchaseInvoiceId: (row as any).purchaseInvoiceId ?? undefined,
@@ -471,6 +490,10 @@ const SupplierPaymentPage: React.FC = () => {
       toast.error(t('Select a customer invoice for Invoice by Invoice mode.'))
       return
     }
+    if (availableBankAccounts.length > 1 && !values.bankAccountId) {
+      toast.error(t('Select a Bank & Cash Account.'))
+      return
+    }
     const partyName = partyType === 'Customer'
       ? customerOptions.find((item) => item.id === values.partyId)?.name
       : supplierOptions.find((item) => item.id === values.partyId)?.name
@@ -484,6 +507,7 @@ const SupplierPaymentPage: React.FC = () => {
       invoiceMode: values.invoiceMode,
       date: toApiDate(values.date),
       paymentMode: values.paymentMode,
+      bankAccountId: values.bankAccountId || null,
       amount: toNumericAmount(values.amount),
       remarks: values.remarks || null,
       purchaseInvoiceId: partyType === 'Supplier' && values.invoiceMode === 'Invoice by Invoice' ? values.purchaseInvoiceId || null : null,
@@ -1102,6 +1126,7 @@ const SupplierPaymentPage: React.FC = () => {
                     className="w-full rounded-full border border-slate-200 px-3 py-1.5"
                     {...register('paymentMode', {
                       required: true,
+                      onChange: () => setValue('bankAccountId', '', { shouldDirty: true }),
                     })}
                   >
                     <option value="Cash">{t('Cash')}</option>
@@ -1109,6 +1134,23 @@ const SupplierPaymentPage: React.FC = () => {
                     <option value="UPI">{t('UPI')}</option>
                   </select>
                 </div>
+                {availableBankAccounts.length > 1 ? (
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-700">
+                      {t('Cash / Bank Account')}
+                    </label>
+                    <select
+                      disabled={viewing}
+                      className="w-full rounded-full border border-slate-200 px-3 py-1.5"
+                      {...register('bankAccountId', { required: true })}
+                    >
+                      <option value="">{t('Select account')}</option>
+                      {availableBankAccounts.map((account) => (
+                        <option key={account.id} value={account.id}>{account.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                ) : null}
                 <div>
                   <label className="mb-1 block text-[11px] font-medium text-slate-700">
                     {t('Amount (partial allowed)')}

@@ -120,7 +120,7 @@ const financeOperationGroups: { label: string; items: NavItem[] }[] = [
     label: 'Accounts Payable',
     items: [
       { to: '/reports/supplier-statement', label: 'Supplier Ledger', icon: <FileText className="h-4 w-4" />, module: 'supplier-statement' },
-      { to: '/reports/ap-aging', label: 'AP Aging Report', icon: <BarChart3 className="h-4 w-4" />, module: 'supplier-statement' },
+      { to: '/reports/ap-aging', label: 'AP Aging Report', icon: <BarChart3 className="h-4 w-4" />, module: 'finance-reports' },
     ],
   },
   {
@@ -158,8 +158,8 @@ const financeReportItems: NavItem[] = [
 const reportItems: NavItem[] = [
   { to: '/reports/purchase-register', label: 'Purchase Register', icon: <FileText className="h-4 w-4" />, module: 'purchase-register' },
   { to: '/reports/sales-register', label: 'Sales Register', icon: <FileText className="h-4 w-4" />, module: 'sales-register' },
-  { to: '/reports/supplier-statement', label: 'Supplier Statement', icon: <BarChart3 className="h-4 w-4" />, module: 'supplier-statement' },
-  { to: '/reports/customer-statement', label: 'Customer Statement', icon: <BarChart3 className="h-4 w-4" />, module: 'customer-statement' },
+  { to: '/reports/supplier-statement', label: 'Supplier Statement', icon: <BarChart3 className="h-4 w-4" />, module: 'supplier-statement', hiddenFromSidebar: true },
+  { to: '/reports/customer-statement', label: 'Customer Statement', icon: <BarChart3 className="h-4 w-4" />, module: 'customer-statement', hiddenFromSidebar: true },
   { to: '/reports/labour-attendance', label: 'Labour Attendance Details', icon: <FileText className="h-4 w-4" />, module: 'labour-attendance-report' },
   { to: '/reports/pending-dispatch', label: 'Pending Dispatch', icon: <ClipboardList className="h-4 w-4" />, module: 'pending-dispatch' },
   { to: '/reports/profit-loss', label: 'Profit & Loss Statement', icon: <BarChart3 className="h-4 w-4" />, module: 'profit-loss' },

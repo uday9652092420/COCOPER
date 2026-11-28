@@ -14,7 +14,7 @@ import {
 
 const router = Router();
 
-router.get('/', requireModulePermission('supplier-payment', 'read'), listSupplierPaymentsHandler);
+router.get('/', requireModulePermission('supplier-payment', 'read', ['supplier-statement']), listSupplierPaymentsHandler);
 router.get('/bank-accounts', requireModulePermission('supplier-payment', 'read'), listSupplierPaymentBankAccountsHandler);
 router.get('/customer-invoices/:customerId', requireModulePermission('supplier-payment', 'read'), listSupplierPaymentCustomerInvoicesHandler);
 router.get('/next-no', requireModulePermission('supplier-payment', 'read'), getNextSupplierPaymentNoHandler);

@@ -1051,7 +1051,6 @@ const CustomerReceiptPage: React.FC = () => {
                   <select className="w-full rounded-full border border-slate-200 px-3 py-1.5" {...register('invoice_mode', { required: true })}>
                     <option value="Invoice by Invoice">{t('Invoice by Invoice')}</option>
                     <option value="Cumulative">{t('Cumulative')}</option>
-                    <option value="Advance">{t('Advance')}</option>
                   </select>
 
                   {watchedInvoiceMode === 'Cumulative' && watchedCustomerId && watchedPartyType === 'Customer' ? (

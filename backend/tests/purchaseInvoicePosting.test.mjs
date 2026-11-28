@@ -36,7 +36,12 @@ function request() {
   };
 }
 
-function mockPurchaseInvoiceVoucher(status = 'Approved', overrides = {}, includeChargeMappings = true) {
+function mockPurchaseInvoiceVoucher(
+  status = 'Approved',
+  overrides = {},
+  includeChargeMappings = true,
+  includeInventoryMapping = true,
+) {
   const seen = [];
   let insertedLines = 0;
   const insertedLineValues = [];
@@ -112,12 +117,16 @@ function mockPurchaseInvoiceVoucher(status = 'Approved', overrides = {}, include
       if (text.includes('UPDATE purchase_orders') && text.includes('inventory_stock_source')) {
         return { rows: [], rowCount: 1 };
       }
-      if (text.includes('FROM finance_account_mappings mapping')) {
+      if (text.includes('finance_account_mappings mapping') && text.includes('suppliers supplier')) {
+        const supplierAccountFallsBackToPurchaseMapping =
+          text.includes('LEFT JOIN finance_accounts supplier_account')
+          && text.includes('supplier_account.is_active = TRUE')
+          && text.includes('COALESCE(supplier_account.id, mapping.credit_account_id)');
+        if (invoice.supplierAccountId && !supplierAccountFallsBackToPurchaseMapping) {
+          return { rows: [], rowCount: 0 };
+        }
         return {
           rows: [{
-            debitAccountId: 'purchase-account',
-            debitAccountCode: 'INV',
-            debitAccountName: 'Inventory',
             creditAccountId: 'payable-account',
             creditAccountCode: 'AP',
             creditAccountName: 'Accounts Payable',
@@ -126,6 +135,18 @@ function mockPurchaseInvoiceVoucher(status = 'Approved', overrides = {}, include
         };
       }
       if (text.includes('FROM public.account_mappings mapping')) {
+        if (values.length === 3) {
+          return {
+            rows: includeInventoryMapping ? [{
+              mappingId: 4,
+              accountId: 'inventory-account',
+              accountCode: 'INV',
+              accountName: 'Inventory',
+              accountType: 'Assets',
+            }] : [],
+            rowCount: includeInventoryMapping ? 1 : 0,
+          };
+        }
         if (!includeChargeMappings) return { rows: [], rowCount: 0 };
         return {
           rows: [
@@ -220,11 +241,46 @@ test('previews a balanced purchase voucher using the next finance journal number
   assert.equal(voucher.lines[0].accountName, 'Inventory');
   assert.equal(voucher.canPost, true);
   assert.equal(mocked.insertedLines, 0);
-  assert.ok(mocked.seen.some(({ text }) => (
-    text.includes("inventory_mapping.transaction_type = 'Inventory Adjustments'")
-    && text.includes('inventory_mapping.credit_account_id')
-    && text.includes("mapping.transaction_type = 'Purchase'")
-  )));
+  const inventoryMappingQuery = mocked.seen.find(({ text, values }) => (
+    text.includes('FROM public.account_mappings mapping')
+    && text.includes('account_mapping_id = ANY($3::integer[])')
+    && values[2]?.includes(4)
+  ));
+  assert.ok(inventoryMappingQuery);
+  assert.equal(inventoryMappingQuery.values[2][0], 4);
+  assert.equal(
+    mocked.seen.some(({ text }) => text.includes("transaction_type = 'Inventory Adjustments'")),
+    false,
+  );
+});
+
+test('purchase voucher falls back to the active Purchase mapping when supplier account is inactive', async () => {
+  const mocked = mockPurchaseInvoiceVoucher('Approved', {
+    supplierAccountId: 'inactive-supplier-account',
+  });
+
+  const voucher = await finance.getPurchaseInvoiceVoucher(request());
+
+  assert.equal(voucher.lines.at(-1).accountName, 'Accounts Payable');
+  const mappingQuery = mocked.seen.find(({ text }) => (
+    text.includes('finance_account_mappings mapping') && text.includes('suppliers supplier')
+  ));
+  assert.ok(mappingQuery);
+  assert.match(mappingQuery.text, /supplier_account\.is_active = TRUE/);
+  assert.match(mappingQuery.text, /COALESCE\(supplier_account\.id, mapping\.credit_account_id\)/);
+});
+
+test('purchase voucher requires an active Inventory Account mapping', async () => {
+  const mocked = mockPurchaseInvoiceVoucher('Approved', {}, true, false);
+
+  await assert.rejects(
+    finance.getPurchaseInvoiceVoucher(request()),
+    (error) => error.statusCode === 409 && /Inventory Account in Accounts Mapping/.test(error.message),
+  );
+  assert.equal(
+    mocked.seen.some(({ text }) => text.includes('finance_account_mappings mapping')),
+    false,
+  );
 });
 
 test('posting an approved invoice saves its posted finance journal and voucher lines', async () => {
@@ -327,7 +383,9 @@ test('applied invoice charges are included in the inventory debit', async () => 
   );
   assert.equal(voucher.debitTotal, '256000.0000');
   assert.equal(voucher.creditTotal, '256000.0000');
-  assert.equal(mocked.seen.some(({ text }) => text.includes('FROM public.account_mappings mapping')), false);
+  assert.equal(mocked.seen.some(({ text, values }) => (
+    text.includes('FROM public.account_mappings mapping') && Array.isArray(values[1])
+  )), false);
 });
 
 test('non-inventory charges use their mapped debit accounts and keep the inventory total separate', async () => {
@@ -355,7 +413,9 @@ test('non-inventory charges use their mapped debit accounts and keep the invento
   assert.equal(voucher.debitTotal, '256000.0000');
   assert.equal(voucher.creditTotal, '256000.0000');
   const chargeProvision = mocked.seen.find(({ text }) => text.includes('INSERT INTO public.account_mappings'));
-  const chargeMappingLookup = mocked.seen.find(({ text }) => text.includes('FROM public.account_mappings mapping'));
+  const chargeMappingLookup = mocked.seen.find(({ text, values }) => (
+    text.includes('FROM public.account_mappings mapping') && Array.isArray(values[1])
+  ));
   assert.ok(chargeProvision);
   assert.ok(chargeMappingLookup);
   assert.deepEqual(chargeMappingLookup.values[1], [46, 47]);
@@ -383,7 +443,9 @@ test('all unapplied charges post separately using the configured Accounts Mappin
       { accountName: 'Accounts Payable', debit: '0', credit: '256000.0000' },
     ],
   );
-  const chargeMappingLookup = mocked.seen.find(({ text }) => text.includes('FROM public.account_mappings mapping'));
+  const chargeMappingLookup = mocked.seen.find(({ text, values }) => (
+    text.includes('FROM public.account_mappings mapping') && Array.isArray(values[1])
+  ));
   assert.ok(chargeMappingLookup);
   assert.deepEqual(chargeMappingLookup.values[1], [44, 45, 46, 47]);
 });

@@ -401,6 +401,10 @@ test('aging and financial report queries are tenant-scoped and return database t
   const report = await finance.getFinanceReport(request({ report: 'profit-loss' }, { from: '2026-03-01', to: '2026-03-31' }));
   assert.equal(aging[0].total, '15.0000');
   assert.equal(report[0].variance, '20.0000');
+  const agingQuery = calls.find((call) => call.text.includes('FROM invoices WHERE balance > 0'));
+  assert.match(agingQuery.text, /'APPROVED', 'POSTED'/);
+  assert.match(agingQuery.text, /'dueDate'/);
+  assert.match(agingQuery.text, /'balance'/);
   assert.ok(calls.filter((call) => call.values?.[0] === 'org-a').length >= 2);
   assert.ok(calls.filter((call) => !call.text.includes('FROM auth_sessions')).every((call) => call.text.includes('organization_id')));
 });
@@ -613,6 +617,36 @@ test('creating a financial year inserts contiguous monthly periods in one transa
   assert.deepEqual(inserted[0].slice(2, 6), [1, 'Jan 2026', '2026-01-15', '2026-01-31']);
   assert.deepEqual(inserted.at(-1).slice(2, 6), [12, 'Dec 2026', '2026-12-01', '2026-12-31']);
   assert.equal(events.at(-1), 'COMMIT');
+});
+
+test('listing financial years returns date-only values without timezone conversion', async () => {
+  let fiscalYearQuery = '';
+  pool.query = async (sql) => {
+    const text = typeof sql === 'string' ? sql : sql.text;
+    if (text.includes('FROM auth_sessions')) return { rows: [{}], rowCount: 1 };
+    if (text.includes('FROM finance_periods')) {
+      fiscalYearQuery = text;
+      return {
+        rows: [{
+          fiscalYear: 'FY2026-27',
+          startDate: '2026-11-01',
+          endDate: '2027-10-31',
+          periodCount: 12,
+          status: 'Open',
+          periods: [],
+        }],
+        rowCount: 1,
+      };
+    }
+    throw new Error(`Unexpected fiscal year query: ${text}`);
+  };
+
+  const years = await finance.listFiscalYears(request());
+
+  assert.match(fiscalYearQuery, /MIN\(start_date\)::text AS "startDate"/);
+  assert.match(fiscalYearQuery, /MAX\(end_date\)::text AS "endDate"/);
+  assert.equal(years[0].startDate, '2026-11-01');
+  assert.equal(years[0].endDate, '2027-10-31');
 });
 
 test('financial year creation rejects duplicates and rolls back without inserting periods', async () => {

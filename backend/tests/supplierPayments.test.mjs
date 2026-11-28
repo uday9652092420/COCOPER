@@ -892,6 +892,63 @@ test('customer invoice payments show outstanding and post a receipt journal', as
   }
 });
 
+test('allows cumulative customer payments above current invoices and carries the credit forward', async () => {
+  const api = await startSupplierPaymentApi();
+  const posting = configurePaymentApprovalClient();
+  try {
+    const saved = await fetch(api.baseUrl, {
+      method: 'POST',
+      headers: headers(orgAToken, 'org-a'),
+      body: JSON.stringify({
+        ...createPayload('customer-credit-1', 'SP-18', 'org-a'),
+        partyType: 'Customer',
+        customerId: 'customer-a',
+        supplierId: null,
+        invoiceMode: 'Cumulative',
+        amount: 50000,
+      }),
+    });
+    assert.equal(saved.status, 201);
+    assert.equal((await saved.json()).data.invoiceMode, 'Cumulative');
+
+    const approved = await fetch(`${api.baseUrl}/customer-credit-1/approve`, {
+      method: 'POST',
+      headers: headers(orgAToken, 'org-a'),
+    });
+    assert.equal(approved.status, 200);
+    assert.deepEqual(
+      posting.journalLines.map((line) => ({ accountId: line[3], debit: line[7], credit: line[8] })),
+      [
+        { accountId: 'receivable-ledger', debit: '0', credit: '50000.0000' },
+        { accountId: 'cash-ledger', debit: '50000.0000', credit: '0' },
+      ],
+    );
+
+    customerSales = [{
+      id: 'future-sale',
+      invoiceNo: 'DS-03',
+      date: '2026-10-28',
+      total: 20000,
+      customerId: 'customer-a',
+      organizationId: 'org-a',
+      approved: true,
+    }];
+    const balances = await fetch(`${api.baseUrl}/customer-invoices/customer-a`, {
+      headers: headers(orgAToken, 'org-a'),
+    });
+    assert.deepEqual((await balances.json()).data, [{
+      id: 'future-sale',
+      invoiceNo: 'DS-03',
+      date: '2026-10-28',
+      total: 20000,
+      paid: 20000,
+      outstanding: 0,
+    }]);
+  } finally {
+    await api.close();
+  }
+});
+
 test('customer invoice balances ignore unapproved receipts and payments', async () => {
   const api = await startSupplierPaymentApi();
   customerSales = [{

@@ -51,7 +51,6 @@ import {
   SI_SPINNER_MD,
 } from '../../styles/salesInvoiceUiStyles'
 import { REPORT_FIELD_CLASS } from './ReportPageHeader'
-import { formatDateDDMMYYYY } from '@/utils/dateFormat'
 
 const TRIAL_BALANCE_PAGE_SIZE = 50
 
@@ -234,11 +233,7 @@ export default function TrialBalanceReport() {
           return
         }
         const settings = await getOrgSettings(orgId)
-        if (mounted && settings?.baseCurrency) {
-          setBaseCurrency('INR')
-        } else if (mounted) {
-          setBaseCurrency('INR')
-        }
+        if (mounted) setBaseCurrency(settings?.baseCurrency?.trim() || 'INR')
 
         // Fetch logo from org settings
         const settingsWithLogo = settings as any
@@ -353,12 +348,13 @@ export default function TrialBalanceReport() {
           
           // Calculate totals from actual row data to ensure accuracy
           // Period totals (from date_from to date_to)
-          const calculatedTotalDebit = data.data.reduce((sum, row) => sum + row.debit, 0)
-          const calculatedTotalCredit = data.data.reduce((sum, row) => sum + row.credit, 0)
+          const accountRows = data.data.filter((row) => row.sub_type === 'Account')
+          const calculatedTotalDebit = accountRows.reduce((sum, row) => sum + row.debit, 0)
+          const calculatedTotalCredit = accountRows.reduce((sum, row) => sum + row.credit, 0)
           
           // Opening totals (from fiscal year start to date_from - 1 day)
-          const calculatedTotalOpeningDebit = data.data.reduce((sum, row) => sum + (row.opening_balance && row.opening_balance > 0 ? row.opening_balance : 0), 0)
-          const calculatedTotalOpeningCredit = data.data.reduce((sum, row) => sum + (row.opening_balance && row.opening_balance < 0 ? Math.abs(row.opening_balance) : 0), 0)
+          const calculatedTotalOpeningDebit = accountRows.reduce((sum, row) => sum + (row.opening_balance > 0 ? row.opening_balance : 0), 0)
+          const calculatedTotalOpeningCredit = accountRows.reduce((sum, row) => sum + (row.opening_balance < 0 ? Math.abs(row.opening_balance) : 0), 0)
           
           setTotalDebit(calculatedTotalDebit)
           setTotalCredit(calculatedTotalCredit)
@@ -433,8 +429,8 @@ export default function TrialBalanceReport() {
       const reportData = trialBalanceData.map((row) => ({
         [columnAccountCode]: row.account_code,
         [columnAccountName]: row.account_name,
-        [columnOpeningDebit]: row.sub_type === 'Account' && row.opening_balance && row.opening_balance > 0 ? row.opening_balance : '',
-        [columnOpeningCredit]: row.sub_type === 'Account' && row.opening_balance && row.opening_balance < 0 ? Math.abs(row.opening_balance) : '',
+        [columnOpeningDebit]: row.sub_type === 'Account' && row.opening_balance > 0 ? row.opening_balance : '',
+        [columnOpeningCredit]: row.sub_type === 'Account' && row.opening_balance < 0 ? Math.abs(row.opening_balance) : '',
         [columnDebit]: row.sub_type === 'Account' && row.debit > 0 ? row.debit : '',
         [columnCredit]: row.sub_type === 'Account' && row.credit > 0 ? row.credit : ''
       }))
@@ -699,11 +695,11 @@ export default function TrialBalanceReport() {
                     </TableCell>
                     {/* Opening balance - positive goes to Opening Debit */}
                     <TableCell className="text-right font-mono tabular-nums">
-                      {row.sub_type === 'Account' && row.opening_balance && row.opening_balance > 0 ? formatBalance(row.opening_balance) : ''}
+                      {row.sub_type === 'Account' && row.opening_balance > 0 ? formatBalance(row.opening_balance) : ''}
                     </TableCell>
                     {/* Opening balance - negative goes to Opening Credit (as absolute) */}
                     <TableCell className="text-right font-mono tabular-nums">
-                      {row.sub_type === 'Account' && row.opening_balance && row.opening_balance < 0 ? formatBalance(Math.abs(row.opening_balance)) : ''}
+                      {row.sub_type === 'Account' && row.opening_balance < 0 ? formatBalance(Math.abs(row.opening_balance)) : ''}
                     </TableCell>
                     {/* Period debit activity */}
                     <TableCell className="text-right font-mono tabular-nums">
@@ -823,7 +819,7 @@ export default function TrialBalanceReport() {
               {/* Header Section */}
               <div className="mb-8 pb-6 border-b-2 border-slate-300">
                 <h1 className="text-2xl font-bold text-slate-900 mb-1 text-center">{getResource('pdfReportTitle', 'Trial Balance Report')}</h1>
-                <p className="text-slate-500 text-sm text-center uppercase tracking-widest mb-3">{getResource('pdfAsOf', 'As of')}: {formatDateDDMMYYYY(new Date())}</p>
+                <p className="text-slate-500 text-sm text-center uppercase tracking-widest mb-3">{getResource('pdfAsOf', 'As of')}: {getReportDate()}</p>
                 <p className="text-center text-sm">
                   <strong>{getResource('pdfStatus', 'Status')}:</strong> {' '}
                   {isBalanced ? (
@@ -862,10 +858,10 @@ export default function TrialBalanceReport() {
                         {row.account_name}
                       </td>
                       <td className="border border-slate-300 px-3 py-2 text-right font-mono text-slate-700">
-                        {row.sub_type === 'Account' && row.opening_balance && row.opening_balance > 0 ? formatBalance(row.opening_balance) : ''}
+                        {row.sub_type === 'Account' && row.opening_balance > 0 ? formatBalance(row.opening_balance) : ''}
                       </td>
                       <td className="border border-slate-300 px-3 py-2 text-right font-mono text-slate-700">
-                        {row.sub_type === 'Account' && row.opening_balance && row.opening_balance < 0 ? formatBalance(Math.abs(row.opening_balance)) : ''}
+                        {row.sub_type === 'Account' && row.opening_balance < 0 ? formatBalance(Math.abs(row.opening_balance)) : ''}
                       </td>
                       <td className="border border-slate-300 px-3 py-2 text-right font-mono text-slate-700">
                         {row.sub_type === 'Account' && row.debit > 0 ? formatBalance(row.debit) : ''}
@@ -896,7 +892,7 @@ export default function TrialBalanceReport() {
 
               {/* Footer */}
               <div className="mt-6 pt-4 border-t text-center text-xs text-slate-500">
-                <p>{getResource('reportGeneratedBy', 'Report Generated By')}: Gulf ERP Pro • {new Date().toLocaleString(language === 'ar' ? 'ar-SA' : 'en-US')}</p>
+                <p>{getResource('reportGeneratedBy', 'Generated by COCOPER')} • {new Date().toLocaleString(language === 'ar' ? 'ar-SA' : 'en-US')}</p>
               </div>
             </div>
 

@@ -81,12 +81,10 @@ export async function getTrialBalance(
   )
   const visibleRows = hierarchy.filter(({ account, kind }) => {
     if (filters?.level === 'group') {
-      return kind === 'group' || (kind === 'account' && !account.parentId)
+      return kind === 'group' || kind === 'account'
     }
     if (filters?.level === 'subgroup') {
-      const parent = response.data.find((candidate) => candidate.accountId === account.parentId)
-      return kind === 'subgroup' ||
-        (kind === 'account' && (!account.parentId || parent?.subType === 'Group'))
+      return kind === 'group' || kind === 'subgroup' || kind === 'account'
     }
     return kind === 'account'
   })
@@ -100,7 +98,9 @@ export async function getTrialBalance(
       account_type: account.accountType,
       sub_type: kind === 'group' ? 'Group' : kind === 'subgroup' ? 'Sub Group' : 'Account',
       parent_id: account.parentId ?? null,
-      hierarchy_depth: depth,
+      hierarchy_depth: filters?.level === 'group' && kind === 'account'
+        ? Math.max(depth - 1, 0)
+        : depth,
       opening_debit: Math.max(openingBalance, 0),
       opening_credit: Math.max(-openingBalance, 0),
       opening_balance: openingBalance,
@@ -109,8 +109,9 @@ export async function getTrialBalance(
       balance: value.debit - value.credit,
     }
   })
-  const totalDebit = entries.reduce((sum, row) => sum + row.debit, 0)
-  const totalCredit = entries.reduce((sum, row) => sum + row.credit, 0)
+  const accountEntries = entries.filter((row) => row.sub_type === 'Account')
+  const totalDebit = accountEntries.reduce((sum, row) => sum + row.debit, 0)
+  const totalCredit = accountEntries.reduce((sum, row) => sum + row.credit, 0)
 
   return {
     success: true,

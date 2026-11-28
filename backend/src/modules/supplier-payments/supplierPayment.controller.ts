@@ -253,12 +253,9 @@ async function validateCustomerInvoicePayment(
   amount: number,
   excludePaymentId?: string,
 ): Promise<void> {
-  if (invoiceMode === 'Advance') {
-    if (customerInvoiceId) throw new AppError('Advance payments cannot be linked to an invoice.', 400);
-    return;
-  }
+  if (invoiceMode !== 'Invoice by Invoice') return;
 
-  if (invoiceMode === 'Invoice by Invoice' && !customerInvoiceId) {
+  if (!customerInvoiceId) {
     throw new AppError('Select a customer invoice for Invoice by Invoice mode.', 400);
   }
 
@@ -272,12 +269,11 @@ async function validateCustomerInvoicePayment(
       false,
       true,
     );
-    const outstanding = invoiceMode === 'Invoice by Invoice'
-      ? Number(invoices.find((invoice) => invoice.id === customerInvoiceId)?.outstanding ?? 0)
-      : invoices.reduce((sum, invoice) => sum + Number(invoice.outstanding), 0);
-    if (invoiceMode === 'Invoice by Invoice' && !invoices.some((invoice) => invoice.id === customerInvoiceId)) {
+    const invoice = invoices.find((item) => item.id === customerInvoiceId);
+    if (!invoice) {
       throw new AppError('The selected customer invoice was not found or is not posted.', 404);
     }
+    const outstanding = invoice.outstanding;
     if (outstanding <= 0) {
       throw new AppError('The customer has no outstanding invoice balance for this payment mode.', 409);
     }
@@ -435,7 +431,7 @@ async function approvePaymentAndPostJournal(input: {
     const paymentMode = normalizePaymentMode(payment.paymentMode);
     const partyId = partyType === 'Customer' ? payment.customerId : payment.supplierId;
     if (!partyId) throw new AppError(`${partyType} is required before approval.`, 409);
-    if (partyType === 'Customer') {
+    if (partyType === 'Customer' && payment.invoiceMode === 'Invoice by Invoice') {
       const customerInvoices = await getCustomerInvoiceBalances(
         client,
         input.organizationId,
@@ -444,17 +440,10 @@ async function approvePaymentAndPostJournal(input: {
         true,
         true,
       );
-      if (payment.invoiceMode === 'Invoice by Invoice') {
-        const invoice = customerInvoices.find((item) => item.id === payment.customerInvoiceId);
-        if (!invoice) throw new AppError('The selected customer invoice was not found or is not posted.', 409);
-        if (decimalToUnits(payment.amount ?? '0') > decimalToUnits(invoice.outstanding)) {
-          throw new AppError('Payment amount exceeds the outstanding customer invoice balance.', 409);
-        }
-      } else if (payment.invoiceMode === 'Cumulative') {
-        const outstanding = customerInvoices.reduce((sum, item) => sum + decimalToUnits(item.outstanding), 0n);
-        if (decimalToUnits(payment.amount ?? '0') > outstanding) {
-          throw new AppError('Payment amount exceeds the outstanding customer invoice balance.', 409);
-        }
+      const invoice = customerInvoices.find((item) => item.id === payment.customerInvoiceId);
+      if (!invoice) throw new AppError('The selected customer invoice was not found or is not posted.', 409);
+      if (decimalToUnits(payment.amount ?? '0') > decimalToUnits(invoice.outstanding)) {
+        throw new AppError('Payment amount exceeds the outstanding customer invoice balance.', 409);
       }
     }
     if (!payment.bankAccountId) {

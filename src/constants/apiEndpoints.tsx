@@ -908,8 +908,6 @@ export const AP_ENDPOINTS = {
     AGING_INVOICES: '/api/ap/aging-report/invoices',
     AGING_INVOICE_DETAIL: (ledgerId: string) =>
       `/api/ap/aging-report/invoices/${encodeURIComponent(ledgerId)}`,
-    /** Open AP balance by invoice month (6 months); uses purchase_invoice + supplier_ledger */
-    PAYABLES_TREND: '/api/ap/aging-report/payables-trend',
   },
 }
 

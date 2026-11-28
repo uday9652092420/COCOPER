@@ -899,34 +899,55 @@ async function buildPurchaseInvoiceVoucherPreview(
     throw new AppError('Purchase invoice charges exceed the purchase invoice total.', 409);
   }
 
-  const { rows: mappings } = await client.query(
-    `SELECT inventory.id AS "debitAccountId", inventory.code AS "debitAccountCode",
-            inventory.name AS "debitAccountName", credit.id AS "creditAccountId",
-            credit.code AS "creditAccountCode", credit.name AS "creditAccountName"
-     FROM finance_account_mappings mapping
-     JOIN finance_account_mappings inventory_mapping
-       ON inventory_mapping.organization_id = mapping.organization_id
-      AND inventory_mapping.transaction_type = 'Inventory Adjustments'
-     JOIN finance_accounts inventory
-       ON inventory.id = inventory_mapping.credit_account_id
-      AND inventory.organization_id = inventory_mapping.organization_id
-     LEFT JOIN suppliers supplier
-       ON supplier.id = $2 AND supplier.organization_id = mapping.organization_id
-     JOIN finance_accounts credit
-       ON credit.id = COALESCE(supplier.account_id, mapping.credit_account_id)
-      AND credit.organization_id = mapping.organization_id
-     WHERE mapping.organization_id = $1 AND mapping.transaction_type = 'Purchase'
-       AND inventory.is_active = TRUE AND credit.is_active = TRUE
-     LIMIT 1`,
-    [scope.organizationId, invoice.supplierId],
+  const mappedInventoryAccounts = await getBusinessUnitMappedAccounts(
+    client,
+    scope.organizationId,
+    [4],
   );
-  const mapping = mappings[0];
-  if (!mapping) {
+  const inventoryAccount = mappedInventoryAccounts.get(4);
+  if (!inventoryAccount || inventoryAccount.accountType !== 'Assets') {
     throw new AppError(
-      'Configure active Purchase and Inventory Adjustments accounts before posting this invoice.',
+      'Select an active Inventory Account in Accounts Mapping before posting this invoice.',
       409,
     );
   }
+
+  const { rows: purchaseAccounts } = await client.query(
+    `SELECT credit.id AS "creditAccountId",
+            credit.code AS "creditAccountCode", credit.name AS "creditAccountName"
+     FROM suppliers supplier
+     LEFT JOIN finance_account_mappings mapping
+       ON mapping.organization_id = $1
+      AND mapping.transaction_type = 'Purchase'
+     LEFT JOIN finance_accounts supplier_account
+       ON supplier_account.id = supplier.account_id
+      AND supplier_account.organization_id = $1
+      AND supplier_account.account_type = 'Liabilities'
+      AND supplier_account.is_active = TRUE
+     JOIN finance_accounts credit
+       ON credit.id = COALESCE(supplier_account.id, mapping.credit_account_id)
+      AND credit.organization_id = $1
+      AND credit.account_type = 'Liabilities'
+     WHERE supplier.id = $2 AND supplier.organization_id = $1
+       AND credit.is_active = TRUE
+     LIMIT 1`,
+    [scope.organizationId, invoice.supplierId],
+  );
+  const purchaseAccount = purchaseAccounts[0];
+  if (!purchaseAccount) {
+    throw new AppError(
+      'Configure an active Accounts Payable account for this supplier or Purchase mapping before posting this invoice.',
+      409,
+    );
+  }
+  const mapping = {
+    debitAccountId: inventoryAccount.accountId,
+    debitAccountCode: inventoryAccount.accountCode,
+    debitAccountName: inventoryAccount.accountName,
+    creditAccountId: purchaseAccount.creditAccountId,
+    creditAccountCode: purchaseAccount.creditAccountCode,
+    creditAccountName: purchaseAccount.creditAccountName,
+  };
 
   const chargeAccounts = new Map<number, { accountId: string; accountCode: string; accountName: string }>();
   if (nonInventoryCharges.length > 0) {
@@ -1247,11 +1268,16 @@ async function getDirectSaleVoucherSource(
   return rows[0] ?? null;
 }
 
-async function getDirectSaleMappedAccounts(
+async function getBusinessUnitMappedAccounts(
   client: PoolClient,
   organizationId: string,
   mappingIds: number[],
-): Promise<Map<number, { accountId: string; accountCode: string; accountName: string }>> {
+): Promise<Map<number, {
+  accountId: string;
+  accountCode: string;
+  accountName: string;
+  accountType: string;
+}>> {
   const { rows: businessUnits } = await client.query(
     `SELECT id
      FROM public.business_units
@@ -1261,13 +1287,13 @@ async function getDirectSaleMappedAccounts(
     [organizationId],
   );
   if (!businessUnits[0]?.id) {
-    throw new AppError('A Business Unit is required to resolve Direct Sales accounts.', 409);
+    throw new AppError('A Business Unit is required to resolve account mappings.', 409);
   }
 
   const { rows: mappedAccounts } = await client.query(
     `SELECT mapping.account_mapping_id AS "mappingId",
             account.id AS "accountId", account.code AS "accountCode",
-            account.name AS "accountName"
+            account.name AS "accountName", account.account_type AS "accountType"
      FROM public.account_mappings mapping
      JOIN public.business_units business_unit
        ON business_unit.id = mapping.business_unit_id
@@ -1360,7 +1386,7 @@ async function buildDirectSaleVoucherPreview(
   const loadingIsNotBilled = !sale.applyLoadingChargesToCustomer && loadingUnits > 0n;
   const mappingIds = [7, 2, 4];
   if (loadingIsNotBilled) mappingIds.push(44);
-  const accountsByMappingId = await getDirectSaleMappedAccounts(
+  const accountsByMappingId = await getBusinessUnitMappedAccounts(
     client,
     scope.organizationId,
     mappingIds,
@@ -1502,7 +1528,7 @@ async function getSavedDirectSaleVoucher(
     }),
     { debit: 0n, credit: 0n },
   );
-  const mappedAccounts = await getDirectSaleMappedAccounts(client, organizationId, [2, 4]);
+  const mappedAccounts = await getBusinessUnitMappedAccounts(client, organizationId, [2, 4]);
   const displayLines = [...storedLines];
   const costOfGoodsAccount = mappedAccounts.get(2);
   const inventoryAccount = mappedAccounts.get(4);
@@ -2182,7 +2208,8 @@ export async function getAgingReport(req: Request) {
                 pi.invoice_no AS reference
          FROM purchase_invoices pi LEFT JOIN suppliers s
            ON s.id = pi.supplier_id AND s.organization_id = pi.organization_id
-         WHERE pi.organization_id = $1 AND COALESCE(pi.status, 'Approved') = 'Approved'
+         WHERE pi.organization_id = $1
+           AND UPPER(COALESCE(pi.status::text, 'APPROVED')) IN ('APPROVED', 'POSTED')
            AND ($3::text[] IS NULL OR pi.branch_id = ANY($3))
        )
        SELECT party_id AS "partyId", party_name AS "partyName",
@@ -2191,7 +2218,9 @@ export async function getAgingReport(req: Request) {
          SUM(CASE WHEN $2::date - due_date BETWEEN 31 AND 60 THEN balance ELSE 0 END)::text AS "days31To60",
          SUM(CASE WHEN $2::date - due_date BETWEEN 61 AND 90 THEN balance ELSE 0 END)::text AS "days61To90",
          SUM(CASE WHEN $2::date - due_date > 90 THEN balance ELSE 0 END)::text AS "daysOver90",
-         SUM(balance)::text AS total, json_agg(json_build_object('id', id, 'reference', reference, 'dueDate', due_date, 'balance', balance) ORDER BY due_date)
+         SUM(balance)::text AS total,
+         json_agg(json_build_object('id', id, 'reference', reference, 'dueDate', due_date, 'balance', balance)
+           ORDER BY due_date)
            FILTER (WHERE balance > 0) AS invoices
        FROM invoices WHERE balance > 0 GROUP BY party_id, party_name ORDER BY party_name`,
       [organizationId, asOf, branchIds],
@@ -2808,8 +2837,8 @@ export async function listPeriods(req: Request) {
 export async function listFiscalYears(req: Request) {
   const { organizationId } = await getScope(req);
   const { rows } = await pool.query(
-    `SELECT fiscal_year AS "fiscalYear", MIN(start_date) AS "startDate",
-            MAX(end_date) AS "endDate", COUNT(*)::int AS "periodCount",
+    `SELECT fiscal_year AS "fiscalYear", MIN(start_date)::text AS "startDate",
+            MAX(end_date)::text AS "endDate", COUNT(*)::int AS "periodCount",
             CASE WHEN BOOL_AND(status = 'Closed') THEN 'Closed' ELSE 'Open' END AS status,
             json_agg(json_build_object(
               'id', id, 'periodNumber', period_number, 'periodName', period_name,

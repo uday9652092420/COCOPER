@@ -1020,7 +1020,6 @@ const SupplierPaymentPage: React.FC = () => {
                   >
                     <option value="Invoice by Invoice">{t('Invoice by Invoice')}</option>
                     <option value="Cumulative">{t('Cumulative')}</option>
-                    <option value="Advance">{t('Advance')}</option>
                   </select>
                   {watchedPartyType === 'Supplier' && watchedInvoiceMode === 'Cumulative' && cumulativeSupplierSummary ? (
                     <p className="mt-1 text-[11px] text-slate-600">

@@ -157,7 +157,7 @@ export default function App() {
           <Route path="finance/reports/balance-sheet" element={<PermissionGuard module="finance-reports"><MigratedBalanceSheetReport /></PermissionGuard>} />
           <Route path="finance/reports/tax-summary" element={<PermissionGuard module="finance-reports"><MigratedTaxSummaryReport /></PermissionGuard>} />
           <Route path="finance/reports/profitability-analysis" element={<PermissionGuard module="finance-reports"><MigratedProfitabilityAnalysisReport /></PermissionGuard>} />
-          <Route path="reports/ap-aging" element={<PermissionGuard module="supplier-statement"><AccountsPayableDashboardPage /></PermissionGuard>} />
+          <Route path="reports/ap-aging" element={<PermissionGuard module="finance-reports"><AccountsPayableDashboardPage /></PermissionGuard>} />
           <Route path="reports/ar-aging" element={<PermissionGuard module="customer-statement"><ARAgingReportPage /></PermissionGuard>} />
 
           {/* Reports */}

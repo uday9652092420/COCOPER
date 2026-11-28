@@ -23,8 +23,7 @@ interface SupplierStatementRow {
   voucher: string
   description: string
   createdAt?: string
-  purchaseInvoiceId?: string
-  type: 'purchase' | 'payment'
+  type: 'purchase' | 'payment' | 'opening'
   purchase: number
   payment: number
   balance: number
@@ -42,12 +41,6 @@ function statementDateValue(value: string): number {
 function transactionTimestamp(value?: string): number {
   const timestamp = value ? new Date(value).getTime() : 0
   return Number.isNaN(timestamp) ? Number.MAX_SAFE_INTEGER : timestamp
-}
-
-function recordCreationTimestamp(value: string): number {
-  const timestampMatch = value.match(/(?:^|-)\d{12,}$/)?.[0].replace(/^-/, '')
-  const timestamp = timestampMatch ? Number(timestampMatch) : Number.NaN
-  return Number.isFinite(timestamp) ? timestamp : Number.MAX_SAFE_INTEGER
 }
 
 function escapeHtml(value: unknown): string {
@@ -162,7 +155,10 @@ const SupplierStatementPage: React.FC = () => {
     if (!supplierId) return []
 
     const purchaseRows = purchaseInvoices
-      .filter((invoice) => invoice.supplierId === supplierId)
+      .filter((invoice) => (
+        invoice.supplierId === supplierId
+        && (invoice.status === 'Approved' || invoice.status === 'Posted')
+      ))
       .map((invoice) => ({
         id: invoice.id,
         date: invoice.invoiceDate,
@@ -175,52 +171,58 @@ const SupplierStatementPage: React.FC = () => {
       }))
 
     const paymentRows = supplierPayments
-      .filter((payment) => payment.supplierId === supplierId)
+      .filter((payment) => payment.supplierId === supplierId && payment.partyType !== 'Customer' && payment.approved === true)
       .map((payment) => ({
         id: payment.id,
         date: payment.date,
         voucher: payment.paymentNumber,
         description: payment.remarks || t('Supplier Payment'),
         createdAt: payment.createdAt,
-        purchaseInvoiceId: payment.purchaseInvoiceId ?? undefined,
         type: 'payment' as const,
         purchase: 0,
         payment: Number(payment.amount ?? 0),
       }))
 
     const combined = [...purchaseRows, ...paymentRows]
-      .filter((row) => {
-        const date = statementDateValue(row.date)
-        const from = fromDate ? statementDateValue(fromDate) : 0
-        const to = toDate ? statementDateValue(toDate) + 86400000 - 1 : Number.MAX_SAFE_INTEGER
-        return date >= from && date <= to
-      })
       .sort((first, second) => {
-        const firstInvoice = first.type === 'purchase'
-          ? first
-          : purchaseRows.find((row) => row.id === first.purchaseInvoiceId)
-        const secondInvoice = second.type === 'purchase'
-          ? second
-          : purchaseRows.find((row) => row.id === second.purchaseInvoiceId)
-        const firstAnchor = firstInvoice ?? first
-        const secondAnchor = secondInvoice ?? second
-        const dateDifference = statementDateValue(firstAnchor.date) - statementDateValue(secondAnchor.date)
+        const dateDifference = statementDateValue(first.date) - statementDateValue(second.date)
         if (dateDifference !== 0) return dateDifference
-        const timestampDifference = transactionTimestamp(firstAnchor.createdAt) - transactionTimestamp(secondAnchor.createdAt)
+        const timestampDifference = transactionTimestamp(first.createdAt) - transactionTimestamp(second.createdAt)
         if (timestampDifference !== 0) return timestampDifference
-        const recordCreationDifference = recordCreationTimestamp(firstAnchor.id) - recordCreationTimestamp(secondAnchor.id)
-        if (recordCreationDifference !== 0) return recordCreationDifference
-        if (firstAnchor.id === secondAnchor.id && first.type !== second.type) {
-          return first.type === 'purchase' ? -1 : 1
-        }
+        if (first.type !== second.type) return first.type === 'purchase' ? -1 : 1
         return first.voucher.localeCompare(second.voucher, undefined, { numeric: true })
       })
 
     let balance = 0
-    return combined.map((row) => {
+    const datedRows = combined.map((row) => {
       balance += row.purchase - row.payment
       return { ...row, balance }
     })
+
+    const from = fromDate ? statementDateValue(fromDate) : 0
+    const to = toDate ? statementDateValue(toDate) + 86400000 - 1 : Number.MAX_SAFE_INTEGER
+    const periodRows = datedRows.filter((row) => {
+      const date = statementDateValue(row.date)
+      return date >= from && date <= to
+    })
+    if (!fromDate) return periodRows
+
+    const openingBalance = datedRows
+      .filter((row) => statementDateValue(row.date) < from)
+      .at(-1)?.balance ?? 0
+    return [
+      {
+        id: `opening-${supplierId}-${fromDate}`,
+        date: fromDate,
+        voucher: '',
+        description: t('Opening Balance'),
+        type: 'opening' as const,
+        purchase: 0,
+        payment: 0,
+        balance: openingBalance,
+      },
+      ...periodRows,
+    ]
   }, [fromDate, purchaseInvoices, supplierId, supplierPayments, toDate, t])
 
   useEffect(() => {
@@ -240,7 +242,9 @@ const SupplierStatementPage: React.FC = () => {
   const supplier = supplierOptions.find((item) => item.id === supplierId)
   const supplierLabel = supplier?.name ?? ''
   const supplierOutstandingInvoices = purchaseInvoices.filter((invoice) =>
-    invoice.supplierId === supplierId && Number(invoice.outstandingAmount ?? 0) > 0,
+    invoice.supplierId === supplierId
+      && (invoice.status === 'Approved' || invoice.status === 'Posted')
+      && Number(invoice.outstandingAmount ?? 0) > 0,
   )
   const outstandingInvoiceCount = supplierOutstandingInvoices.length
   const outstandingBalance = supplierOutstandingInvoices.reduce(
@@ -437,7 +441,7 @@ const SupplierStatementPage: React.FC = () => {
                 {!paginatedRows.length ? (
                   <tr>
                     <td colSpan={columns.length} className="h-48 px-4 text-center text-sm text-slate-500">
-                      {supplierId ? t('No journal entries found for this supplier.') : t('Please select a supplier to view journal entries')}
+                      {supplierId ? t('No transactions found for this supplier.') : t('Please select a supplier to view ledger transactions')}
                     </td>
                   </tr>
                 ) : null}

@@ -143,3 +143,28 @@ test('legacy supplier-payment read permission remains valid for AP payments only
   assert.equal(passed, true);
   assert.ok(queriedPermissions.includes('supplier-payment.read'));
 });
+
+test('supplier statement read permission grants read access to ledger source transactions', async () => {
+  const grantedPermissions = new Set(['supplier-statement.read']);
+  const checks = [
+    requireModulePermission('purchase-invoice', 'read', ['supplier-statement']),
+    requireModulePermission('supplier-payment', 'read', ['supplier-statement']),
+  ];
+
+  pool.query = async (sql, values) => {
+    const text = typeof sql === 'string' ? sql : sql.text;
+    if (text.includes('FROM auth_sessions')) return { rows: [{}], rowCount: 1 };
+    const hasPermission = values[1].some((permission) => grantedPermissions.has(permission));
+    return { rows: hasPermission ? [{}] : [], rowCount: hasPermission ? 1 : 0 };
+  };
+
+  for (const checkPermission of checks) {
+    let passed = false;
+    await checkPermission(
+      { header: (name) => name.toLowerCase() === 'authorization' ? `Bearer ${userToken}` : undefined },
+      {},
+      () => { passed = true; },
+    );
+    assert.equal(passed, true);
+  }
+});

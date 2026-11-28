@@ -12,7 +12,7 @@ export type Item = {
   branch_wise_stock?: number;
 };
 
-export type ItemCreateDTO = Omit<Item, "id" | "created_at"> & {
+export type ItemCreateDTO = Omit<Item, "id"> & {
   id?: string;
 };
 

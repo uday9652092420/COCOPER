@@ -17,7 +17,7 @@ import {
 
 const router = express.Router();
 
-router.get("/", requireModulePermission("purchase-invoice", "read"), listPurchaseInvoicesHandler);
+router.get("/", requireModulePermission("purchase-invoice", "read", ["supplier-statement"]), listPurchaseInvoicesHandler);
 router.get("/:id/voucher", requireModulePermission("purchase-invoice", "read"), getPurchaseInvoiceVoucherHandler);
 router.get("/:id", requireModulePermission("purchase-invoice", "read"), getPurchaseInvoiceHandler);
 router.post("/", requireModulePermission("purchase-invoice", "create"), createPurchaseInvoiceHandler);

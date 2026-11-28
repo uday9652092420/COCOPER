@@ -13,6 +13,14 @@ export interface ItemResponse {
     branch_wise_stock?: number;
 }
 
+function getLocalDateOnly(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 /**
  * Create Item
  */
@@ -31,7 +39,7 @@ export async function createItem(payload: {
       "Content-Type": "application/json",
       ...getOrgHeader(),
     },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...payload, created_at: getLocalDateOnly() }),
   });
 
   const data = await response.json();

@@ -29,12 +29,35 @@ export async function createItemRepo(
     throw new Error("Organization is required to create an item");
   }
 
-  const id = payload.id || `IT-${Date.now()}`;
+  const createdAt = new Date();
+  const id = payload.id || `IT-${createdAt.getTime()}`;
 
   const itemCode =
     payload.code && payload.code.trim() !== ""
       ? payload.code
       : await getNextItemCodeRepo(payload.organization_id);
+
+  let createdAtDate = payload.created_at;
+  if (!createdAtDate) {
+    const { rows: organizationRows } = await pool.query(
+      `SELECT COALESCE(NULLIF(timezone, ''), 'Asia/Kolkata') AS timezone
+       FROM organization_details
+       WHERE organization_id = $1`,
+      [payload.organization_id],
+    );
+    const timeZone = organizationRows[0]?.timezone ?? "Asia/Kolkata";
+    const dateParts = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(createdAt);
+    createdAtDate = [
+      dateParts.find((part) => part.type === "year")?.value,
+      dateParts.find((part) => part.type === "month")?.value,
+      dateParts.find((part) => part.type === "day")?.value,
+    ].join("-");
+  }
 
   const values = [
     id,
@@ -46,6 +69,7 @@ export async function createItemRepo(
     payload.status ?? "Active",
     payload.organization_id ?? null,
     payload.branch_wise_stock ?? 0,
+    createdAtDate,
   ];
 
   const { rows } = await pool.query(
@@ -74,7 +98,7 @@ export async function createItemRepo(
       $7,
       $8,
       $9,
-      CURRENT_DATE
+      $10::date
     )
     RETURNING
       id,
@@ -87,7 +111,7 @@ export async function createItemRepo(
       organization_id,
       branch_id,
       branch_wise_stock,
-      created_at
+      created_at::text AS created_at
     `,
     values
   );
@@ -112,7 +136,7 @@ export async function listItemsRepo(organizationId: string): Promise<Item[]> {
       organization_id,
       branch_id,
       branch_wise_stock,
-      created_at
+      created_at::text AS created_at
     FROM items
     WHERE organization_id = $1
     ORDER BY created_at DESC
@@ -143,7 +167,7 @@ export async function getItemByIdRepo(
       organization_id,
       branch_id,
       branch_wise_stock,
-      created_at
+      created_at::text AS created_at
     FROM items
     WHERE id=$1 AND organization_id=$2
     `,
@@ -184,7 +208,7 @@ export async function updateItemRepo(
       organization_id,
       branch_id,
       branch_wise_stock,
-      created_at
+      created_at::text AS created_at
     `,
     [
       id,

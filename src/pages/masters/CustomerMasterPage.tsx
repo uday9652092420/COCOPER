@@ -338,32 +338,6 @@ useEffect(() => {
       label: t('Created Date'),
       render: (row) => formatDate(row.createdAt),
     },
-    {
-      key: 'actions',
-      label: t('Actions'),
-      render: (row: Customer) => (
-        <div className='flex gap-2'>
-          {can('customer', 'edit') ? (
-            <button
-              type='button'
-              onClick={() => openEdit(row)}
-              className='rounded-full border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 hover:bg-slate-50'
-            >
-              Edit
-            </button>
-          ) : null}
-          {can('customer', 'delete') ? (
-            <button
-              type='button'
-              onClick={() => setConfirmDelete(row)}
-              className='rounded-full bg-rose-600 px-2 py-1 text-xs font-medium text-white hover:bg-rose-700'
-            >
-              Delete
-            </button>
-          ) : null}
-        </div>
-      ),
-    },
   ]
 
   const fields: FormFieldConfig[] = [
@@ -703,9 +677,9 @@ useEffect(() => {
         columns={columns}
         getRowId={(row) => row.id}
         loading={loading}
-        onView={(row) => openEdit(row)}
-        onEdit={(row) => openEdit(row)}
-        onDelete={(row) => setConfirmDelete(row)}
+        onView={can('customer', 'read') ? (row) => openEdit(row) : undefined}
+        onEdit={can('customer', 'edit') ? (row) => openEdit(row) : undefined}
+        onDelete={can('customer', 'delete') ? (row) => setConfirmDelete(row) : undefined}
       />
 
       <MasterFormModal<CustomerFormValues>

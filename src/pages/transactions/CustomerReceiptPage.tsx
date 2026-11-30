@@ -482,22 +482,6 @@ const CustomerReceiptPage: React.FC = () => {
     return invoicesForCustomer.find((sale) => (sale.invoice_no ?? sale.directSaleNo ?? sale.id) === value)
   }, [invoicesForCustomer, watchedInvoiceNo])
 
-  useEffect(() => {
-    if (editing || watchedPartyType !== 'Supplier') return
-
-    let suggestedAmount = 0
-    if (watchedInvoiceMode === 'Invoice by Invoice') {
-      suggestedAmount = Number(selectedInvoice?.invoiceTotal ?? 0)
-    } else if (watchedInvoiceMode === 'Cumulative') {
-      suggestedAmount = invoicesForCustomer.reduce(
-        (total, invoice) => total + Number(invoice.invoiceTotal ?? 0),
-        0,
-      )
-    }
-
-    setValue('amount', suggestedAmount)
-  }, [editing, invoicesForCustomer, selectedInvoice, setValue, watchedInvoiceMode, watchedPartyType])
-
   const outstandingBefore = useMemo(() => {
     if (!selectedInvoice) return 0
     return Number(selectedInvoice.outstanding ?? 0)

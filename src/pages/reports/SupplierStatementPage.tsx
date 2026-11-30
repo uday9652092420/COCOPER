@@ -209,7 +209,7 @@ const SupplierStatementPage: React.FC = () => {
 
     let balance = 0
     const datedRows = combined.map((row) => {
-      balance += row.purchase - row.payment
+      balance += row.payment - row.purchase
       return { ...row, balance }
     })
 
@@ -261,10 +261,7 @@ const SupplierStatementPage: React.FC = () => {
       && Number(invoice.outstandingAmount ?? 0) > 0,
   )
   const outstandingInvoiceCount = supplierOutstandingInvoices.length
-  const outstandingBalance = supplierOutstandingInvoices.reduce(
-    (total, invoice) => total + Number(invoice.outstandingAmount ?? 0),
-    0,
-  )
+  const outstandingBalance = closingBalance
 
   const columns = [
     { key: 'voucher', label: t('Voucher No') },

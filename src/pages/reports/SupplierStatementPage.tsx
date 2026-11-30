@@ -9,6 +9,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { CalendarDays, Download, Printer, RefreshCw, X } from 'lucide-react'
 import { PageHeader } from '../../components/common/PageHeader'
+import { API } from '../../config/api'
 import { formatCurrency, formatDate } from '../../utils/format'
 import { getSuppliers, type SupplierResponse } from '../../services/supplierservices/supplier.service'
 import { getPurchaseInvoices, type PurchaseInvoiceDTO } from '../../services/purchaseinvoiceservices/purchaseInvoice.service'
@@ -16,7 +17,20 @@ import { getSupplierPayments, type SupplierPaymentResponse } from '../../service
 import { getAPPayments, type APPayment } from '../../services/accountsPayablePayment.service'
 import { BusinessUnitsApi, type BusinessUnitData } from '../../services/businessUnitsApi'
 import { useAuthStore } from '../../store/authStore'
+import { getOrgHeader } from '../../utils/apiHeaders'
 import { onFinanceTransactionsChanged, onScopeChange } from '../../utils/scopeEvents'
+
+interface SupplierReceiptResponse {
+  id: string
+  receipt_no: string
+  supplier_id: string
+  receipt_date: string
+  amount: number
+  approved?: boolean
+  organization_id?: string
+  created_at?: string
+  remarks?: string | null
+}
 
 interface SupplierStatementRow {
   id: string
@@ -58,6 +72,21 @@ function formatStatementCurrency(value: number): string {
   return amount < 0 ? `(${formatCurrency(Math.abs(amount))})` : formatCurrency(amount)
 }
 
+async function fetchSupplierReceipts(): Promise<SupplierReceiptResponse[]> {
+  const response = await fetch(`${API}/customer-receipts/suppliers`, { headers: getOrgHeader() })
+  const result = await response.json().catch(() => null) as {
+    data?: SupplierReceiptResponse[]
+    message?: string
+  } | null
+  if (!response.ok) {
+    throw new Error(result?.message ?? 'Unable to load supplier receipts.')
+  }
+  if (!Array.isArray(result?.data)) {
+    throw new Error('The supplier receipt service returned an invalid response.')
+  }
+  return result.data
+}
+
 const SupplierStatementPage: React.FC = () => {
   const { t } = useTranslation()
   const { selectedOrganizationId, user } = useAuthStore()
@@ -73,6 +102,7 @@ const SupplierStatementPage: React.FC = () => {
   const [purchaseInvoices, setPurchaseInvoices] = useState<PurchaseInvoiceDTO[]>([])
   const [supplierPayments, setSupplierPayments] = useState<SupplierPaymentResponse[]>([])
   const [accountsPayablePayments, setAccountsPayablePayments] = useState<APPayment[]>([])
+  const [supplierReceipts, setSupplierReceipts] = useState<SupplierReceiptResponse[]>([])
   const [showDateRange, setShowDateRange] = useState(false)
   const statementLoadId = useRef(0)
 
@@ -87,15 +117,17 @@ const SupplierStatementPage: React.FC = () => {
         setPurchaseInvoices([])
         setSupplierPayments([])
         setAccountsPayablePayments([])
+        setSupplierReceipts([])
         return
       }
 
       try {
-        const [suppliersResult, invoicesResult, paymentsResult, accountsPayablePaymentsResult, businessUnitsResult] = await Promise.allSettled([
+        const [suppliersResult, invoicesResult, paymentsResult, accountsPayablePaymentsResult, supplierReceiptsResult, businessUnitsResult] = await Promise.allSettled([
           getSuppliers(organizationId),
           getPurchaseInvoices(),
           getSupplierPayments(),
           getAPPayments(),
+          fetchSupplierReceipts(),
           BusinessUnitsApi.getBusinessUnitsByOrg(organizationId),
         ])
         if (loadId !== statementLoadId.current) return
@@ -150,6 +182,15 @@ const SupplierStatementPage: React.FC = () => {
           setAccountsPayablePayments([])
           toast.error(t('Unable to load Accounts Payable payments.'))
         }
+        if (supplierReceiptsResult.status === 'fulfilled') {
+          setSupplierReceipts(supplierReceiptsResult.value.filter(
+            (receipt) => String(receipt.organization_id) === String(organizationId),
+          ))
+        } else {
+          console.error('[SupplierStatementPage] Failed to load supplier receipts:', supplierReceiptsResult.reason)
+          setSupplierReceipts([])
+          toast.error(t('Unable to load supplier receipts.'))
+        }
       } catch (error) {
         if (loadId !== statementLoadId.current) return
         console.error('[SupplierStatementPage] Failed to load statement data:', error)
@@ -160,6 +201,7 @@ const SupplierStatementPage: React.FC = () => {
         setPurchaseInvoices([])
         setSupplierPayments([])
         setAccountsPayablePayments([])
+        setSupplierReceipts([])
         toast.error(t('Unable to load supplier statement data.'))
       }
     }
@@ -211,6 +253,21 @@ const SupplierStatementPage: React.FC = () => {
         payment: Number(payment.amount ?? 0),
       }))
 
+    const supplierReceiptRows = supplierReceipts
+      .filter((receipt) => receipt.supplier_id === supplierId)
+      .map((receipt) => ({
+        id: receipt.id,
+        date: receipt.receipt_date,
+        voucher: receipt.receipt_no,
+        description: receipt.approved === true
+          ? receipt.remarks || t('Supplier Receipt')
+          : `${receipt.remarks || t('Supplier Receipt')} (${t('Pending Approval')})`,
+        createdAt: receipt.created_at,
+        type: 'purchase' as const,
+        purchase: Number(receipt.amount ?? 0),
+        payment: 0,
+      }))
+
     const accountsPayablePaymentRows: Omit<SupplierStatementRow, 'balance'>[] = []
     accountsPayablePayments
       .filter((payment) => payment.supplierId === supplierId)
@@ -250,7 +307,7 @@ const SupplierStatementPage: React.FC = () => {
         }
       })
 
-    const combined = [...purchaseRows, ...paymentRows, ...accountsPayablePaymentRows]
+    const combined = [...purchaseRows, ...supplierReceiptRows, ...paymentRows, ...accountsPayablePaymentRows]
       .sort((first, second) => {
         const dateDifference = statementDateValue(first.date) - statementDateValue(second.date)
         if (dateDifference !== 0) return dateDifference
@@ -290,7 +347,7 @@ const SupplierStatementPage: React.FC = () => {
       },
       ...periodRows,
     ]
-  }, [accountsPayablePayments, fromDate, purchaseInvoices, supplierId, supplierPayments, toDate, t])
+  }, [accountsPayablePayments, fromDate, purchaseInvoices, supplierId, supplierPayments, supplierReceipts, toDate, t])
 
   useEffect(() => {
     setCurrentPage(1)

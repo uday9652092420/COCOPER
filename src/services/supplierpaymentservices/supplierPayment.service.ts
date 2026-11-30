@@ -1,5 +1,6 @@
 import { API } from '../../config/api'
 import { getBranchHeader, getOrgHeader } from '../../utils/apiHeaders'
+import { notifyFinanceTransactionsChanged } from '../../utils/scopeEvents'
 
 export interface SupplierPaymentResponse {
   id: string
@@ -107,28 +108,35 @@ export async function getSupplierCumulativeSummary(
 }
 
 export async function createSupplierPayment(payload: SupplierPaymentPayload): Promise<SupplierPaymentResponse> {
-  return parseResponse<SupplierPaymentResponse>(await fetch(`${API}/supplier-payments`, {
+  const payment = await parseResponse<SupplierPaymentResponse>(await fetch(`${API}/supplier-payments`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getOrgHeader() },
     body: JSON.stringify(payload),
   }))
+  notifyFinanceTransactionsChanged()
+  return payment
 }
 
 export async function updateSupplierPayment(id: string, payload: SupplierPaymentPayload): Promise<SupplierPaymentResponse> {
-  return parseResponse<SupplierPaymentResponse>(await fetch(`${API}/supplier-payments/${id}`, {
+  const payment = await parseResponse<SupplierPaymentResponse>(await fetch(`${API}/supplier-payments/${id}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getOrgHeader() },
     body: JSON.stringify(payload),
   }))
+  notifyFinanceTransactionsChanged()
+  return payment
 }
 
 export async function approveSupplierPayment(id: string): Promise<{ journalId: string }> {
-  return parseResponse<{ journalId: string }>(await fetch(`${API}/supplier-payments/${id}/approve`, {
+  const result = await parseResponse<{ journalId: string }>(await fetch(`${API}/supplier-payments/${id}/approve`, {
     method: 'POST',
     headers: { ...getOrgHeader(), ...getBranchHeader() },
   }))
+  notifyFinanceTransactionsChanged()
+  return result
 }
 
 export async function deleteSupplierPayment(id: string): Promise<void> {
   await parseResponse(await fetch(`${API}/supplier-payments/${id}`, { method: 'DELETE', headers: getOrgHeader() }))
+  notifyFinanceTransactionsChanged()
 }

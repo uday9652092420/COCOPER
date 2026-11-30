@@ -1679,6 +1679,97 @@ export async function listJournals(req: Request) {
   return rows;
 }
 
+type JournalPartyInfo = {
+  partyName: string;
+  partyAccountId: string;
+};
+
+async function getJournalPartyInfo(
+  sourceType: string | null | undefined,
+  sourceId: string | null | undefined,
+  organizationId: string,
+): Promise<JournalPartyInfo | null> {
+  if (!sourceId) return null;
+
+  let query: string | null = null;
+  switch (sourceType) {
+    case 'supplier-payment':
+      query = `SELECT
+        CASE WHEN COALESCE(payment.party_type, 'Supplier') = 'Customer'
+          THEN COALESCE(NULLIF(TRIM(customer.name), ''), NULLIF(TRIM(payment.supplier_name), ''), payment.customer_id)
+          ELSE COALESCE(NULLIF(TRIM(supplier.name), ''), NULLIF(TRIM(payment.supplier_name), ''), payment.supplier_id)
+        END AS "partyName",
+        CASE WHEN COALESCE(payment.party_type, 'Supplier') = 'Customer'
+          THEN COALESCE(customer.account_receivable_id, sales_mapping.debit_account_id)
+          ELSE COALESCE(supplier.account_id, purchase_mapping.credit_account_id)
+        END AS "partyAccountId"
+        FROM supplier_payments payment
+        LEFT JOIN suppliers supplier
+          ON supplier.id = payment.supplier_id AND supplier.organization_id = payment.organization_id
+        LEFT JOIN customers customer
+          ON customer.id = payment.customer_id AND customer.organization_id = payment.organization_id
+        LEFT JOIN finance_account_mappings sales_mapping
+          ON sales_mapping.organization_id = payment.organization_id
+         AND sales_mapping.transaction_type = 'Sales'
+        LEFT JOIN finance_account_mappings purchase_mapping
+          ON purchase_mapping.organization_id = payment.organization_id
+         AND purchase_mapping.transaction_type = 'Purchase'
+        WHERE payment.id = $1 AND payment.organization_id = $2`;
+      break;
+    case 'customer-receipt':
+      query = `SELECT
+        COALESCE(NULLIF(TRIM(customer.name), ''), NULLIF(TRIM(receipt.customer_name), ''), receipt.customer_id) AS "partyName",
+        COALESCE(customer.account_receivable_id, mapping.debit_account_id) AS "partyAccountId"
+        FROM customer_receipts receipt
+        LEFT JOIN customers customer
+          ON customer.id = receipt.customer_id AND customer.organization_id = receipt.organization_id
+        LEFT JOIN finance_account_mappings mapping
+          ON mapping.organization_id = receipt.organization_id AND mapping.transaction_type = 'Sales'
+        WHERE receipt.id = $1 AND receipt.organization_id = $2`;
+      break;
+    case 'supplier-receipt':
+      query = `SELECT
+        COALESCE(NULLIF(TRIM(supplier.name), ''), NULLIF(TRIM(receipt.supplier_name), ''), receipt.supplier_id) AS "partyName",
+        COALESCE(supplier.account_id, mapping.credit_account_id) AS "partyAccountId"
+        FROM supplier_receipts receipt
+        LEFT JOIN suppliers supplier
+          ON supplier.id = receipt.supplier_id AND supplier.organization_id = receipt.organization_id
+        LEFT JOIN finance_account_mappings mapping
+          ON mapping.organization_id = receipt.organization_id AND mapping.transaction_type = 'Purchase'
+        WHERE receipt.id = $1 AND receipt.organization_id = $2`;
+      break;
+    case 'purchase-invoice':
+      query = `SELECT
+        COALESCE(NULLIF(TRIM(supplier.name), ''), invoice.supplier_id::text) AS "partyName",
+        COALESCE(supplier.account_id, mapping.credit_account_id) AS "partyAccountId"
+        FROM purchase_invoices invoice
+        LEFT JOIN suppliers supplier
+          ON supplier.id = invoice.supplier_id AND supplier.organization_id = invoice.organization_id
+        LEFT JOIN finance_account_mappings mapping
+          ON mapping.organization_id = invoice.organization_id AND mapping.transaction_type = 'Purchase'
+        WHERE invoice.id::text = $1 AND invoice.organization_id = $2`;
+      break;
+    case 'direct-sale':
+      query = `SELECT
+        COALESCE(NULLIF(TRIM(customer.name), ''), sale.customer_id::text) AS "partyName",
+        COALESCE(customer.account_receivable_id, mapping.debit_account_id) AS "partyAccountId"
+        FROM direct_sales sale
+        LEFT JOIN customers customer
+          ON customer.id = sale.customer_id AND customer.organization_id = sale.organization_id
+        LEFT JOIN finance_account_mappings mapping
+          ON mapping.organization_id = sale.organization_id AND mapping.transaction_type = 'Sales'
+        WHERE sale.id::text = $1 AND sale.organization_id = $2`;
+      break;
+    default:
+      return null;
+  }
+
+  const { rows } = await pool.query(query, [sourceId, organizationId]);
+  return rows[0]?.partyName && rows[0]?.partyAccountId
+    ? { partyName: rows[0].partyName, partyAccountId: rows[0].partyAccountId }
+    : null;
+}
+
 export async function getJournal(req: Request) {
   const scope = await getScope(req);
   const journalId = requiredText(req.params.id, 'Journal ID', 64);
@@ -1689,7 +1780,8 @@ export async function getJournal(req: Request) {
             journal.voucher_number AS "voucherNumber",
             TO_CHAR(journal.entry_date, 'YYYY-MM-DD') AS date,
             journal.reference, journal.description, journal.status,
-            journal.source_type AS "sourceType", journal.created_at AS "createdAt"
+            journal.source_type AS "sourceType", journal.source_id AS "sourceId",
+            journal.created_at AS "createdAt"
      FROM finance_journals journal
      LEFT JOIN branches branch
        ON branch.id = journal.branch_id AND branch.organization_id = journal.organization_id
@@ -1706,6 +1798,11 @@ export async function getJournal(req: Request) {
   }
   await assertBranchAccess(scope, journal.branchId);
 
+  const partyInfo = await getJournalPartyInfo(
+    journal.sourceType,
+    journal.sourceId,
+    scope.organizationId,
+  );
   const { rows: lines } = await pool.query(
     `SELECT line.id, line.account_id AS "accountId", account.code AS "accountCode",
             account.name AS "accountName", line.branch_id AS "branchId",
@@ -1719,7 +1816,15 @@ export async function getJournal(req: Request) {
      ORDER BY line.line_number`,
     [journalId, scope.organizationId],
   );
-  return { ...journal, lines };
+  return {
+    ...journal,
+    lines: lines.map((line) => ({
+      ...line,
+      partyName: partyInfo && line.accountId === partyInfo.partyAccountId
+        ? partyInfo.partyName
+        : null,
+    })),
+  };
 }
 
 export async function updateJournal(req: Request) {

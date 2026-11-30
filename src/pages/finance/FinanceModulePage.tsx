@@ -1699,7 +1699,7 @@ export default function FinanceModulePage() {
                   {viewedJournal.lines.map((line) => (
                     <tr key={line.id}>
                       <td className="px-3 py-3 font-medium text-slate-700">{line.accountName}</td>
-                      <td className="px-3 py-3 text-slate-500">—</td>
+                      <td className="px-3 py-3 text-slate-500">{line.partyName || '—'}</td>
                       <td className="px-3 py-3 text-slate-500">{line.costCenterId || '—'}</td>
                       <td className="px-3 py-3 text-slate-700">{line.narration || '—'}</td>
                       <td className="px-3 py-3 text-right text-slate-700">{formatJournalAmount(line.debit)}</td>

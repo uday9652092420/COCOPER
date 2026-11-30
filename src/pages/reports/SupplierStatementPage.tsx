@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
  * @description Organization-scoped supplier statement report.
  */
 
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { CalendarDays, Download, Printer, RefreshCw, X } from 'lucide-react'
 import { PageHeader } from '../../components/common/PageHeader'
@@ -15,7 +15,7 @@ import { getPurchaseInvoices, type PurchaseInvoiceDTO } from '../../services/pur
 import { getSupplierPayments, type SupplierPaymentResponse } from '../../services/supplierpaymentservices/supplierPayment.service'
 import { BusinessUnitsApi, type BusinessUnitData } from '../../services/businessUnitsApi'
 import { useAuthStore } from '../../store/authStore'
-import { onScopeChange } from '../../utils/scopeEvents'
+import { onFinanceTransactionsChanged, onScopeChange } from '../../utils/scopeEvents'
 
 interface SupplierStatementRow {
   id: string
@@ -72,9 +72,11 @@ const SupplierStatementPage: React.FC = () => {
   const [purchaseInvoices, setPurchaseInvoices] = useState<PurchaseInvoiceDTO[]>([])
   const [supplierPayments, setSupplierPayments] = useState<SupplierPaymentResponse[]>([])
   const [showDateRange, setShowDateRange] = useState(false)
+  const statementLoadId = useRef(0)
 
   useEffect(() => {
     const loadStatementData = async () => {
+      const loadId = ++statementLoadId.current
       if (!organizationId) {
         setSupplierOptions([])
         setBusinessUnits([])
@@ -92,6 +94,8 @@ const SupplierStatementPage: React.FC = () => {
           getSupplierPayments(),
           BusinessUnitsApi.getBusinessUnitsByOrg(organizationId),
         ])
+        if (loadId !== statementLoadId.current) return
+
         const businessUnitResponse = businessUnitsResult.status === 'fulfilled'
           ? businessUnitsResult.value
           : []
@@ -136,6 +140,7 @@ const SupplierStatementPage: React.FC = () => {
           toast.error(t('Unable to load supplier payments.'))
         }
       } catch (error) {
+        if (loadId !== statementLoadId.current) return
         console.error('[SupplierStatementPage] Failed to load statement data:', error)
         setSupplierOptions([])
         setBusinessUnits([])
@@ -148,7 +153,16 @@ const SupplierStatementPage: React.FC = () => {
     }
 
     void loadStatementData()
-    return onScopeChange(() => { void loadStatementData() })
+    const unsubscribeScope = onScopeChange(() => { void loadStatementData() })
+    const unsubscribeTransactions = onFinanceTransactionsChanged(() => { void loadStatementData() })
+    const handleWindowFocus = () => { void loadStatementData() }
+    window.addEventListener('focus', handleWindowFocus)
+    return () => {
+      statementLoadId.current += 1
+      unsubscribeScope()
+      unsubscribeTransactions()
+      window.removeEventListener('focus', handleWindowFocus)
+    }
   }, [refreshToken, organizationId, t])
 
   const rows = useMemo<SupplierStatementRow[]>(() => {

@@ -265,7 +265,7 @@ const buildDefaultBranchRows = async () => {
     const availableBranches = await getBranches();
     const orgBranchRows = (Array.isArray(availableBranches) ? availableBranches : [])
       .filter((branch) => branch.status?.toUpperCase() !== 'INACTIVE')
-      .map((branch) => ({ branchId: branch.id, stock: '', pieces: '0', baseCost: '0' }));
+      .map((branch) => ({ branchId: branch.id, stock: '0', pieces: '0', baseCost: '0' }));
 
     setBranchStockRows(orgBranchRows);
     setBranchWiseStockTotal(0);
@@ -319,11 +319,7 @@ const openEdit = (row: ItemResponse) => {
     }
 
     const stockTotal = branchStockRows.reduce((sum, row) => sum + (Number(row.stock) || 0), 0);
-    const declaredStock = Number(values.branchWiseStock) || 0;
-    if (Math.abs(stockTotal - declaredStock) > 0.000001) {
-      toast.error(t('Opening stock must equal the total branch stock.'));
-      return;
-    }
+    const declaredStock = stockTotal;
 
     let savedItem: ItemResponse;
     if (editing?.id) {
@@ -464,6 +460,13 @@ const openEdit = (row: ItemResponse) => {
                                     min="0"
                                     value={row.stock}
                                     onChange={(event) => setBranchStockRows((rows) => rows.map((current, rowIndex) => rowIndex === index ? { ...current, stock: event.target.value } : current))}
+                                    onBlur={() => {
+                                      setBranchStockRows((rows) => rows.map((current, rowIndex) => (
+                                        rowIndex === index && current.stock.trim() === ''
+                                          ? { ...current, stock: '0' }
+                                          : current
+                                      )))
+                                    }}
                                     className="w-full rounded-full border border-slate-200 px-2 py-1 text-[11px]"
                                     placeholder={'0'}
                                   />

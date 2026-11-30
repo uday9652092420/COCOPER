@@ -255,6 +255,46 @@ test('journal detail returns only the current organization header and lines', as
   assert.equal(queries.find((query) => query.text.includes('FROM finance_journal_lines line')).values[1], 'org-a');
 });
 
+test('journal detail returns the customer or supplier name on its party ledger line', async () => {
+  pool.query = async (sql, values = []) => {
+    const text = typeof sql === 'string' ? sql : sql.text;
+    if (text.includes('FROM auth_sessions')) return { rows: [{}], rowCount: 1 };
+    if (text.includes('FROM finance_journals journal')) {
+      return {
+        rows: [{
+          id: 'journal-a',
+          organizationId: 'org-a',
+          branchId: null,
+          sourceType: 'supplier-payment',
+          sourceId: 'payment-a',
+        }],
+        rowCount: 1,
+      };
+    }
+    if (text.includes('FROM supplier_payments payment')) {
+      assert.deepEqual(values, ['payment-a', 'org-a']);
+      return {
+        rows: [{ partyName: 'Konasima Supplier', partyAccountId: 'account-party' }],
+        rowCount: 1,
+      };
+    }
+    if (text.includes('FROM finance_journal_lines line')) {
+      return {
+        rows: [
+          { id: 'line-party', accountId: 'account-party', accountName: 'Accounts Payable' },
+          { id: 'line-bank', accountId: 'account-bank', accountName: 'ICICI Bank A/c' },
+        ],
+        rowCount: 2,
+      };
+    }
+    throw new Error(`Unexpected journal detail query: ${text}`);
+  };
+
+  const result = await finance.getJournal(request({ id: 'journal-a' }));
+  assert.equal(result.lines[0].partyName, 'Konasima Supplier');
+  assert.equal(result.lines[1].partyName, null);
+});
+
 test('updating a draft journal replaces its lines without changing its source type', async () => {
   const events = [];
   const updatedJournal = {

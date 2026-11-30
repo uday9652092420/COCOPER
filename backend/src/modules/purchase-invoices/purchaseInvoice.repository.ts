@@ -68,12 +68,19 @@ const PI_SELECT = `
     pi.freight,
     COALESCE(pi.apply_freight_inventory, false) AS "applyFreightInventory",
     pi.grand_total AS "grandTotal",
-    COALESCE(pi.outstanding_amount, pi.grand_total, 0) AS "outstandingAmount",
+    GREATEST(
+      0,
+      COALESCE(
+        pi.outstanding_amount,
+        CASE WHEN COALESCE(pi.supplier_payment_receipt_status, false) THEN 0 ELSE pi.grand_total END,
+        0
+      )
+    ) AS "outstandingAmount",
     pi.status,
     (
       COALESCE(pi.grand_total, 0) > 0
-      AND COALESCE(pi.outstanding_amount, pi.grand_total, 0) <= 0
       AND COALESCE(pi.supplier_payment_receipt_status, false)
+      AND (pi.outstanding_amount IS NULL OR pi.outstanding_amount <= 0)
     ) AS "supplierPaymentReceiptStatus",
     COALESCE(
       json_agg(

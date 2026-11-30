@@ -49,6 +49,7 @@ export type FinanceJournalDetailLine = {
   accountId: string
   accountCode: string
   accountName: string
+  partyName?: string | null
   branchId: string | null
   costCenterId: string | null
   narration: string

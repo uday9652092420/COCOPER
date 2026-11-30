@@ -5,6 +5,7 @@
  */
 
 export const SCOPE_CHANGE_EVENT = 'cocoper-scope-change'
+export const FINANCE_TRANSACTIONS_CHANGED_EVENT = 'cocoper-finance-transactions-changed'
 
 /**
  * Dispatch a scope-change event (organization or branch switched).
@@ -21,4 +22,15 @@ export function onScopeChange(callback: () => void): () => void {
   if (typeof window === 'undefined') return () => {}
   window.addEventListener(SCOPE_CHANGE_EVENT, callback)
   return () => window.removeEventListener(SCOPE_CHANGE_EVENT, callback)
+}
+
+export function notifyFinanceTransactionsChanged(): void {
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(new Event(FINANCE_TRANSACTIONS_CHANGED_EVENT))
+}
+
+export function onFinanceTransactionsChanged(callback: () => void): () => void {
+  if (typeof window === 'undefined') return () => {}
+  window.addEventListener(FINANCE_TRANSACTIONS_CHANGED_EVENT, callback)
+  return () => window.removeEventListener(FINANCE_TRANSACTIONS_CHANGED_EVENT, callback)
 }

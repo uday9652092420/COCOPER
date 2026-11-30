@@ -5,6 +5,7 @@
 
 import { API } from "../../config/api";
 import { getOrgHeader } from "../../utils/apiHeaders";
+import { notifyFinanceTransactionsChanged } from "../../utils/scopeEvents";
 
 export interface PurchaseInvoiceLineDTO {
   id?: string;
@@ -127,7 +128,9 @@ export async function createPurchaseInvoice(
     body: JSON.stringify(payload),
   });
   if (!response.ok) throw new Error("Failed to create purchase invoice");
-  return response.json();
+  const invoice = await response.json();
+  notifyFinanceTransactionsChanged();
+  return invoice;
 }
 
 export async function updatePurchaseInvoice(
@@ -140,7 +143,9 @@ export async function updatePurchaseInvoice(
     body: JSON.stringify(payload),
   });
   if (!response.ok) throw new Error("Failed to update purchase invoice");
-  return response.json();
+  const invoice = await response.json();
+  notifyFinanceTransactionsChanged();
+  return invoice;
 }
 
 export async function getPurchaseInvoiceVoucher(id: string): Promise<PurchaseInvoiceVoucher> {
@@ -152,11 +157,13 @@ export async function getPurchaseInvoiceVoucher(id: string): Promise<PurchaseInv
 }
 
 export async function postPurchaseInvoice(id: string): Promise<PurchaseInvoiceVoucher> {
-  return requestVoucher(
+  const voucher = await requestVoucher(
     `${API}/purchase-invoices/${encodeURIComponent(id)}/post`,
     { method: "POST", headers: getOrgHeader() },
     "Failed to post purchase invoice",
   );
+  notifyFinanceTransactionsChanged();
+  return voucher;
 }
 
 export async function deletePurchaseInvoice(id: string): Promise<void> {
@@ -165,4 +172,5 @@ export async function deletePurchaseInvoice(id: string): Promise<void> {
     headers: getOrgHeader(),
   });
   if (!response.ok) throw new Error("Failed to delete purchase invoice");
+  notifyFinanceTransactionsChanged();
 }

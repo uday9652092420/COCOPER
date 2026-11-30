@@ -72,7 +72,9 @@ test('new purchase invoices default to pending until their outstanding balance i
   assert.equal(insertedInvoiceValues[17], false);
   assert.equal(invoice.supplierPaymentReceiptStatus, false);
   assert.match(listQuery, /COALESCE\(pi\.grand_total, 0\) > 0/);
-  assert.match(listQuery, /COALESCE\(pi\.outstanding_amount, pi\.grand_total, 0\) <= 0/);
+  assert.match(listQuery, /CASE WHEN COALESCE\(pi\.supplier_payment_receipt_status, false\) THEN 0 ELSE pi\.grand_total END/);
+  assert.match(listQuery, /pi\.outstanding_amount IS NULL OR pi\.outstanding_amount <= 0/);
+  assert.match(listQuery, /GREATEST\(/);
   assert.match(listQuery, /COALESCE\(pi\.supplier_payment_receipt_status, false\)/);
 });
 

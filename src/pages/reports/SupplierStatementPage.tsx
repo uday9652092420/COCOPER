@@ -13,6 +13,7 @@ import { formatCurrency, formatDate } from '../../utils/format'
 import { getSuppliers, type SupplierResponse } from '../../services/supplierservices/supplier.service'
 import { getPurchaseInvoices, type PurchaseInvoiceDTO } from '../../services/purchaseinvoiceservices/purchaseInvoice.service'
 import { getSupplierPayments, type SupplierPaymentResponse } from '../../services/supplierpaymentservices/supplierPayment.service'
+import { getAPPayments, type APPayment } from '../../services/accountsPayablePayment.service'
 import { BusinessUnitsApi, type BusinessUnitData } from '../../services/businessUnitsApi'
 import { useAuthStore } from '../../store/authStore'
 import { onFinanceTransactionsChanged, onScopeChange } from '../../utils/scopeEvents'
@@ -71,6 +72,7 @@ const SupplierStatementPage: React.FC = () => {
   const [refreshToken, setRefreshToken] = useState(0)
   const [purchaseInvoices, setPurchaseInvoices] = useState<PurchaseInvoiceDTO[]>([])
   const [supplierPayments, setSupplierPayments] = useState<SupplierPaymentResponse[]>([])
+  const [accountsPayablePayments, setAccountsPayablePayments] = useState<APPayment[]>([])
   const [showDateRange, setShowDateRange] = useState(false)
   const statementLoadId = useRef(0)
 
@@ -84,14 +86,16 @@ const SupplierStatementPage: React.FC = () => {
         setSupplierId('')
         setPurchaseInvoices([])
         setSupplierPayments([])
+        setAccountsPayablePayments([])
         return
       }
 
       try {
-        const [suppliersResult, invoicesResult, paymentsResult, businessUnitsResult] = await Promise.allSettled([
+        const [suppliersResult, invoicesResult, paymentsResult, accountsPayablePaymentsResult, businessUnitsResult] = await Promise.allSettled([
           getSuppliers(organizationId),
           getPurchaseInvoices(),
           getSupplierPayments(),
+          getAPPayments(),
           BusinessUnitsApi.getBusinessUnitsByOrg(organizationId),
         ])
         if (loadId !== statementLoadId.current) return
@@ -139,6 +143,13 @@ const SupplierStatementPage: React.FC = () => {
           setSupplierPayments([])
           toast.error(t('Unable to load supplier payments.'))
         }
+        if (accountsPayablePaymentsResult.status === 'fulfilled') {
+          setAccountsPayablePayments(accountsPayablePaymentsResult.value)
+        } else {
+          console.error('[SupplierStatementPage] Failed to load Accounts Payable payments:', accountsPayablePaymentsResult.reason)
+          setAccountsPayablePayments([])
+          toast.error(t('Unable to load Accounts Payable payments.'))
+        }
       } catch (error) {
         if (loadId !== statementLoadId.current) return
         console.error('[SupplierStatementPage] Failed to load statement data:', error)
@@ -148,6 +159,7 @@ const SupplierStatementPage: React.FC = () => {
         setSupplierId('')
         setPurchaseInvoices([])
         setSupplierPayments([])
+        setAccountsPayablePayments([])
         toast.error(t('Unable to load supplier statement data.'))
       }
     }
@@ -185,19 +197,60 @@ const SupplierStatementPage: React.FC = () => {
       }))
 
     const paymentRows = supplierPayments
-      .filter((payment) => payment.supplierId === supplierId && payment.partyType !== 'Customer' && payment.approved === true)
+      .filter((payment) => payment.supplierId === supplierId && payment.partyType !== 'Customer')
       .map((payment) => ({
         id: payment.id,
         date: payment.date,
         voucher: payment.paymentNumber,
-        description: payment.remarks || t('Supplier Payment'),
+        description: payment.approved === true
+          ? payment.remarks || t('Supplier Payment')
+          : `${payment.remarks || t('Supplier Payment')} (${t('Pending Approval')})`,
         createdAt: payment.createdAt,
         type: 'payment' as const,
         purchase: 0,
         payment: Number(payment.amount ?? 0),
       }))
 
-    const combined = [...purchaseRows, ...paymentRows]
+    const accountsPayablePaymentRows: Omit<SupplierStatementRow, 'balance'>[] = []
+    accountsPayablePayments
+      .filter((payment) => payment.supplierId === supplierId)
+      .forEach((payment) => {
+        const allocatedAmount = Number(payment.allocatedAmount ?? 0)
+        const advanceAmount = Number(payment.advanceAmount ?? 0)
+        const common = {
+          date: payment.date,
+          voucher: payment.paymentNumber,
+          type: 'payment' as const,
+          purchase: 0,
+        }
+
+        if (allocatedAmount > 0) {
+          accountsPayablePaymentRows.push({
+            ...common,
+            id: payment.id,
+            description: t('Supplier Payment'),
+            payment: allocatedAmount,
+          })
+        }
+        if (advanceAmount > 0) {
+          accountsPayablePaymentRows.push({
+            ...common,
+            id: `${payment.id}-advance`,
+            description: t('Supplier Advance'),
+            payment: advanceAmount,
+          })
+        }
+        if (allocatedAmount <= 0 && advanceAmount <= 0 && Number(payment.amount) > 0) {
+          accountsPayablePaymentRows.push({
+            ...common,
+            id: payment.id,
+            description: t('Supplier Payment'),
+            payment: Number(payment.amount),
+          })
+        }
+      })
+
+    const combined = [...purchaseRows, ...paymentRows, ...accountsPayablePaymentRows]
       .sort((first, second) => {
         const dateDifference = statementDateValue(first.date) - statementDateValue(second.date)
         if (dateDifference !== 0) return dateDifference
@@ -237,7 +290,7 @@ const SupplierStatementPage: React.FC = () => {
       },
       ...periodRows,
     ]
-  }, [fromDate, purchaseInvoices, supplierId, supplierPayments, toDate, t])
+  }, [accountsPayablePayments, fromDate, purchaseInvoices, supplierId, supplierPayments, toDate, t])
 
   useEffect(() => {
     setCurrentPage(1)

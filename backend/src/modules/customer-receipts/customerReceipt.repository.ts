@@ -119,6 +119,14 @@ export async function listCustomerReceiptsRepo(organizationId?: string | null): 
             AND journal.source_id = cr.id
           LIMIT 1
         ) AS journal_id,
+        EXISTS (
+          SELECT 1
+          FROM finance_journals journal
+          WHERE journal.organization_id = cr.organization_id
+            AND journal.source_type = 'customer-receipt'
+            AND journal.source_id = cr.id
+            AND journal.status = 'Posted'
+        ) AS voucher_posted,
         cr.remarks,
         cr.approved,
         cr.attachment_names,

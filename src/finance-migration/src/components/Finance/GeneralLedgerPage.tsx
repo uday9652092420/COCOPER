@@ -10,7 +10,7 @@ import * as XLSX from 'xlsx'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import html2pdf from 'html2pdf.js'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table'
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '../ui/table'
 import { AqPagination } from '../ui/AqPagination'
 import { createCrmPortal } from '../CRM/createCrmPortal'
 import {
@@ -86,11 +86,14 @@ export default function GeneralLedgerPage() {
   const [loadingBusinessUnits, setLoadingBusinessUnits] = useState(true)
   const [selectedBusinessUnitId, setSelectedBusinessUnitId] = useState<string>('')
   const [selectedAccountId, setSelectedAccountId] = useState<string>('all')
+  const [postingStatus, setPostingStatus] = useState<'all' | 'posted' | 'not-posted'>('posted')
   const [selectedAccountName, setSelectedAccountName] = useState<string>('All Accounts')
   const [searchAccountInput, setSearchAccountInput] = useState<string>('')
   const [showAccountDropdown, setShowAccountDropdown] = useState(false)
   const [highlightedIndex, setHighlightedIndex] = useState<number>(0)
   const [ledgerEntries, setLedgerEntries] = useState<GeneralLedgerEntry[]>([])
+  const [glPeriodTotalDebit, setGlPeriodTotalDebit] = useState(0)
+  const [glPeriodTotalCredit, setGlPeriodTotalCredit] = useState(0)
   /** Σ(debit − credit) for all lines matching filters (from API; not limited to first page). */
   const [glPeriodNetChange, setGlPeriodNetChange] = useState<number | undefined>(undefined)
   const [glTotalCount, setGlTotalCount] = useState(0)
@@ -106,8 +109,8 @@ export default function GeneralLedgerPage() {
   const [refreshKey, setRefreshKey] = useState(0) // Force re-render key for logo
 
   const glFilterKey = useMemo(
-    () => [orgId, selectedBusinessUnitId, selectedAccountId, dateFrom || '', dateTo || ''].join('|'),
-    [orgId, selectedBusinessUnitId, selectedAccountId, dateFrom, dateTo]
+    () => [orgId, selectedBusinessUnitId, selectedAccountId, postingStatus, dateFrom || '', dateTo || ''].join('|'),
+    [orgId, selectedBusinessUnitId, selectedAccountId, postingStatus, dateFrom, dateTo]
   )
   const prevGlFilterKeyRef = useRef(glFilterKey)
   const glTableScrollRef = useRef<HTMLDivElement | null>(null)
@@ -443,6 +446,8 @@ export default function GeneralLedgerPage() {
 
         setLoading(true)
         setError(null)
+        setGlPeriodTotalDebit(0)
+        setGlPeriodTotalCredit(0)
         setGlPeriodNetChange(undefined)
 
         const filters: {
@@ -450,9 +455,11 @@ export default function GeneralLedgerPage() {
           accountId?: string
           dateFrom?: string
           dateTo?: string
+          postingStatus: 'all' | 'posted' | 'not-posted'
           limit: number
           offset: number
         } = {
+          postingStatus,
           limit: GENERAL_LEDGER_PAGE_SIZE,
           offset: glPageOffset,
         }
@@ -475,11 +482,15 @@ export default function GeneralLedgerPage() {
           setError(getResource('errorFailedLoadData', 'Failed to load general ledger data'))
           setLedgerEntries([])
           setGlTotalCount(0)
+          setGlPeriodTotalDebit(0)
+          setGlPeriodTotalCredit(0)
           setGlPeriodNetChange(undefined)
           return
         }
         setLedgerEntries(response.data ?? [])
         setGlTotalCount(response.total ?? 0)
+        setGlPeriodTotalDebit(response.period_total_debit ?? 0)
+        setGlPeriodTotalCredit(response.period_total_credit ?? 0)
         if (typeof response.period_net_change === 'number') {
           setGlPeriodNetChange(response.period_net_change)
         } else {
@@ -498,6 +509,8 @@ export default function GeneralLedgerPage() {
         setError(getResource('errorFailedLoadData', 'Failed to load general ledger data'))
         setLedgerEntries([])
         setGlTotalCount(0)
+        setGlPeriodTotalDebit(0)
+        setGlPeriodTotalCredit(0)
         setGlPeriodNetChange(undefined)
       } finally {
         setLoading(false)
@@ -507,7 +520,7 @@ export default function GeneralLedgerPage() {
     if (selectedBusinessUnitId) {
       fetchGLData()
     }
-  }, [orgId, selectedBusinessUnitId, selectedAccountId, dateFrom, dateTo, glFilterKey, glPageOffset])
+  }, [orgId, selectedBusinessUnitId, selectedAccountId, postingStatus, dateFrom, dateTo, glFilterKey, glPageOffset])
 
   useEffect(() => {
     glTableScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
@@ -911,7 +924,7 @@ yPosition += 6
       </div>
 
       <div className="aq-surface overflow-hidden">
-        <div className="grid grid-cols-1 gap-3 border-b border-[var(--aq-color-border)] p-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 border-b border-[var(--aq-color-border)] p-4 sm:grid-cols-2 xl:grid-cols-5">
           <div className="min-w-0">
             <label className="aq-muted mb-1 block text-xs leading-[18px]">{getResource('filterBusinessUnit', 'Business Unit')}</label>
             <select
@@ -1000,6 +1013,19 @@ yPosition += 6
           </div>
 
           <div className="min-w-0">
+            <label className="aq-muted mb-1 block text-xs leading-[18px]">{getResource('filterPostingStatus', 'Posting Status')}</label>
+            <select
+              className={REPORT_FIELD_CLASS}
+              value={postingStatus}
+              onChange={(event) => setPostingStatus(event.target.value as 'all' | 'posted' | 'not-posted')}
+            >
+              <option value="all">{getResource('optionAllPostingStatuses', 'All')}</option>
+              <option value="posted">{getResource('optionPosted', 'Posted')}</option>
+              <option value="not-posted">{getResource('optionNotPosted', 'Not Posted')}</option>
+            </select>
+          </div>
+
+          <div className="min-w-0">
             <label className="aq-muted mb-1 block text-xs leading-[18px]">{getResource('labelFromDate', 'From Date')}</label>
             <DateInput value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} min={selectedBuFiscalBounds?.startDate || undefined} max={dateTo || selectedBuFiscalBounds?.endDate || undefined} className={REPORT_FIELD_CLASS} />
           </div>
@@ -1014,7 +1040,11 @@ yPosition += 6
           <span className="aq-text-primary text-sm font-semibold tabular-nums">{formatBalance(netChange)} {baseCurrency}</span>
           <span className="aq-muted text-xs">
             {getResource('kpiBasedOnFilters', 'Based on selected filters')}
-            {glTotalCount > ledgerEntries.length ? ` · ${getResource('kpiNetChangeAllLines', 'Net change includes all posted lines in range; the table is paginated. Balance continues across pages.')}` : ''}
+            {glTotalCount > ledgerEntries.length
+              ? ` · ${postingStatus === 'posted'
+                ? getResource('kpiNetChangeAllLines', 'Net change includes all posted lines in range; the table is paginated. Balance continues across pages.')
+                : getResource('kpiNetChangeAllFilteredLines', 'Net change includes all lines matching the posting-status filter; the table is paginated. Balance continues across pages.')}`
+              : ''}
           </span>
         </div>
 
@@ -1062,6 +1092,33 @@ yPosition += 6
                     </TableRow>
                   )}
                 </TableBody>
+                {glTotalCount > 0 && (
+                  <TableFooter>
+                    <TableRow className="bg-[var(--aq-color-surface-subtle)]">
+                      <TableCell colSpan={4} className="text-right font-semibold">
+                        {getResource('footerTotals', 'Totals')}
+                      </TableCell>
+                      <TableCell className="text-right font-mono font-semibold tabular-nums">
+                        <span className="mb-1 block font-sans text-xs aq-muted">
+                          {getResource('footerTotalDebit', 'Total Debit')}
+                        </span>
+                        {formatBalance(glPeriodTotalDebit)}
+                      </TableCell>
+                      <TableCell className="text-right font-mono font-semibold tabular-nums">
+                        <span className="mb-1 block font-sans text-xs aq-muted">
+                          {getResource('footerTotalCredit', 'Total Credit')}
+                        </span>
+                        {formatBalance(glPeriodTotalCredit)}
+                      </TableCell>
+                      <TableCell className="text-right font-mono font-semibold tabular-nums aq-text-primary">
+                        <span className="mb-1 block font-sans text-xs aq-muted">
+                          {getResource('footerTotalBalance', 'Total Balance')}
+                        </span>
+                        {baseCurrency} {formatBalance(netChange)}
+                      </TableCell>
+                    </TableRow>
+                  </TableFooter>
+                )}
               </Table>
             </div>
             {glTotalCount > 0 && (

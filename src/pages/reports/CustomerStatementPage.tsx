@@ -37,6 +37,7 @@ interface CustomerReceiptStatementRow {
   receipt_date: string
   customer_id: string
   amount: number
+  voucher_posted?: boolean
   invoice_no?: string | null
   created_at?: string
   organization_id?: string | null
@@ -82,6 +83,7 @@ const CustomerStatementPage: React.FC = () => {
   const [businessUnitId, setBusinessUnitId] = useState('')
   const [customerOptions, setCustomerOptions] = useState<CustomerResponse[]>([])
   const [customerId, setCustomerId] = useState('')
+  const [postingStatus, setPostingStatus] = useState<'all' | 'posted' | 'not-posted'>('all')
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
   const [currentPage, setCurrentPage] = useState(1)
@@ -94,6 +96,7 @@ const CustomerStatementPage: React.FC = () => {
     invoiceDate: string
     invoiceTotal: number
     approved?: boolean
+    voucherPosted?: boolean
     createdAt?: string
     organizationId?: string | null
   }>>([])
@@ -172,6 +175,7 @@ const CustomerStatementPage: React.FC = () => {
           invoiceDate: sale.invoiceDate,
           invoiceTotal: Number(sale.invoiceTotal ?? 0),
           approved: sale.approved,
+          voucherPosted: sale.voucherPosted,
           createdAt: (sale as typeof sale & { createdAt?: string }).createdAt,
           organizationId: sale.organizationId,
         })))
@@ -195,7 +199,14 @@ const CustomerStatementPage: React.FC = () => {
   const rows = useMemo<CustomerStatementRow[]>(() => {
     if (!customerId) return []
     const salesRows = sales
-      .filter((sale) => sale.customerId === customerId && sale.approved === true)
+      .filter((sale) => (
+        sale.customerId === customerId
+        && sale.approved === true
+        && (
+          postingStatus === 'all'
+          || (postingStatus === 'posted' ? sale.voucherPosted === true : sale.voucherPosted !== true)
+        )
+      ))
       .map((s) => ({
         date: s.invoiceDate,
         voucher: s.directSaleNo ?? s.invoiceNo ?? s.id,
@@ -206,7 +217,13 @@ const CustomerStatementPage: React.FC = () => {
         credit: 0,
       }))
     const receiptRows = receipts
-      .filter((receipt) => receipt.customer_id === customerId)
+      .filter((receipt) => (
+        receipt.customer_id === customerId
+        && (
+          postingStatus === 'all'
+          || (postingStatus === 'posted' ? receipt.voucher_posted === true : receipt.voucher_posted !== true)
+        )
+      ))
       .map((receipt) => ({
         date: receipt.receipt_date,
         voucher: receipt.receipt_no,
@@ -241,11 +258,11 @@ const CustomerStatementPage: React.FC = () => {
       statementRows.push({ ...row, balance })
       return statementRows
     }, [])
-  }, [customerId, fromDate, receipts, sales, toDate, t])
+  }, [customerId, fromDate, postingStatus, receipts, sales, toDate, t])
 
   useEffect(() => {
     setCurrentPage(1)
-  }, [customerId, fromDate, toDate])
+  }, [customerId, fromDate, postingStatus, toDate])
 
   const totalPages = Math.ceil(rows.length / STATEMENT_PAGE_SIZE)
   const safeCurrentPage = Math.min(currentPage, Math.max(totalPages, 1))
@@ -358,7 +375,7 @@ const CustomerStatementPage: React.FC = () => {
       <p className="-mt-3 text-sm text-slate-500">{t('Transaction history and outstanding balances by customer.')}</p>
 
       <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
           <label className="grid gap-1.5 text-xs font-medium text-slate-600">
             {t('Business Unit')}
             <select
@@ -384,6 +401,18 @@ const CustomerStatementPage: React.FC = () => {
                   {item.name}{item.status === 'Inactive' ? ` (${t('Inactive')})` : ''}
                 </option>
               ))}
+            </select>
+          </label>
+          <label className="grid gap-1.5 text-xs font-medium text-slate-600">
+            {t('Posting Status')}
+            <select
+              value={postingStatus}
+              onChange={(event) => setPostingStatus(event.target.value as 'all' | 'posted' | 'not-posted')}
+              className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-800"
+            >
+              <option value="all">{t('All')}</option>
+              <option value="posted">{t('Posted')}</option>
+              <option value="not-posted">{t('Not Posted')}</option>
             </select>
           </label>
           <div className="grid gap-1.5 text-xs font-medium text-slate-600">

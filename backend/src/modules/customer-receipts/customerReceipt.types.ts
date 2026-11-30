@@ -13,6 +13,7 @@ export interface CustomerReceipt {
   payment_mode: CustomerReceiptPaymentMode;
   bank_account_id?: string | null;
   journal_id?: string | null;
+  voucher_posted?: boolean;
   remarks?: string | null;
   approved?: boolean;
   attachment_names?: string | null;

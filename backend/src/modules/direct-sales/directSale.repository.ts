@@ -8,7 +8,8 @@ async function ensureDirectSaleSchema(): Promise<void> {
       .query(`ALTER TABLE direct_sale_items
         ADD COLUMN IF NOT EXISTS pieces_percentage NUMERIC DEFAULT 0,
         ADD COLUMN IF NOT EXISTS pieces NUMERIC NOT NULL DEFAULT 0,
-        ADD COLUMN IF NOT EXISTS base_cost NUMERIC NOT NULL DEFAULT 0`)
+        ADD COLUMN IF NOT EXISTS base_cost NUMERIC NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS piece_stock_posted BOOLEAN NOT NULL DEFAULT TRUE`)
       .then(() => undefined)
       .catch((error) => {
         directSaleSchemaReady = null
@@ -244,6 +245,7 @@ export async function createDirectSale(payload: SalePayload) {
       if (!item.rows[0]) throw new Error(`Item not found: ${line.itemId}`)
 
       const pieces = Number(line.pieces) || 0
+      let pieceStockPosted = false
       if (pieces < 0) throw new Error('Pieces cannot be negative')
       if (pieces > 0 && !payload.salesOrderNo) {
         const pieceStock = await client.query(
@@ -253,18 +255,15 @@ export async function createDirectSale(payload: SalePayload) {
           [payload.organizationId, line.itemId, payload.branchId]
         )
         const availablePieces = Number(pieceStock.rows[0]?.pieces ?? 0)
-        if (availablePieces < pieces) {
-          throw new Error(
-            `Insufficient piece stock for item ${item.rows[0].code}: ${availablePieces} available, ${pieces} required. ` +
-            "Piece stock is separate from general stock; set the piece balance in Item Master or receive pieces through a Purchase Invoice."
+        if (availablePieces >= pieces) {
+          await client.query(
+            `UPDATE item_branch_stock
+             SET pieces = pieces - $1, updated_at = NOW()
+             WHERE organization_id = $2 AND item_id = $3 AND branch_id = $4`,
+            [pieces, payload.organizationId, line.itemId, payload.branchId]
           )
+          pieceStockPosted = true
         }
-        await client.query(
-          `UPDATE item_branch_stock
-           SET pieces = pieces - $1, updated_at = NOW()
-           WHERE organization_id = $2 AND item_id = $3 AND branch_id = $4`,
-          [pieces, payload.organizationId, line.itemId, payload.branchId]
-        )
       }
 
       if (!payload.salesOrderNo) {
@@ -290,9 +289,11 @@ export async function createDirectSale(payload: SalePayload) {
         if (itemStockUpdate.rowCount !== 1) throw new Error(`Insufficient total stock for item ${item.rows[0].code}`)
       }
       await client.query(
-        `INSERT INTO direct_sale_items (id, direct_sale_id, item_id, qty, discount, pieces_percentage, pieces, base_cost, actual_quantity, rate, amount)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-        [line.id || `DSL-${Date.now()}-${index}`, id, line.itemId, line.quantity, line.discount, line.piecesPercentage ?? 0, line.pieces ?? 0, Number(line.pieces) > 0 ? Number((Number(line.salesAmount) / Number(line.pieces)).toFixed(2)) : 0, actualQuantity, line.salesPrice, line.salesAmount]
+        `INSERT INTO direct_sale_items
+         (id, direct_sale_id, item_id, qty, discount, pieces_percentage, pieces, base_cost,
+          actual_quantity, rate, amount, piece_stock_posted)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [line.id || `DSL-${Date.now()}-${index}`, id, line.itemId, line.quantity, line.discount, line.piecesPercentage ?? 0, line.pieces ?? 0, Number(line.pieces) > 0 ? Number((Number(line.salesAmount) / Number(line.pieces)).toFixed(2)) : 0, actualQuantity, line.salesPrice, line.salesAmount, pieceStockPosted]
       )
     }
 
@@ -413,7 +414,7 @@ export async function updateDirectSale(id: string, payload: SalePayload) {
     if (existing.approved) throw new Error('Approved direct sales cannot be edited')
 
     const oldLines = await client.query(
-      `SELECT item_id AS "itemId", qty, pieces
+      `SELECT item_id AS "itemId", qty, pieces, piece_stock_posted AS "pieceStockPosted"
        FROM direct_sale_items WHERE direct_sale_id = $1`,
       [id]
     )
@@ -430,7 +431,7 @@ export async function updateDirectSale(id: string, payload: SalePayload) {
     for (const line of oldLines.rows) {
       const quantity = Number(line.qty) || 0
       const pieces = Number(line.pieces) || 0
-      if (pieces > 0) {
+      if (pieces > 0 && line.pieceStockPosted) {
         await client.query(
           `UPDATE item_branch_stock SET pieces = pieces + $1, updated_at = NOW()
            WHERE organization_id = $2 AND item_id = $3 AND branch_id = $4`,
@@ -525,6 +526,7 @@ export async function updateDirectSale(id: string, payload: SalePayload) {
       if (!item.rows[0]) throw new Error(`Item not found: ${line.itemId}`)
 
       const pieces = Number(line.pieces) || 0
+      let pieceStockPosted = false
       if (pieces < 0) throw new Error('Pieces cannot be negative')
       if (pieces > 0) {
         const pieceStock = await client.query(
@@ -534,17 +536,14 @@ export async function updateDirectSale(id: string, payload: SalePayload) {
           [payload.organizationId, line.itemId, payload.branchId]
         )
         const availablePieces = Number(pieceStock.rows[0]?.pieces ?? 0)
-        if (availablePieces < pieces) {
-          throw new Error(
-            `Insufficient piece stock for item ${item.rows[0].code}: ${availablePieces} available, ${pieces} required. ` +
-            "Piece stock is separate from general stock; set the piece balance in Item Master or receive pieces through a Purchase Invoice."
+        if (availablePieces >= pieces) {
+          await client.query(
+            `UPDATE item_branch_stock SET pieces = pieces - $1, updated_at = NOW()
+             WHERE organization_id = $2 AND item_id = $3 AND branch_id = $4`,
+            [pieces, payload.organizationId, line.itemId, payload.branchId]
           )
+          pieceStockPosted = true
         }
-        await client.query(
-          `UPDATE item_branch_stock SET pieces = pieces - $1, updated_at = NOW()
-           WHERE organization_id = $2 AND item_id = $3 AND branch_id = $4`,
-          [pieces, payload.organizationId, line.itemId, payload.branchId]
-        )
       }
       const branchStock = await client.query(
         `SELECT stock FROM item_branch_stock
@@ -569,8 +568,8 @@ export async function updateDirectSale(id: string, payload: SalePayload) {
       await client.query(
         `INSERT INTO direct_sale_items
          (id, direct_sale_id, item_id, qty, discount, pieces_percentage, pieces, base_cost,
-          actual_quantity, rate, amount)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+          actual_quantity, rate, amount, piece_stock_posted)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
         [
           line.id || `DSL-${Date.now()}-${index}`,
           id,
@@ -583,6 +582,7 @@ export async function updateDirectSale(id: string, payload: SalePayload) {
           actualQuantity,
           line.salesPrice,
           line.salesAmount,
+          pieceStockPosted,
         ]
       )
     }
@@ -727,7 +727,7 @@ export async function deleteDirectSale(id: string, organizationId?: string | nul
     if (sale.approved) throw new Error('Approved direct sales cannot be deleted')
 
     const itemLines = await client.query(
-      'SELECT item_id AS "itemId", qty, pieces FROM direct_sale_items WHERE direct_sale_id = $1',
+      'SELECT item_id AS "itemId", qty, pieces, piece_stock_posted AS "pieceStockPosted" FROM direct_sale_items WHERE direct_sale_id = $1',
       [id]
     )
     await client.query(
@@ -736,7 +736,7 @@ export async function deleteDirectSale(id: string, organizationId?: string | nul
     )
     for (const line of itemLines.rows) {
       const pieces = Number(line.pieces) || 0
-      if (pieces > 0) {
+      if (pieces > 0 && line.pieceStockPosted) {
         await client.query(
           `UPDATE item_branch_stock
            SET pieces = pieces + $1, updated_at = NOW()

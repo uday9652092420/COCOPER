@@ -812,14 +812,14 @@ const DirectSalesModal: React.FC<{
             </div>
             {viewOnly ? (
               <div className="flex items-center gap-2">
-                {existing?.approved && voucherPosted && (
+                {existing?.approved && (
                   <button
                     type="button"
-                    disabled={voucherLoading}
+                    disabled={voucherLoading || posting}
                     onClick={() => onOpenVoucher?.(existing)}
                     className="rounded-full bg-[#1E40AF] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#12337a] disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    {voucherLoading ? t('Loading...') : t('View Voucher Details')}
+                    {voucherLoading ? t('Loading...') : voucherPosted ? t('View Voucher Details') : t('Post')}
                   </button>
                 )}
                 <button type="button" onClick={() => onPrint?.(existing!)} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
@@ -1233,12 +1233,14 @@ const DirectSalesPage: React.FC = () => {
   }
 
   const handlePostVoucher = async () => {
-    if (!editing) return
+    const saleToPost = editing ?? viewing
+    if (!saleToPost) return
     setVoucherPosting(true)
     try {
-      setVoucher(await postDirectSale(editing.id))
-      setRecords((prev) => prev.map((item) => item.id === editing.id ? { ...item, voucherPosted: true } : item))
-      setEditing((current) => current?.id === editing.id ? { ...current, voucherPosted: true } : current)
+      setVoucher(await postDirectSale(saleToPost.id))
+      setRecords((prev) => prev.map((item) => item.id === saleToPost.id ? { ...item, voucherPosted: true } : item))
+      setEditing((current) => current?.id === saleToPost.id ? { ...current, voucherPosted: true } : current)
+      setViewing((current) => current?.id === saleToPost.id ? { ...current, voucherPosted: true } : current)
       toast.success(t('Direct sale posted successfully.'))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('Failed to post direct sale'))

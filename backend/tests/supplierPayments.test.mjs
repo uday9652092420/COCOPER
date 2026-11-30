@@ -759,7 +759,7 @@ test('rejects automatic account selection when multiple matching accounts are ac
   }
 });
 
-test('posts customer advances as receipts by debiting Cash and crediting Accounts Receivable', async () => {
+test('posts customer advances by debiting Accounts Receivable and crediting Cash', async () => {
   const api = await startSupplierPaymentApi();
   try {
     const saved = await fetch(api.baseUrl, {
@@ -786,8 +786,8 @@ test('posts customer advances as receipts by debiting Cash and crediting Account
     assert.deepEqual(
       posting.journalLines.map((line) => ({ accountId: line[3], debit: line[7], credit: line[8] })),
       [
-        { accountId: 'receivable-ledger', debit: '0', credit: '100.0000' },
-        { accountId: 'cash-ledger', debit: '100.0000', credit: '0' },
+        { accountId: 'receivable-ledger', debit: '100.0000', credit: '0' },
+        { accountId: 'cash-ledger', debit: '0', credit: '100.0000' },
       ],
     );
   } finally {
@@ -795,7 +795,7 @@ test('posts customer advances as receipts by debiting Cash and crediting Account
   }
 });
 
-test('customer invoice payments show outstanding and post a receipt journal', async () => {
+test('customer invoice payments show outstanding and post a debit to Customer and credit to Cash', async () => {
   const api = await startSupplierPaymentApi();
   customerSales = [{
     id: 'sale-a',
@@ -878,8 +878,8 @@ test('customer invoice payments show outstanding and post a receipt journal', as
     assert.deepEqual(
       posting.journalLines.map((line) => ({ accountId: line[3], debit: line[7], credit: line[8] })),
       [
-        { accountId: 'receivable-ledger', debit: '0', credit: '100.0000' },
-        { accountId: 'cash-ledger', debit: '100.0000', credit: '0' },
+        { accountId: 'receivable-ledger', debit: '100.0000', credit: '0' },
+        { accountId: 'cash-ledger', debit: '0', credit: '100.0000' },
       ],
     );
 
@@ -919,8 +919,8 @@ test('allows cumulative customer payments above current invoices and carries the
     assert.deepEqual(
       posting.journalLines.map((line) => ({ accountId: line[3], debit: line[7], credit: line[8] })),
       [
-        { accountId: 'receivable-ledger', debit: '0', credit: '50000.0000' },
-        { accountId: 'cash-ledger', debit: '50000.0000', credit: '0' },
+        { accountId: 'receivable-ledger', debit: '50000.0000', credit: '0' },
+        { accountId: 'cash-ledger', debit: '0', credit: '50000.0000' },
       ],
     );
 

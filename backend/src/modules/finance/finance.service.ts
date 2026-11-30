@@ -2036,6 +2036,15 @@ export async function getFinanceReport(req: Request) {
   const costCenter = costCenterValue || null;
   if (from && to && from > to) throw new AppError('From date must not be after to date.', 400);
   if (report === 'general-ledger') {
+    const postingStatus = String(req.query.postingStatus ?? 'posted').trim().toLowerCase();
+    if (!['posted', 'not-posted', 'all'].includes(postingStatus)) {
+      throw new AppError('Posting status must be Posted, Not Posted, or All.', 400);
+    }
+    const postingStatusClause = postingStatus === 'posted'
+      ? "AND j.status = 'Posted'"
+      : postingStatus === 'not-posted'
+        ? "AND j.status <> 'Posted'"
+        : '';
     const parsePageValue = (
       value: unknown,
       label: string,
@@ -2069,7 +2078,7 @@ export async function getFinanceReport(req: Request) {
          FROM finance_journal_lines l
          JOIN finance_journals j ON j.id = l.journal_id AND j.organization_id = l.organization_id
          JOIN finance_accounts a ON a.id = l.account_id AND a.organization_id = l.organization_id
-         WHERE l.organization_id = $1 AND j.status = 'Posted'
+         WHERE l.organization_id = $1 ${postingStatusClause}
            AND ($4::uuid[] IS NULL OR l.branch_id = ANY($4))
            AND ($5::uuid IS NULL OR l.account_id = $5)
            AND ($6::text IS NULL OR l.cost_center = $6)
@@ -2081,10 +2090,13 @@ export async function getFinanceReport(req: Request) {
        ),
        totals AS (
          SELECT COUNT(*)::integer AS "totalCount",
+                COALESCE(SUM(debit::numeric), 0)::text AS "periodTotalDebit",
+                COALESCE(SUM(credit::numeric), 0)::text AS "periodTotalCredit",
                 COALESCE(SUM(debit::numeric - credit::numeric), 0)::text AS "periodNetChange"
          FROM period_rows
        )
-       SELECT page.*, totals."totalCount", totals."periodNetChange"
+       SELECT page.*, totals."totalCount", totals."periodTotalDebit",
+              totals."periodTotalCredit", totals."periodNetChange"
        FROM totals
        LEFT JOIN LATERAL (
          SELECT * FROM period_rows
@@ -2098,6 +2110,8 @@ export async function getFinanceReport(req: Request) {
     return {
       data: rows.filter((row) => row.accountId !== null),
       total: Number(rows[0]?.totalCount ?? 0),
+      period_total_debit: String(rows[0]?.periodTotalDebit ?? '0'),
+      period_total_credit: String(rows[0]?.periodTotalCredit ?? '0'),
       period_net_change: String(rows[0]?.periodNetChange ?? '0'),
     };
   }

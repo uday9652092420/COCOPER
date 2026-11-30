@@ -21,6 +21,8 @@ export interface GeneralLedgerResponse {
   total: number
   page?: number
   limit?: number
+  period_total_debit?: number
+  period_total_credit?: number
   period_net_change?: number
 }
 
@@ -43,6 +45,8 @@ interface FinanceReportRow {
 interface FinanceReportData {
   data: FinanceReportRow[]
   total: number
+  period_total_debit: number | string
+  period_total_credit: number | string
   period_net_change: number | string
 }
 
@@ -56,6 +60,7 @@ export async function getGeneralLedger(
     dateTo?: string
     limit?: number
     offset?: number
+    postingStatus?: 'all' | 'posted' | 'not-posted'
   },
 ): Promise<GeneralLedgerResponse> {
   if (!organizationId) throw new Error('An authenticated COCOPER organization is required.')
@@ -68,6 +73,7 @@ export async function getGeneralLedger(
   if (filters?.branchId) params.set('branchId', filters.branchId)
   if (filters?.limit !== undefined) params.set('limit', String(filters.limit))
   if (filters?.offset !== undefined) params.set('offset', String(filters.offset))
+  if (filters?.postingStatus) params.set('postingStatus', filters.postingStatus)
   const query = params.toString()
   const response = await apiFetch<{ success: boolean; data: FinanceReportData }>(
     `/finance/reports/general-ledger${query ? `?${query}` : ''}`,
@@ -95,6 +101,8 @@ export async function getGeneralLedger(
     success: true,
     data: rows,
     total: Number(response.data.total),
+    period_total_debit: Number(response.data.period_total_debit),
+    period_total_credit: Number(response.data.period_total_credit),
     period_net_change: Number(response.data.period_net_change),
   }
 }

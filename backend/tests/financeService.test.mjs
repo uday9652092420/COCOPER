@@ -514,6 +514,12 @@ test('general ledger filters rows by date while retaining prior activity in runn
   assert.equal(report.period_total_credit, '50.0000');
   assert.equal(report.period_net_change, '25.0000');
   assert.match(reportQuery.text, /WITH ledger AS/);
+  assert.match(reportQuery.text, /SUM\(l\.debit \+ \(-l\.credit\)\) OVER/);
+  assert.match(reportQuery.text, /ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING/);
+  assert.match(reportQuery.text, /\), 0\) \+ l\.debit \+ \(-l\.credit\)\)::text AS balance/);
+  assert.doesNotMatch(reportQuery.text, /PARTITION BY l\.account_id/);
+  assert.match(reportQuery.text, /ORDER BY j\.entry_date, j\.voucher_number, a\.code, l\.line_number, j\.id, l\.id/);
+  assert.match(reportQuery.text, /"journalId", "lineId"/);
   assert.match(reportQuery.text, /j\.status = 'Posted'/);
   assert.match(reportQuery.text, /j\.reference AS reference/);
   assert.match(reportQuery.text, /SELECT \* FROM ledger\s+WHERE \(\$2::date IS NULL OR date >= \$2\)/);

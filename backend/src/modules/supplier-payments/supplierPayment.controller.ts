@@ -532,15 +532,15 @@ async function approvePaymentAndPostJournal(input: {
         accountId: partyAccount.accountId,
         branchId: input.branchId,
         narration: `${narration} - ${partyAccount.partyName ?? payment.partyName ?? ''}`,
-        debit: amount,
-        credit: '0',
+        debit: isCustomerPayment ? '0' : amount,
+        credit: isCustomerPayment ? amount : '0',
       },
       {
         accountId: bankAccount.ledgerAccountId,
         branchId: input.branchId,
         narration,
-        debit: '0',
-        credit: amount,
+        debit: isCustomerPayment ? amount : '0',
+        credit: isCustomerPayment ? '0' : amount,
       },
     ]);
 

@@ -2065,16 +2065,15 @@ export async function getFinanceReport(req: Request) {
     const offset = parsePageValue(req.query.offset, 'Offset', 0, 0, 2_147_483_647);
     const { rows } = await pool.query(
       `WITH ledger AS (
-         SELECT l.id AS "lineId", l.line_number AS "lineNumber",
+         SELECT l.id AS "lineId", j.id AS "journalId", l.line_number AS "lineNumber",
                 j.entry_date AS date, j.voucher_number AS "voucherNumber", a.code AS "accountCode",
                 a.name AS "accountName", j.description, l.narration, l.debit::text, l.credit::text,
                 l.account_id AS "accountId", l.branch_id AS "branchId", j.source_type AS "sourceType",
                 j.source_id AS "sourceId", j.reference AS reference,
-                SUM(l.debit - l.credit) OVER (
-                  PARTITION BY l.account_id
-                  ORDER BY j.entry_date, j.voucher_number, l.line_number
-                  ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-                )::text AS balance
+                (COALESCE(SUM(l.debit + (-l.credit)) OVER (
+                  ORDER BY j.entry_date, j.voucher_number, a.code, l.line_number, j.id, l.id
+                  ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+                ), 0) + l.debit + (-l.credit))::text AS balance
          FROM finance_journal_lines l
          JOIN finance_journals j ON j.id = l.journal_id AND j.organization_id = l.organization_id
          JOIN finance_accounts a ON a.id = l.account_id AND a.organization_id = l.organization_id
@@ -2100,11 +2099,12 @@ export async function getFinanceReport(req: Request) {
        FROM totals
        LEFT JOIN LATERAL (
          SELECT * FROM period_rows
-         ORDER BY date, "voucherNumber", "accountCode", "lineNumber"
+         ORDER BY date, "voucherNumber", "accountCode", "lineNumber", "journalId", "lineId"
          LIMIT $7 OFFSET $8
        ) page ON TRUE
        ORDER BY page.date NULLS LAST, page."voucherNumber" NULLS LAST,
-                page."accountCode" NULLS LAST, page."lineNumber" NULLS LAST`,
+                page."accountCode" NULLS LAST, page."lineNumber" NULLS LAST,
+                page."journalId" NULLS LAST, page."lineId" NULLS LAST`,
       [organizationId, from, to, branchIds, accountId, costCenter, limit, offset],
     );
     return {

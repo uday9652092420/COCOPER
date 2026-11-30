@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
  * @description Customer ledger report showing organization-scoped sales and receipts.
  */
 
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { CalendarDays, Download, Printer, RefreshCw, X } from 'lucide-react'
 import { PageHeader } from '../../components/common/PageHeader'
@@ -14,9 +14,10 @@ import { getOrgHeader } from '../../utils/apiHeaders'
 import { formatCurrency, formatDate } from '../../utils/format'
 import { getCustomers, type CustomerResponse } from '../../services/customerservices/customer.service'
 import { getDirectSales } from '../../services/directsalesservices/directSale.service'
+import { getSupplierPayments, type SupplierPaymentResponse } from '../../services/supplierpaymentservices/supplierPayment.service'
 import { BusinessUnitsApi, type BusinessUnitData } from '../../services/businessUnitsApi'
 import { useAuthStore } from '../../store/authStore'
-import { onScopeChange } from '../../utils/scopeEvents'
+import { onFinanceTransactionsChanged, onScopeChange } from '../../utils/scopeEvents'
 
 /**
  * @description Customer statement row.
@@ -26,7 +27,7 @@ interface CustomerStatementRow {
   voucher: string
   description: string
   createdAt?: string
-  transactionType: 'sale' | 'receipt'
+  transactionType: 'sale' | 'receipt' | 'payment'
   debit: number
   credit: number
   balance: number
@@ -37,6 +38,7 @@ interface CustomerReceiptStatementRow {
   receipt_date: string
   customer_id: string
   amount: number
+  approved?: boolean
   voucher_posted?: boolean
   invoice_no?: string | null
   created_at?: string
@@ -101,6 +103,8 @@ const CustomerStatementPage: React.FC = () => {
     organizationId?: string | null
   }>>([])
   const [receipts, setReceipts] = useState<CustomerReceiptStatementRow[]>([])
+  const [customerPayments, setCustomerPayments] = useState<SupplierPaymentResponse[]>([])
+  const statementLoadId = useRef(0)
 
   const loadCustomers = async () => {
     try {
@@ -153,21 +157,27 @@ const CustomerStatementPage: React.FC = () => {
   }, [organizationId, refreshToken, t])
 
   useEffect(() => {
+    let active = true
     const loadStatementData = async () => {
-      try {
-        if (!organizationId) {
-          setSales([])
-          setReceipts([])
-          return
-        }
+      const loadId = ++statementLoadId.current
+      const isCurrentLoad = () => active && loadId === statementLoadId.current
+      if (!organizationId) {
+        if (!isCurrentLoad()) return
+        setSales([])
+        setReceipts([])
+        setCustomerPayments([])
+        return
+      }
 
-        const [salesResponse, receiptsResponse] = await Promise.all([
-          getDirectSales(),
-          fetch(`${API}/customer-receipts`, { headers: getOrgHeader() }),
-        ])
-        if (!receiptsResponse.ok) throw new Error('Unable to load customer receipts.')
-        const receiptPayload = await receiptsResponse.json()
-        setSales(salesResponse.filter((sale) => String(sale.organizationId) === String(organizationId)).map((sale) => ({
+      const [salesResult, receiptsResult, paymentsResult] = await Promise.allSettled([
+        getDirectSales(),
+        fetch(`${API}/customer-receipts`, { headers: getOrgHeader() }),
+        getSupplierPayments(),
+      ])
+      if (!isCurrentLoad()) return
+
+      if (salesResult.status === 'fulfilled') {
+        setSales(salesResult.value.filter((sale) => String(sale.organizationId) === String(organizationId)).map((sale) => ({
           id: sale.id,
           directSaleNo: sale.directSaleNo,
           invoiceNo: (sale as any).invoice_no,
@@ -179,22 +189,60 @@ const CustomerStatementPage: React.FC = () => {
           createdAt: (sale as typeof sale & { createdAt?: string }).createdAt,
           organizationId: sale.organizationId,
         })))
-        setReceipts(
-          Array.isArray(receiptPayload.data)
-            ? receiptPayload.data.filter((receipt: CustomerReceiptStatementRow) => String(receipt.organization_id) === String(organizationId))
-            : []
-        )
-      } catch (error) {
-        console.error(error)
+      } else {
+        console.error('[CustomerStatementPage] Failed to load sales:', salesResult.reason)
         setSales([])
+        toast.error(t('Unable to load customer sales.'))
+      }
+
+      if (receiptsResult.status === 'fulfilled') {
+        try {
+          if (!receiptsResult.value.ok) throw new Error('Unable to load customer receipts.')
+          const receiptPayload = await receiptsResult.value.json() as { data?: CustomerReceiptStatementRow[] }
+          if (!Array.isArray(receiptPayload.data)) throw new Error('The customer receipt service returned an invalid response.')
+          if (!isCurrentLoad()) return
+          setReceipts(receiptPayload.data.filter(
+            (receipt) => String(receipt.organization_id) === String(organizationId),
+          ))
+        } catch (error) {
+          if (!isCurrentLoad()) return
+          console.error('[CustomerStatementPage] Failed to load receipts:', error)
+          setReceipts([])
+          toast.error(error instanceof Error ? error.message : t('Unable to load customer receipts.'))
+        }
+      } else {
+        if (!isCurrentLoad()) return
+        console.error('[CustomerStatementPage] Failed to load receipts:', receiptsResult.reason)
         setReceipts([])
-        toast.error(t('Unable to load customer statement transactions.'))
+        toast.error(t('Unable to load customer receipts.'))
+      }
+
+      if (paymentsResult.status === 'fulfilled') {
+        if (!isCurrentLoad()) return
+        setCustomerPayments(paymentsResult.value.filter(
+          (payment) => String(payment.organizationId) === String(organizationId),
+        ))
+      } else {
+        if (!isCurrentLoad()) return
+        console.error('[CustomerStatementPage] Failed to load customer payments:', paymentsResult.reason)
+        setCustomerPayments([])
+        toast.error(t('Unable to load customer payments.'))
       }
     }
 
     void loadStatementData()
-    return onScopeChange(() => { void loadStatementData() })
-  }, [refreshToken, organizationId])
+    const unsubscribeScope = onScopeChange(() => { void loadStatementData() })
+    const unsubscribeTransactions = onFinanceTransactionsChanged(() => { void loadStatementData() })
+    const handleWindowFocus = () => { void loadStatementData() }
+    window.addEventListener('focus', handleWindowFocus)
+    return () => {
+      active = false
+      statementLoadId.current += 1
+      unsubscribeScope()
+      unsubscribeTransactions()
+      window.removeEventListener('focus', handleWindowFocus)
+    }
+  }, [refreshToken, organizationId, t])
 
   const rows = useMemo<CustomerStatementRow[]>(() => {
     if (!customerId) return []
@@ -234,7 +282,28 @@ const CustomerStatementPage: React.FC = () => {
         credit: Number(receipt.amount ?? 0),
       }))
 
-    const combined = [...salesRows, ...receiptRows]
+    const customerPaymentRows = customerPayments
+      .filter((payment) => (
+        payment.customerId === customerId
+        && (payment.partyType === 'Customer' || !payment.partyType)
+        && (
+          postingStatus === 'all'
+          || (postingStatus === 'posted' ? payment.approved === true : payment.approved !== true)
+        )
+      ))
+      .map((payment) => ({
+        date: payment.date,
+        voucher: payment.paymentNumber,
+        description: payment.approved === true
+          ? payment.remarks || t('Customer Payment')
+          : `${payment.remarks || t('Customer Payment')} (${t('Pending Approval')})`,
+        createdAt: payment.createdAt,
+        transactionType: 'payment' as const,
+        debit: 0,
+        credit: Number(payment.amount ?? 0),
+      }))
+
+    const combined = [...salesRows, ...receiptRows, ...customerPaymentRows]
       .filter((row) => {
         const date = statementDateValue(row.date)
         const from = fromDate ? statementDateValue(fromDate) : 0
@@ -246,7 +315,10 @@ const CustomerStatementPage: React.FC = () => {
         if (dateDifference !== 0) return dateDifference
         const timestampDifference = transactionTimestamp(a.createdAt) - transactionTimestamp(b.createdAt)
         if (timestampDifference !== 0) return timestampDifference
-        if (a.transactionType !== b.transactionType) return a.transactionType === 'receipt' ? -1 : 1
+        if (a.transactionType !== b.transactionType) {
+          const typeOrder = { receipt: 0, sale: 1, payment: 2 }
+          return typeOrder[a.transactionType] - typeOrder[b.transactionType]
+        }
         return a.voucher.localeCompare(b.voucher, undefined, { numeric: true })
       })
 
@@ -258,7 +330,7 @@ const CustomerStatementPage: React.FC = () => {
       statementRows.push({ ...row, balance })
       return statementRows
     }, [])
-  }, [customerId, fromDate, postingStatus, receipts, sales, toDate, t])
+  }, [customerId, customerPayments, fromDate, postingStatus, receipts, sales, toDate, t])
 
   useEffect(() => {
     setCurrentPage(1)

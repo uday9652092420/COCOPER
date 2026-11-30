@@ -10,6 +10,7 @@ import { ConfirmDialog } from '../../components/common/ConfirmDialog'
 import PaginationControls from '../../components/common/PaginationControls'
 import { API } from '../../config/api'
 import { getBranchHeader, getOrgHeader } from '../../utils/apiHeaders'
+import { notifyFinanceTransactionsChanged } from '../../utils/scopeEvents'
 import { formatAmount, formatCurrency, formatDate } from '../../utils/format'
 import { getCustomers, type CustomerResponse } from '../../services/customerservices/customer.service'
 import { getSuppliers, type SupplierResponse } from '../../services/supplierservices/supplier.service'
@@ -715,6 +716,7 @@ const CustomerReceiptPage: React.FC = () => {
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.message ?? 'Unable to save receipt')
 
+      notifyFinanceTransactionsChanged()
       toast.success(editing
         ? (supplierReceipt ? t('Supplier receipt updated.') : t('Customer receipt updated.'))
         : (supplierReceipt ? t('Supplier receipt recorded.') : t('Customer receipt recorded.')))
@@ -738,6 +740,7 @@ const CustomerReceiptPage: React.FC = () => {
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.message ?? 'Unable to delete receipt')
+      notifyFinanceTransactionsChanged()
       toast.success(t('Receipt deleted.'))
       setConfirmDelete(null)
       await loadData()
@@ -757,6 +760,7 @@ const CustomerReceiptPage: React.FC = () => {
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.message ?? 'Unable to approve receipt')
+      notifyFinanceTransactionsChanged()
       const approvedReceipt = {
         ...row,
         approved: true,

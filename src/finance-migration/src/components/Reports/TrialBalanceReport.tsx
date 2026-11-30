@@ -54,6 +54,14 @@ import { REPORT_FIELD_CLASS } from './ReportPageHeader'
 
 const TRIAL_BALANCE_PAGE_SIZE = 50
 
+const getNetActivity = (row: TrialBalanceEntry) => {
+  const netActivity = row.debit - row.credit
+  return {
+    debit: Math.max(netActivity, 0),
+    credit: Math.max(-netActivity, 0),
+  }
+}
+
 /**
  * TrialBalanceReport - Summarizes all account balances for a specific period.
  * Fetches posted finance journal activity grouped by account.
@@ -349,8 +357,8 @@ export default function TrialBalanceReport() {
           // Calculate totals from actual row data to ensure accuracy
           // Period totals (from date_from to date_to)
           const accountRows = data.data.filter((row) => row.sub_type === 'Account')
-          const calculatedTotalDebit = accountRows.reduce((sum, row) => sum + row.debit, 0)
-          const calculatedTotalCredit = accountRows.reduce((sum, row) => sum + row.credit, 0)
+          const calculatedTotalDebit = accountRows.reduce((sum, row) => sum + getNetActivity(row).debit, 0)
+          const calculatedTotalCredit = accountRows.reduce((sum, row) => sum + getNetActivity(row).credit, 0)
           
           // Opening totals (from fiscal year start to date_from - 1 day)
           const calculatedTotalOpeningDebit = accountRows.reduce((sum, row) => sum + (row.opening_balance > 0 ? row.opening_balance : 0), 0)
@@ -367,22 +375,16 @@ export default function TrialBalanceReport() {
           console.log('Filters:', filters)
           console.log('Number of entries returned:', data.data.length)
           console.log('Row data sample (first 3 rows):', data.data.slice(0, 3))
-          console.log('Calculated Totals:', {
+          console.log('Calculated net trial-balance totals:', {
             totalDebit: calculatedTotalDebit,
             totalCredit: calculatedTotalCredit,
             difference: Math.abs(calculatedTotalDebit - calculatedTotalCredit),
             isBalanced: Math.abs(calculatedTotalDebit - calculatedTotalCredit) < 0.01
           })
-          console.log('API Returned Totals:', {
+          console.log('API gross activity totals (before account-level netting):', {
             apiTotalDebit: data.total_debit,
             apiTotalCredit: data.total_credit,
             apiIsBalanced: data.is_balanced
-          })
-          console.log('⚠️ Discrepancy Check:', {
-            debitMatch: calculatedTotalDebit === data.total_debit,
-            creditMatch: calculatedTotalCredit === data.total_credit,
-            calculatedVsApiDebit: calculatedTotalDebit - data.total_debit,
-            calculatedVsApiCredit: calculatedTotalCredit - data.total_credit
           })
           console.groupEnd()
         } else {
@@ -426,14 +428,17 @@ export default function TrialBalanceReport() {
       const columnOpeningDebit = getResource('columnOpeningDebit', 'Opening Debit')
       const columnOpeningCredit = getResource('columnOpeningCredit', 'Opening Credit')
 
-      const reportData = trialBalanceData.map((row) => ({
-        [columnAccountCode]: row.account_code,
-        [columnAccountName]: row.account_name,
-        [columnOpeningDebit]: row.sub_type === 'Account' && row.opening_balance > 0 ? row.opening_balance : '',
-        [columnOpeningCredit]: row.sub_type === 'Account' && row.opening_balance < 0 ? Math.abs(row.opening_balance) : '',
-        [columnDebit]: row.sub_type === 'Account' && row.debit > 0 ? row.debit : '',
-        [columnCredit]: row.sub_type === 'Account' && row.credit > 0 ? row.credit : ''
-      }))
+      const reportData = trialBalanceData.map((row) => {
+        const netActivity = getNetActivity(row)
+        return {
+          [columnAccountCode]: row.account_code,
+          [columnAccountName]: row.account_name,
+          [columnOpeningDebit]: row.sub_type === 'Account' && row.opening_balance > 0 ? row.opening_balance : '',
+          [columnOpeningCredit]: row.sub_type === 'Account' && row.opening_balance < 0 ? Math.abs(row.opening_balance) : '',
+          [columnDebit]: row.sub_type === 'Account' && netActivity.debit > 0 ? netActivity.debit : '',
+          [columnCredit]: row.sub_type === 'Account' && netActivity.credit > 0 ? netActivity.credit : ''
+        }
+      })
 
       // Add totals row with localized label
       reportData.push({
@@ -703,11 +708,11 @@ export default function TrialBalanceReport() {
                     </TableCell>
                     {/* Period debit activity */}
                     <TableCell className="text-right font-mono tabular-nums">
-                      {row.sub_type === 'Account' && row.debit > 0 ? formatBalance(row.debit) : ''}
+                      {row.sub_type === 'Account' && getNetActivity(row).debit > 0 ? formatBalance(getNetActivity(row).debit) : ''}
                     </TableCell>
                     {/* Period credit activity */}
                     <TableCell className="text-right font-mono tabular-nums">
-                      {row.sub_type === 'Account' && row.credit > 0 ? formatBalance(row.credit) : ''}
+                      {row.sub_type === 'Account' && getNetActivity(row).credit > 0 ? formatBalance(getNetActivity(row).credit) : ''}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -716,8 +721,14 @@ export default function TrialBalanceReport() {
                   <TableCell colSpan={2} className="text-right">{getResource('rowTotals', 'Grand Totals')}</TableCell>
                   <TableCell className="text-right font-mono">{totalOpeningDebit > 0 ? formatBalance(totalOpeningDebit) : '-'}</TableCell>
                   <TableCell className="text-right font-mono">{totalOpeningCredit > 0 ? formatBalance(totalOpeningCredit) : '-'}</TableCell>
-                  <TableCell className="text-right font-mono">{totalDebit > 0 ? formatBalance(totalDebit) : '-'}</TableCell>
-                  <TableCell className="text-right font-mono">{totalCredit > 0 ? formatBalance(totalCredit) : '-'}</TableCell>
+                  <TableCell className="text-right font-mono">
+                    <span className="block text-xs font-sans">{getResource('totalDebitsLabel', 'Total Debit')}</span>
+                    {totalDebit > 0 ? formatBalance(totalDebit) : '-'}
+                  </TableCell>
+                  <TableCell className="text-right font-mono">
+                    <span className="block text-xs font-sans">{getResource('totalCreditsLabel', 'Total Credit')}</span>
+                    {totalCredit > 0 ? formatBalance(totalCredit) : '-'}
+                  </TableCell>
                 </TableRow>
               </TableBody>
             </Table>
@@ -864,10 +875,10 @@ export default function TrialBalanceReport() {
                         {row.sub_type === 'Account' && row.opening_balance < 0 ? formatBalance(Math.abs(row.opening_balance)) : ''}
                       </td>
                       <td className="border border-slate-300 px-3 py-2 text-right font-mono text-slate-700">
-                        {row.sub_type === 'Account' && row.debit > 0 ? formatBalance(row.debit) : ''}
+                        {row.sub_type === 'Account' && getNetActivity(row).debit > 0 ? formatBalance(getNetActivity(row).debit) : ''}
                       </td>
                       <td className="border border-slate-300 px-3 py-2 text-right font-mono text-slate-700">
-                        {row.sub_type === 'Account' && row.credit > 0 ? formatBalance(row.credit) : ''}
+                        {row.sub_type === 'Account' && getNetActivity(row).credit > 0 ? formatBalance(getNetActivity(row).credit) : ''}
                       </td>
                     </tr>
                   ))}
@@ -881,9 +892,11 @@ export default function TrialBalanceReport() {
                       {totalOpeningCredit > 0 ? formatBalance(totalOpeningCredit) : '-'}
                     </td>
                     <td className="border border-slate-300 px-3 py-2 text-right font-mono">
+                      <span className="block text-xs font-sans">{getResource('totalDebitsLabel', 'Total Debit')}</span>
                       {totalDebit > 0 ? formatBalance(totalDebit) : '-'}
                     </td>
                     <td className="border border-slate-300 px-3 py-2 text-right font-mono">
+                      <span className="block text-xs font-sans">{getResource('totalCreditsLabel', 'Total Credit')}</span>
                       {totalCredit > 0 ? formatBalance(totalCredit) : '-'}
                     </td>
                   </tr>

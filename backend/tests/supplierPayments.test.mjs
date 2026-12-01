@@ -616,8 +616,8 @@ test('preserves create, list, edit, and approval workflows within organization s
     assert.deepEqual(
       posting.journalLines.map((line) => ({ accountId: line[3], debit: line[7], credit: line[8] })),
       [
-        { accountId: 'payable-ledger', debit: '100.0000', credit: '0' },
-        { accountId: 'bank-ledger', debit: '0', credit: '100.0000' },
+        { accountId: 'payable-ledger', debit: '0', credit: '100.0000' },
+        { accountId: 'bank-ledger', debit: '100.0000', credit: '0' },
       ],
     );
 

@@ -2,7 +2,7 @@ import DateInput from '@/components/common/DateInput'
 import { useTranslation } from 'react-i18next'
 /**
  * @file CustomerStatementPage.tsx
- * @description Customer ledger report showing organization-scoped sales and receipts.
+ * @description Customer ledger report showing organization-scoped sales, receipts, and payments.
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
@@ -249,7 +249,6 @@ const CustomerStatementPage: React.FC = () => {
     const salesRows = sales
       .filter((sale) => (
         sale.customerId === customerId
-        && sale.approved === true
         && (
           postingStatus === 'all'
           || (postingStatus === 'posted' ? sale.voucherPosted === true : sale.voucherPosted !== true)

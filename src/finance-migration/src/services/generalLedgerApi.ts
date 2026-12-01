@@ -2,6 +2,8 @@ import { apiFetch } from './api'
 
 export interface GeneralLedgerEntry {
   id: string
+  source_type: string | null
+  source_id: string | null
   voucher_no: string
   transaction_no: string
   date: string
@@ -28,6 +30,8 @@ export interface GeneralLedgerResponse {
 
 interface FinanceReportRow {
   lineId: string
+  sourceType: string | null
+  sourceId: string | null
   date: string
   voucherNumber: string
   accountCode: string
@@ -86,6 +90,8 @@ export async function getGeneralLedger(
 
   const rows = response.data.data.map((row): GeneralLedgerEntry => ({
     id: row.lineId,
+    source_type: row.sourceType ?? null,
+    source_id: row.sourceId ?? null,
     voucher_no: row.voucherNumber,
     transaction_no: row.reference?.trim() || row.voucherNumber,
     date: row.date,

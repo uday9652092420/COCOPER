@@ -52,12 +52,14 @@ interface NavItem {
 }
 
 type SidebarSection =
+  | 'main'
+  | 'masters'
   | 'transactions'
-  | 'finance'
+  | 'financeOperations'
+  | 'accountsPayable'
+  | 'accountsReceivable'
   | 'financeSettings'
   | 'financeMasters'
-  | 'financeOperations'
-  | 'financeTransactions'
   | 'reports'
   | 'financeReports'
 
@@ -186,12 +188,14 @@ export const Sidebar: React.FC = () => {
   const { sidebarCollapsed } = useUIStore()
   const { can } = usePermissions()
   const [expandedSections, setExpandedSections] = useState<Record<SidebarSection, boolean>>(() => ({
+    main: true,
+    masters: true,
     transactions: location.pathname.startsWith('/transactions/'),
-    finance: location.pathname.startsWith('/finance/'),
+    financeOperations: true,
+    accountsPayable: true,
+    accountsReceivable: true,
     financeSettings: true,
     financeMasters: true,
-    financeOperations: true,
-    financeTransactions: true,
     reports: location.pathname.startsWith('/reports/'),
     financeReports: location.pathname.startsWith('/finance/reports/'),
   }))
@@ -290,81 +294,93 @@ export const Sidebar: React.FC = () => {
         {/* Primary */}
         <div className="space-y-1">
           {!sidebarCollapsed && (
-            <p className="px-3 text-[10px] font-bold uppercase tracking-wide text-slate-900">{t('Main')}</p>
+            renderSectionToggle('main', 'Main')
           )}
-          {visiblePrimary.filter((item) => item.module === 'dashboard').map((item) => {
-            const active = isItemActive(location.pathname, item.to)
-            return (
-              <Link
-                key={item.to}
-                to={item.to}
-                className={`${baseItemClasses} ${
-                  active ? 'bg-emerald-50' : 'hover:bg-slate-50'
-                }`}
-                title={sidebarCollapsed ? t(item.label) : undefined}
-              >
-                <span
-                  className={`${baseIconClasses} ${
-                    active ? 'border-emerald-500/60 bg-emerald-50 text-emerald-700' : ''
+          <div
+            id="sidebar-section-main"
+            hidden={!sidebarCollapsed && !expandedSections.main}
+            className="space-y-1"
+          >
+            {visiblePrimary.filter((item) => item.module === 'dashboard').map((item) => {
+              const active = isItemActive(location.pathname, item.to)
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className={`${baseItemClasses} ${
+                    active ? 'bg-emerald-50' : 'hover:bg-slate-50'
                   }`}
+                  title={sidebarCollapsed ? t(item.label) : undefined}
                 >
-                  {item.icon}
-                </span>
-                {!sidebarCollapsed && <span>{t(item.label)}</span>}
-              </Link>
-            )
-          })}
-          {visiblePrimary.filter((item) => item.module !== 'dashboard').map((item) => {
-            const active = isItemActive(location.pathname, item.to)
-            return (
-              <Link
-                key={item.to}
-                to={item.to}
-                className={`${baseItemClasses} ${
-                  active ? 'bg-emerald-50' : 'hover:bg-slate-50'
-                }`}
-                title={sidebarCollapsed ? t(item.label) : undefined}
-              >
-                <span
-                  className={`${baseIconClasses} ${
-                    active ? 'border-emerald-500/60 bg-emerald-50 text-emerald-700' : ''
+                  <span
+                    className={`${baseIconClasses} ${
+                      active ? 'border-emerald-500/60 bg-emerald-50 text-emerald-700' : ''
+                    }`}
+                  >
+                    {item.icon}
+                  </span>
+                  {!sidebarCollapsed && <span>{t(item.label)}</span>}
+                </Link>
+              )
+            })}
+            {visiblePrimary.filter((item) => item.module !== 'dashboard').map((item) => {
+              const active = isItemActive(location.pathname, item.to)
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className={`${baseItemClasses} ${
+                    active ? 'bg-emerald-50' : 'hover:bg-slate-50'
                   }`}
+                  title={sidebarCollapsed ? t(item.label) : undefined}
                 >
-                  {item.icon}
-                </span>
-                {!sidebarCollapsed && <span>{t(item.label)}</span>}
-              </Link>
-            )
-          })}
+                  <span
+                    className={`${baseIconClasses} ${
+                      active ? 'border-emerald-500/60 bg-emerald-50 text-emerald-700' : ''
+                    }`}
+                  >
+                    {item.icon}
+                  </span>
+                  {!sidebarCollapsed && <span>{t(item.label)}</span>}
+                </Link>
+              )
+            })}
+          </div>
         </div>
 
         {/* Masters */}
         <div className="space-y-1">
           {!sidebarCollapsed && (
-            <p className="px-3 text-[10px] font-bold uppercase tracking-wide text-slate-900">{t('Masters')}</p>
+            renderSectionToggle('masters', 'Masters')
           )}
-          {visibleMasters.map((item) => {
-            const active = isItemActive(location.pathname, item.to)
-            return (
-              <Link
-                key={item.to}
-                to={item.to}
-                className={`${baseItemClasses} ${
-                  active ? 'bg-emerald-50' : 'hover:bg-slate-50'
-                }`}
-                title={sidebarCollapsed ? t(item.label) : undefined}
-              >
-                <span
-                  className={`${baseIconClasses} ${
-                    active ? 'border-emerald-500/60 bg-emerald-50 text-emerald-700' : ''
+          <div
+            id="sidebar-section-masters"
+            hidden={!sidebarCollapsed && !expandedSections.masters}
+            className="space-y-1"
+          >
+            {visibleMasters.map((item) => {
+              const active = isItemActive(location.pathname, item.to)
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className={`${baseItemClasses} ${
+                    active ? 'bg-emerald-50' : 'hover:bg-slate-50'
                   }`}
+                  title={sidebarCollapsed ? t(item.label) : undefined}
                 >
-                  {item.icon}
-                </span>
-                {!sidebarCollapsed && <span>{t(item.label)}</span>}
-              </Link>
-            )
-          })}
+                  <span
+                    className={`${baseIconClasses} ${
+                      active ? 'border-emerald-500/60 bg-emerald-50 text-emerald-700' : ''
+                    }`}
+                  >
+                    {item.icon}
+                  </span>
+                  {!sidebarCollapsed && <span>{t(item.label)}</span>}
+                </Link>
+              )
+            })}
+          </div>
         </div>
 
         {/* Transactions */}
@@ -403,15 +419,8 @@ export const Sidebar: React.FC = () => {
         </div>
 
 
-        {/* Finance */}
-        {!sidebarCollapsed && (
-          renderSectionToggle('finance', 'Finance Operations', <Landmark className="h-3 w-3" />)
-        )}
-        <div
-          id="sidebar-section-finance"
-          hidden={!sidebarCollapsed && !expandedSections.finance}
-          className="space-y-3"
-        >
+        {/* Finance sub-sections */}
+        <div className="space-y-3">
           <div className="ml-3 space-y-1 border-l border-slate-200 pl-1.5">
             {!sidebarCollapsed && (
               renderSectionToggle('financeSettings', 'Finance Settings')
@@ -474,38 +483,56 @@ export const Sidebar: React.FC = () => {
           </div>
           {visibleFinanceOperationGroups.length > 0 && (
             <div className="ml-3 space-y-1 border-l border-slate-200 pl-1.5">
-              {!sidebarCollapsed && (
-                renderSectionToggle('financeOperations', 'Operations')
-              )}
-              <div
-                id="sidebar-section-financeOperations"
-                hidden={!sidebarCollapsed && !expandedSections.financeOperations}
-              >
+              <div className="space-y-1">
                 {visibleFinanceOperationGroups.map((group) => (
                   <div key={group.label} className="space-y-1">
                     {!sidebarCollapsed && (
-                      <p className="px-3 pt-1 text-[10px] font-bold uppercase tracking-wide text-slate-900">{t(group.label)}</p>
-                    )}
-                    {group.items.map((item) => {
-                      const active = isItemActive(location.pathname, item.to)
-                      return (
-                        <Link
-                          key={item.to}
-                          to={item.to}
-                          className={`${baseItemClasses} ${
-                            active ? 'bg-emerald-50' : 'hover:bg-slate-50'
+                      <button
+                        type="button"
+                        className="flex w-full items-center justify-between rounded px-3 py-1 text-left text-[10px] font-bold uppercase tracking-wide text-slate-900 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                        aria-expanded={group.label === 'Accounts Payable' ? expandedSections.accountsPayable : expandedSections.accountsReceivable}
+                        onClick={() => toggleSection(group.label === 'Accounts Payable' ? 'accountsPayable' : 'accountsReceivable')}
+                      >
+                        <span>{t(group.label)}</span>
+                        <ChevronDown
+                          className={`h-3 w-3 transition-transform ${
+                            (group.label === 'Accounts Payable' ? expandedSections.accountsPayable : expandedSections.accountsReceivable)
+                              ? ''
+                              : '-rotate-90'
                           }`}
-                          title={sidebarCollapsed ? t(item.label) : undefined}
-                        >
-                          <span className={`${baseIconClasses} ${
-                            active ? 'border-emerald-500/60 bg-emerald-50 text-emerald-700' : ''
-                          }`}>
-                            {item.icon}
-                          </span>
-                          {!sidebarCollapsed && <span>{t(item.label)}</span>}
-                        </Link>
-                      )
-                    })}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    )}
+                    <div
+                      hidden={!sidebarCollapsed && !(
+                        group.label === 'Accounts Payable'
+                          ? expandedSections.accountsPayable
+                          : expandedSections.accountsReceivable
+                      )}
+                      className="space-y-1"
+                    >
+                      {group.items.map((item) => {
+                        const active = isItemActive(location.pathname, item.to)
+                        return (
+                          <Link
+                            key={item.to}
+                            to={item.to}
+                            className={`${baseItemClasses} ${
+                              active ? 'bg-emerald-50' : 'hover:bg-slate-50'
+                            }`}
+                            title={sidebarCollapsed ? t(item.label) : undefined}
+                          >
+                            <span className={`${baseIconClasses} ${
+                              active ? 'border-emerald-500/60 bg-emerald-50 text-emerald-700' : ''
+                            }`}>
+                              {item.icon}
+                            </span>
+                            {!sidebarCollapsed && <span>{t(item.label)}</span>}
+                          </Link>
+                        )
+                      })}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -513,11 +540,12 @@ export const Sidebar: React.FC = () => {
           )}
           <div className="ml-3 space-y-1 border-l border-slate-200 pl-1.5">
             {!sidebarCollapsed && (
-              renderSectionToggle('financeTransactions', 'Finance Operations')
+              renderSectionToggle('financeOperations', 'Finance Operations')
             )}
             <div
-              id="sidebar-section-financeTransactions"
-              hidden={!sidebarCollapsed && !expandedSections.financeTransactions}
+              id="sidebar-section-financeOperations"
+              hidden={!sidebarCollapsed && !expandedSections.financeOperations}
+              className="space-y-1"
             >
               {visibleFinanceTransactions.map((item) => {
                 const active = isItemActive(location.pathname, item.to)

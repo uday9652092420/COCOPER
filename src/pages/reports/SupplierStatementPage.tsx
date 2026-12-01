@@ -244,9 +244,7 @@ const SupplierStatementPage: React.FC = () => {
         id: payment.id,
         date: payment.date,
         voucher: payment.paymentNumber,
-        description: payment.approved === true
-          ? payment.remarks || t('Supplier Payment')
-          : `${payment.remarks || t('Supplier Payment')} (${t('Pending Approval')})`,
+        description: `${t('Payment')} ${payment.paymentNumber}`,
         createdAt: payment.createdAt,
         type: 'payment' as const,
         purchase: 0,
@@ -259,9 +257,7 @@ const SupplierStatementPage: React.FC = () => {
         id: receipt.id,
         date: receipt.receipt_date,
         voucher: receipt.receipt_no,
-        description: receipt.approved === true
-          ? receipt.remarks || t('Supplier Receipt')
-          : `${receipt.remarks || t('Supplier Receipt')} (${t('Pending Approval')})`,
+        description: `${t('Receipt')} ${receipt.receipt_no}`,
         createdAt: receipt.created_at,
         type: 'purchase' as const,
         purchase: Number(receipt.amount ?? 0),
@@ -285,7 +281,7 @@ const SupplierStatementPage: React.FC = () => {
           accountsPayablePaymentRows.push({
             ...common,
             id: payment.id,
-            description: t('Supplier Payment'),
+            description: `${t('Payment')} ${payment.paymentNumber}`,
             payment: allocatedAmount,
           })
         }
@@ -293,7 +289,7 @@ const SupplierStatementPage: React.FC = () => {
           accountsPayablePaymentRows.push({
             ...common,
             id: `${payment.id}-advance`,
-            description: t('Supplier Advance'),
+            description: `${t('Payment')} ${payment.paymentNumber}`,
             payment: advanceAmount,
           })
         }
@@ -301,7 +297,7 @@ const SupplierStatementPage: React.FC = () => {
           accountsPayablePaymentRows.push({
             ...common,
             id: payment.id,
-            description: t('Supplier Payment'),
+            description: `${t('Payment')} ${payment.paymentNumber}`,
             payment: Number(payment.amount),
           })
         }

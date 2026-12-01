@@ -191,10 +191,17 @@ const CustomerStatementPage: React.FC = () => {
       .reduce<CustomerStatementRow[]>((statementRows, entry) => {
         const debit = Number(entry.debit || 0)
         const credit = Number(entry.credit || 0)
+        const transactionNo = entry.transaction_no || entry.voucher_no
+        const description =
+          entry.source_type === 'supplier-payment'
+            ? `${t('Payment')} ${transactionNo}`
+            : entry.source_type === 'customer-receipt'
+              ? `${t('Receipt')} ${transactionNo}`
+              : entry.description || entry.reference || t('Customer Transaction')
         statementRows.push({
           date: entry.date,
           voucher: entry.transaction_no || entry.voucher_no,
-          description: entry.description || entry.reference || t('Customer Transaction'),
+          description,
           transactionType: debit > 0 ? 'sale' : 'receipt',
           debit,
           credit,

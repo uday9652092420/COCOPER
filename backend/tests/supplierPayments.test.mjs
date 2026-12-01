@@ -616,8 +616,8 @@ test('preserves create, list, edit, and approval workflows within organization s
     assert.deepEqual(
       posting.journalLines.map((line) => ({ accountId: line[3], debit: line[7], credit: line[8] })),
       [
-        { accountId: 'payable-ledger', debit: '0', credit: '100.0000' },
-        { accountId: 'bank-ledger', debit: '100.0000', credit: '0' },
+        { accountId: 'payable-ledger', debit: '100.0000', credit: '0' },
+        { accountId: 'bank-ledger', debit: '0', credit: '100.0000' },
       ],
     );
 
@@ -759,7 +759,7 @@ test('rejects automatic account selection when multiple matching accounts are ac
   }
 });
 
-test('posts customer advances by crediting Accounts Receivable and debiting Cash', async () => {
+test('posts customer advances by debiting Accounts Receivable and crediting Cash', async () => {
   const api = await startSupplierPaymentApi();
   try {
     const saved = await fetch(api.baseUrl, {
@@ -786,8 +786,8 @@ test('posts customer advances by crediting Accounts Receivable and debiting Cash
     assert.deepEqual(
       posting.journalLines.map((line) => ({ accountId: line[3], debit: line[7], credit: line[8] })),
       [
-        { accountId: 'receivable-ledger', debit: '0', credit: '100.0000' },
-        { accountId: 'cash-ledger', debit: '100.0000', credit: '0' },
+        { accountId: 'receivable-ledger', debit: '100.0000', credit: '0' },
+        { accountId: 'cash-ledger', debit: '0', credit: '100.0000' },
       ],
     );
   } finally {
@@ -795,7 +795,7 @@ test('posts customer advances by crediting Accounts Receivable and debiting Cash
   }
 });
 
-test('customer invoice payments show outstanding and post a credit to Customer and debit to Cash', async () => {
+test('customer invoice payments show outstanding and debit Customer and credit Cash', async () => {
   const api = await startSupplierPaymentApi();
   customerSales = [{
     id: 'sale-a',
@@ -878,8 +878,8 @@ test('customer invoice payments show outstanding and post a credit to Customer a
     assert.deepEqual(
       posting.journalLines.map((line) => ({ accountId: line[3], debit: line[7], credit: line[8] })),
       [
-        { accountId: 'receivable-ledger', debit: '0', credit: '100.0000' },
-        { accountId: 'cash-ledger', debit: '100.0000', credit: '0' },
+        { accountId: 'receivable-ledger', debit: '100.0000', credit: '0' },
+        { accountId: 'cash-ledger', debit: '0', credit: '100.0000' },
       ],
     );
 
@@ -919,8 +919,8 @@ test('allows cumulative customer payments above current invoices and carries the
     assert.deepEqual(
       posting.journalLines.map((line) => ({ accountId: line[3], debit: line[7], credit: line[8] })),
       [
-        { accountId: 'receivable-ledger', debit: '0', credit: '50000.0000' },
-        { accountId: 'cash-ledger', debit: '50000.0000', credit: '0' },
+        { accountId: 'receivable-ledger', debit: '50000.0000', credit: '0' },
+        { accountId: 'cash-ledger', debit: '0', credit: '50000.0000' },
       ],
     );
 

@@ -61,6 +61,7 @@ export async function getGeneralLedger(
     limit?: number
     offset?: number
     postingStatus?: 'all' | 'posted' | 'not-posted'
+    partyId?: string
   },
 ): Promise<GeneralLedgerResponse> {
   if (!organizationId) throw new Error('An authenticated COCOPER organization is required.')
@@ -74,6 +75,7 @@ export async function getGeneralLedger(
   if (filters?.limit !== undefined) params.set('limit', String(filters.limit))
   if (filters?.offset !== undefined) params.set('offset', String(filters.offset))
   if (filters?.postingStatus) params.set('postingStatus', filters.postingStatus)
+  if (filters?.partyId) params.set('partyId', filters.partyId)
   const query = params.toString()
   const response = await apiFetch<{ success: boolean; data: FinanceReportData }>(
     `/finance/reports/general-ledger${query ? `?${query}` : ''}`,

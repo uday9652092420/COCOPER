@@ -535,6 +535,7 @@ test('general ledger filters rows by date while retaining prior activity in runn
     'Retail',
     100,
     0,
+    null,
   ]);
 });
 
@@ -566,7 +567,7 @@ test('general ledger ignores the global branch header unless a report branch is 
     period_total_credit: '0',
     period_net_change: '0',
   });
-  assert.deepEqual(reportQuery.values, ['org-a', null, null, null, null, null, 100, 0]);
+  assert.deepEqual(reportQuery.values, ['org-a', null, null, null, null, null, 100, 0, null]);
 });
 
 test('general ledger rejects invalid pagination parameters', async () => {

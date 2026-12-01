@@ -2031,6 +2031,7 @@ export async function getFinanceReport(req: Request) {
     report === 'general-ledger',
   );
   const accountId = req.query.accountId ? String(req.query.accountId) : null;
+  const partyId = req.query.partyId ? String(req.query.partyId) : null;
   const costCenterValue = String(req.query.costCenter ?? '').trim();
   if (costCenterValue.length > 120) throw new AppError('Cost center must be at most 120 characters.', 400);
   const costCenter = costCenterValue || null;
@@ -2081,6 +2082,50 @@ export async function getFinanceReport(req: Request) {
            AND ($4::uuid[] IS NULL OR l.branch_id = ANY($4))
            AND ($5::uuid IS NULL OR l.account_id = $5)
            AND ($6::text IS NULL OR l.cost_center = $6)
+           AND (
+             $9::text IS NULL
+             OR $5::uuid IS NOT NULL
+             OR l.account_id = COALESCE(
+               (SELECT customer.account_receivable_id
+                FROM customers customer
+                WHERE customer.id::text = $9
+                  AND customer.organization_id = j.organization_id),
+               (SELECT mapping.debit_account_id
+                FROM finance_account_mappings mapping
+                WHERE mapping.organization_id = j.organization_id
+                  AND mapping.transaction_type = 'Sales')
+             )
+           )
+           AND ($9::text IS NULL OR
+             (
+               j.source_type = 'direct-sale'
+               AND EXISTS (
+                 SELECT 1 FROM direct_sales party_sale
+                 WHERE party_sale.id::text = j.source_id::text
+                   AND party_sale.organization_id = j.organization_id
+                   AND party_sale.customer_id::text = $9
+               )
+             )
+             OR (
+               j.source_type = 'customer-receipt'
+               AND EXISTS (
+                 SELECT 1 FROM customer_receipts party_receipt
+                 WHERE party_receipt.id::text = j.source_id::text
+                   AND party_receipt.organization_id = j.organization_id
+                   AND party_receipt.customer_id::text = $9
+               )
+             )
+             OR (
+               j.source_type = 'supplier-payment'
+               AND EXISTS (
+                 SELECT 1 FROM supplier_payments party_payment
+                 WHERE party_payment.id::text = j.source_id::text
+                   AND party_payment.organization_id = j.organization_id
+                   AND party_payment.party_type = 'Customer'
+                   AND party_payment.customer_id::text = $9
+               )
+             )
+           )
        ),
        period_rows AS (
          SELECT * FROM ledger
@@ -2105,7 +2150,7 @@ export async function getFinanceReport(req: Request) {
        ORDER BY page.date NULLS LAST, page."voucherNumber" NULLS LAST,
                 page."accountCode" NULLS LAST, page."lineNumber" NULLS LAST,
                 page."journalId" NULLS LAST, page."lineId" NULLS LAST`,
-      [organizationId, from, to, branchIds, accountId, costCenter, limit, offset],
+      [organizationId, from, to, branchIds, accountId, costCenter, limit, offset, partyId],
     );
     return {
       data: rows.filter((row) => row.accountId !== null),

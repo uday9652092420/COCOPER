@@ -9,12 +9,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { CalendarDays, Download, Printer, RefreshCw, X } from 'lucide-react'
 import { PageHeader } from '../../components/common/PageHeader'
-import { API } from '../../config/api'
-import { getOrgHeader } from '../../utils/apiHeaders'
 import { formatCurrency, formatDate } from '../../utils/format'
 import { getCustomers, type CustomerResponse } from '../../services/customerservices/customer.service'
-import { getDirectSales } from '../../services/directsalesservices/directSale.service'
-import { getSupplierPayments, type SupplierPaymentResponse } from '../../services/supplierpaymentservices/supplierPayment.service'
+import { getGeneralLedger, type GeneralLedgerEntry } from '../../finance-migration/src/services/generalLedgerApi'
 import { BusinessUnitsApi, type BusinessUnitData } from '../../services/businessUnitsApi'
 import { useAuthStore } from '../../store/authStore'
 import { onFinanceTransactionsChanged, onScopeChange } from '../../utils/scopeEvents'
@@ -33,29 +30,12 @@ interface CustomerStatementRow {
   balance: number
 }
 
-interface CustomerReceiptStatementRow {
-  receipt_no: string
-  receipt_date: string
-  customer_id: string
-  amount: number
-  approved?: boolean
-  voucher_posted?: boolean
-  invoice_no?: string | null
-  created_at?: string
-  organization_id?: string | null
-}
-
 const STATEMENT_PAGE_SIZE = 15
 
 function statementDateValue(value: string): number {
   const ddmmyyyy = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value ?? '')
   const normalized = ddmmyyyy ? `${ddmmyyyy[3]}-${ddmmyyyy[2]}-${ddmmyyyy[1]}` : value
   const timestamp = new Date(normalized).getTime()
-  return Number.isNaN(timestamp) ? 0 : timestamp
-}
-
-function transactionTimestamp(value?: string): number {
-  const timestamp = value ? new Date(value).getTime() : 0
   return Number.isNaN(timestamp) ? 0 : timestamp
 }
 
@@ -90,20 +70,7 @@ const CustomerStatementPage: React.FC = () => {
   const [toDate, setToDate] = useState('')
   const [currentPage, setCurrentPage] = useState(1)
   const [refreshToken, setRefreshToken] = useState(0)
-  const [sales, setSales] = useState<Array<{
-    id: string
-    directSaleNo?: string
-    invoiceNo?: string
-    customerId: string
-    invoiceDate: string
-    invoiceTotal: number
-    approved?: boolean
-    voucherPosted?: boolean
-    createdAt?: string
-    organizationId?: string | null
-  }>>([])
-  const [receipts, setReceipts] = useState<CustomerReceiptStatementRow[]>([])
-  const [customerPayments, setCustomerPayments] = useState<SupplierPaymentResponse[]>([])
+  const [ledgerEntries, setLedgerEntries] = useState<GeneralLedgerEntry[]>([])
   const statementLoadId = useRef(0)
 
   const loadCustomers = async () => {
@@ -163,70 +130,34 @@ const CustomerStatementPage: React.FC = () => {
       const isCurrentLoad = () => active && loadId === statementLoadId.current
       if (!organizationId) {
         if (!isCurrentLoad()) return
-        setSales([])
-        setReceipts([])
-        setCustomerPayments([])
+        setLedgerEntries([])
         return
       }
 
-      const [salesResult, receiptsResult, paymentsResult] = await Promise.allSettled([
-        getDirectSales(),
-        fetch(`${API}/customer-receipts`, { headers: getOrgHeader() }),
-        getSupplierPayments(),
-      ])
-      if (!isCurrentLoad()) return
-
-      if (salesResult.status === 'fulfilled') {
-        setSales(salesResult.value.filter((sale) => String(sale.organizationId) === String(organizationId)).map((sale) => ({
-          id: sale.id,
-          directSaleNo: sale.directSaleNo,
-          invoiceNo: (sale as any).invoice_no,
-          customerId: sale.customerId,
-          invoiceDate: sale.invoiceDate,
-          invoiceTotal: Number(sale.invoiceTotal ?? 0),
-          approved: sale.approved,
-          voucherPosted: sale.voucherPosted,
-          createdAt: (sale as typeof sale & { createdAt?: string }).createdAt,
-          organizationId: sale.organizationId,
-        })))
-      } else {
-        console.error('[CustomerStatementPage] Failed to load sales:', salesResult.reason)
-        setSales([])
-        toast.error(t('Unable to load customer sales.'))
+      const customer = customerOptions.find((item) => item.id === customerId)
+      if (!customerId) {
+        if (isCurrentLoad()) setLedgerEntries([])
+        return
       }
 
-      if (receiptsResult.status === 'fulfilled') {
-        try {
-          if (!receiptsResult.value.ok) throw new Error('Unable to load customer receipts.')
-          const receiptPayload = await receiptsResult.value.json() as { data?: CustomerReceiptStatementRow[] }
-          if (!Array.isArray(receiptPayload.data)) throw new Error('The customer receipt service returned an invalid response.')
-          if (!isCurrentLoad()) return
-          setReceipts(receiptPayload.data.filter(
-            (receipt) => String(receipt.organization_id) === String(organizationId),
-          ))
-        } catch (error) {
-          if (!isCurrentLoad()) return
-          console.error('[CustomerStatementPage] Failed to load receipts:', error)
-          setReceipts([])
-          toast.error(error instanceof Error ? error.message : t('Unable to load customer receipts.'))
-        }
-      } else {
+      try {
+        const response = await getGeneralLedger(organizationId, {
+          accountId: customer?.account_receivable_id || undefined,
+          businessUnitId: businessUnitId || undefined,
+          dateFrom: fromDate || undefined,
+          dateTo: toDate || undefined,
+          postingStatus,
+          partyId: customerId,
+          limit: 500,
+          offset: 0,
+        })
         if (!isCurrentLoad()) return
-        console.error('[CustomerStatementPage] Failed to load receipts:', receiptsResult.reason)
-        setReceipts([])
-        toast.error(t('Unable to load customer receipts.'))
-      }
-
-      if (paymentsResult.status === 'fulfilled') {
+        setLedgerEntries(response.data)
+      } catch (error) {
         if (!isCurrentLoad()) return
-        setCustomerPayments(paymentsResult.value.filter(
-          (payment) => String(payment.organizationId) === String(organizationId),
-        ))
-      } else {
-        if (!isCurrentLoad()) return
-        console.error('[CustomerStatementPage] Failed to load customer payments:', paymentsResult.reason)
-        setCustomerPayments([])
-        toast.error(t('Unable to load customer payments.'))
+        console.error('[CustomerStatementPage] Failed to load customer ledger:', error)
+        setLedgerEntries([])
+        toast.error(t('Unable to load customer statement transactions.'))
       }
     }
 
@@ -242,94 +173,36 @@ const CustomerStatementPage: React.FC = () => {
       unsubscribeTransactions()
       window.removeEventListener('focus', handleWindowFocus)
     }
-  }, [refreshToken, organizationId, t])
+  }, [refreshToken, organizationId, customerId, customerOptions, businessUnitId, fromDate, toDate, postingStatus, t])
 
   const rows = useMemo<CustomerStatementRow[]>(() => {
     if (!customerId) return []
-    const salesRows = sales
-      .filter((sale) => (
-        sale.customerId === customerId
-        && (
-          postingStatus === 'all'
-          || (postingStatus === 'posted' ? sale.voucherPosted === true : sale.voucherPosted !== true)
-        )
-      ))
-      .map((s) => ({
-        date: s.invoiceDate,
-        voucher: s.directSaleNo ?? s.invoiceNo ?? s.id,
-        description: t('Sales Invoice'),
-        createdAt: s.createdAt,
-        transactionType: 'sale' as const,
-        debit: Number(s.invoiceTotal ?? 0),
-        credit: 0,
-      }))
-    const receiptRows = receipts
-      .filter((receipt) => (
-        receipt.customer_id === customerId
-        && (
-          postingStatus === 'all'
-          || (postingStatus === 'posted' ? receipt.voucher_posted === true : receipt.voucher_posted !== true)
-        )
-      ))
-      .map((receipt) => ({
-        date: receipt.receipt_date,
-        voucher: receipt.receipt_no,
-        description: t('Customer Receipt'),
-        createdAt: receipt.created_at,
-        transactionType: 'receipt' as const,
-        debit: 0,
-        credit: Number(receipt.amount ?? 0),
-      }))
-
-    const customerPaymentRows = customerPayments
-      .filter((payment) => (
-        payment.customerId === customerId
-        && (payment.partyType === 'Customer' || !payment.partyType)
-        && (
-          postingStatus === 'all'
-          || (postingStatus === 'posted' ? payment.approved === true : payment.approved !== true)
-        )
-      ))
-      .map((payment) => ({
-        date: payment.date,
-        voucher: payment.paymentNumber,
-        description: payment.approved === true
-          ? payment.remarks || t('Customer Payment')
-          : `${payment.remarks || t('Customer Payment')} (${t('Pending Approval')})`,
-        createdAt: payment.createdAt,
-        transactionType: 'payment' as const,
-        debit: 0,
-        credit: Number(payment.amount ?? 0),
-      }))
-
-    const combined = [...salesRows, ...receiptRows, ...customerPaymentRows]
-      .filter((row) => {
-        const date = statementDateValue(row.date)
-        const from = fromDate ? statementDateValue(fromDate) : 0
-        const to = toDate ? statementDateValue(toDate) + 86400000 - 1 : Number.MAX_SAFE_INTEGER
-        return date >= from && date <= to
-      })
-      .sort((a, b) => {
-        const dateDifference = statementDateValue(a.date) - statementDateValue(b.date)
+    return ledgerEntries
+      .slice()
+      .sort((first, second) => {
+        const dateDifference = statementDateValue(first.date) - statementDateValue(second.date)
         if (dateDifference !== 0) return dateDifference
-        const timestampDifference = transactionTimestamp(a.createdAt) - transactionTimestamp(b.createdAt)
-        if (timestampDifference !== 0) return timestampDifference
-        if (a.transactionType !== b.transactionType) {
-          const typeOrder = { receipt: 0, sale: 1, payment: 2 }
-          return typeOrder[a.transactionType] - typeOrder[b.transactionType]
-        }
-        return a.voucher.localeCompare(b.voucher, undefined, { numeric: true })
+        return (first.transaction_no || first.voucher_no).localeCompare(
+          second.transaction_no || second.voucher_no,
+          undefined,
+          { numeric: true },
+        )
       })
-
-    return combined.reduce<CustomerStatementRow[]>((statementRows, row, index) => {
-      const previousRunningBalance = statementRows.at(-1)?.balance ?? 0
-      const balance = index === 0
-        ? Number(row.debit || 0) - Number(row.credit || 0)
-        : previousRunningBalance + Number(row.debit || 0) - Number(row.credit || 0)
-      statementRows.push({ ...row, balance })
-      return statementRows
-    }, [])
-  }, [customerId, customerPayments, fromDate, postingStatus, receipts, sales, toDate, t])
+      .reduce<CustomerStatementRow[]>((statementRows, entry) => {
+        const debit = Number(entry.debit || 0)
+        const credit = Number(entry.credit || 0)
+        statementRows.push({
+          date: entry.date,
+          voucher: entry.transaction_no || entry.voucher_no,
+          description: entry.description || entry.reference || t('Customer Transaction'),
+          transactionType: debit > 0 ? 'sale' : 'receipt',
+          debit,
+          credit,
+          balance: Number(entry.balance || 0),
+        })
+        return statementRows
+      }, [])
+  }, [customerId, ledgerEntries, t])
 
   useEffect(() => {
     setCurrentPage(1)

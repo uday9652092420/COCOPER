@@ -54,6 +54,7 @@ interface NavItem {
 type SidebarSection =
   | 'main'
   | 'masters'
+  | 'settings'
   | 'transactions'
   | 'financeOperations'
   | 'accountsPayable'
@@ -101,8 +102,6 @@ const transactionItems: NavItem[] = [
   { to: '/transactions/sales-orders', label: 'Sales Orders', icon: <ShoppingCart className="h-4 w-4" />, module: 'sales-order' },
   { to: '/transactions/direct-sales', label: 'Sales', icon: <ShoppingCart className="h-4 w-4" />, module: 'sales' },
   { to: '/transactions/loading-dispatch', label: 'Loading & Dispatch', icon: <ClipboardList className="h-4 w-4" />, module: 'loading-dispatch' },
-  { to: '/transactions/customer-receipt', label: 'Customer Receipt', icon: <ReceiptIndianRupee className="h-4 w-4" />, module: 'customer-receipt' },
-  { to: '/transactions/supplier-payment', label: 'Supplier Payment', icon: <ReceiptIndianRupee className="h-4 w-4" />, module: 'supplier-payment' },
   { to: '/transactions/labour-attendance', label: 'Labor Payment', icon: <ClipboardList className="h-4 w-4" />, module: 'labour-attendance' },
   { to: '/transactions/cash-bank-expense', label: 'Cash & Bank Expenses', icon: <ReceiptIndianRupee className="h-4 w-4" />, module: 'cash-bank-expense', hiddenFromSidebar: true },
 ]
@@ -121,6 +120,7 @@ const financeOperationGroups: { label: string; items: NavItem[] }[] = [
   {
     label: 'Accounts Payable',
     items: [
+      { to: '/transactions/supplier-payment', label: 'Supplier Payment', icon: <ReceiptIndianRupee className="h-4 w-4" />, module: 'supplier-payment' },
       { to: '/reports/supplier-statement', label: 'Supplier Ledger', icon: <FileText className="h-4 w-4" />, module: 'supplier-statement' },
       { to: '/reports/ap-aging', label: 'AP Aging Report', icon: <BarChart3 className="h-4 w-4" />, module: 'finance-reports' },
     ],
@@ -128,6 +128,7 @@ const financeOperationGroups: { label: string; items: NavItem[] }[] = [
   {
     label: 'Accounts Receivable',
     items: [
+      { to: '/transactions/customer-receipt', label: 'Customer Receipt', icon: <ReceiptIndianRupee className="h-4 w-4" />, module: 'customer-receipt' },
       { to: '/reports/customer-statement', label: 'Customer Ledger', icon: <FileText className="h-4 w-4" />, module: 'customer-statement' },
       { to: '/reports/ar-aging', label: 'AR Aging Report', icon: <BarChart3 className="h-4 w-4" />, module: 'customer-statement' },
     ],
@@ -188,16 +189,17 @@ export const Sidebar: React.FC = () => {
   const { sidebarCollapsed } = useUIStore()
   const { can } = usePermissions()
   const [expandedSections, setExpandedSections] = useState<Record<SidebarSection, boolean>>(() => ({
-    main: true,
-    masters: true,
-    transactions: location.pathname.startsWith('/transactions/'),
-    financeOperations: true,
-    accountsPayable: true,
-    accountsReceivable: true,
-    financeSettings: true,
-    financeMasters: true,
-    reports: location.pathname.startsWith('/reports/'),
-    financeReports: location.pathname.startsWith('/finance/reports/'),
+    main: false,
+    masters: false,
+    settings: false,
+    transactions: false,
+    financeOperations: false,
+    accountsPayable: false,
+    accountsReceivable: false,
+    financeSettings: false,
+    financeMasters: false,
+    reports: false,
+    financeReports: false,
   }))
 
   const isSidebarItemVisible = (item: NavItem) =>
@@ -264,30 +266,34 @@ export const Sidebar: React.FC = () => {
           {visibleSettings.length > 0 && (
             <div className="space-y-1">
               {!sidebarCollapsed && (
-                <p className="flex items-center gap-1 px-3 text-[10px] font-bold uppercase tracking-wide text-slate-900">
-                  <Settings className="h-3 w-3" />{t('Settings')}
-                </p>
+                renderSectionToggle('settings', 'Settings', <Settings className="h-3 w-3" />)
               )}
-              {visibleSettings.map((item) => {
-                const active = isItemActive(location.pathname, item.to)
-                return (
-                  <Link
-                    key={item.to}
-                    to={item.to}
-                    className={`${baseItemClasses} ${
-                      active ? 'bg-emerald-50' : 'hover:bg-slate-50'
-                    }`}
-                    title={sidebarCollapsed ? t(item.label) : undefined}
-                  >
-                    <span className={`${baseIconClasses} ${
-                      active ? 'border-emerald-500/60 bg-emerald-50 text-emerald-700' : ''
-                    }`}>
-                      {item.icon}
-                    </span>
-                    {!sidebarCollapsed && <span>{t(item.label)}</span>}
-                  </Link>
-                )
-              })}
+              <div
+                id="sidebar-section-settings"
+                hidden={!sidebarCollapsed && !expandedSections.settings}
+                className="space-y-1"
+              >
+                {visibleSettings.map((item) => {
+                  const active = isItemActive(location.pathname, item.to)
+                  return (
+                    <Link
+                      key={item.to}
+                      to={item.to}
+                      className={`${baseItemClasses} ${
+                        active ? 'bg-emerald-50' : 'hover:bg-slate-50'
+                      }`}
+                      title={sidebarCollapsed ? t(item.label) : undefined}
+                    >
+                      <span className={`${baseIconClasses} ${
+                        active ? 'border-emerald-500/60 bg-emerald-50 text-emerald-700' : ''
+                      }`}>
+                        {item.icon}
+                      </span>
+                      {!sidebarCollapsed && <span>{t(item.label)}</span>}
+                    </Link>
+                  )
+                })}
+              </div>
             </div>
           )}
 
@@ -420,8 +426,8 @@ export const Sidebar: React.FC = () => {
 
 
         {/* Finance sub-sections */}
-        <div className="space-y-3">
-          <div className="ml-3 space-y-1 border-l border-slate-200 pl-1.5">
+        <div className="space-y-4">
+          <div className="space-y-1">
             {!sidebarCollapsed && (
               renderSectionToggle('financeSettings', 'Finance Settings')
             )}
@@ -451,7 +457,7 @@ export const Sidebar: React.FC = () => {
               })}
             </div>
           </div>
-          <div className="ml-3 space-y-1 border-l border-slate-200 pl-1.5">
+          <div className="space-y-1">
             {!sidebarCollapsed && (
               renderSectionToggle('financeMasters', 'Finance Masters')
             )}
@@ -482,8 +488,8 @@ export const Sidebar: React.FC = () => {
             </div>
           </div>
           {visibleFinanceOperationGroups.length > 0 && (
-            <div className="ml-3 space-y-1 border-l border-slate-200 pl-1.5">
-              <div className="space-y-1">
+            <div className="space-y-1">
+              <div className="space-y-4">
                 {visibleFinanceOperationGroups.map((group) => (
                   <div key={group.label} className="space-y-1">
                     {!sidebarCollapsed && (
@@ -538,7 +544,7 @@ export const Sidebar: React.FC = () => {
               </div>
             </div>
           )}
-          <div className="ml-3 space-y-1 border-l border-slate-200 pl-1.5">
+          <div className="space-y-1">
             {!sidebarCollapsed && (
               renderSectionToggle('financeOperations', 'Finance Operations')
             )}

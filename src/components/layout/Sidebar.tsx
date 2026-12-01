@@ -212,7 +212,7 @@ export const Sidebar: React.FC = () => {
   const visibleSettings = settingItems.filter(isSidebarItemVisible)
 
   const baseItemClasses =
-    'group flex items-center gap-2 rounded-full px-3 py-2 text-xs font-medium transition-colors'
+    'group flex items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold text-slate-900 transition-colors'
   const baseIconClasses =
     'flex h-7 w-7 items-center justify-center rounded-full border text-slate-500 border-transparent bg-transparent group-hover:border-emerald-500/40 group-hover:bg-emerald-50'
   const toggleSection = (section: SidebarSection) => {
@@ -221,7 +221,7 @@ export const Sidebar: React.FC = () => {
   const renderSectionToggle = (section: SidebarSection, label: string, icon?: React.ReactNode) => (
     <button
       type="button"
-      className="flex w-full items-center justify-between rounded px-3 py-1 text-left text-[10px] font-semibold uppercase tracking-wide text-slate-400 transition-colors hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+      className="flex w-full items-center justify-between rounded px-3 py-1 text-left text-[10px] font-bold uppercase tracking-wide text-slate-900 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
       aria-expanded={expandedSections[section]}
       aria-controls={`sidebar-section-${section}`}
       onClick={() => toggleSection(section)}
@@ -260,7 +260,7 @@ export const Sidebar: React.FC = () => {
           {visibleSettings.length > 0 && (
             <div className="space-y-1">
               {!sidebarCollapsed && (
-                <p className="flex items-center gap-1 px-3 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                <p className="flex items-center gap-1 px-3 text-[10px] font-bold uppercase tracking-wide text-slate-900">
                   <Settings className="h-3 w-3" />{t('Settings')}
                 </p>
               )}
@@ -271,7 +271,7 @@ export const Sidebar: React.FC = () => {
                     key={item.to}
                     to={item.to}
                     className={`${baseItemClasses} ${
-                      active ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'
+                      active ? 'bg-emerald-50' : 'hover:bg-slate-50'
                     }`}
                     title={sidebarCollapsed ? t(item.label) : undefined}
                   >
@@ -290,7 +290,7 @@ export const Sidebar: React.FC = () => {
         {/* Primary */}
         <div className="space-y-1">
           {!sidebarCollapsed && (
-            <p className="px-3 text-[10px] font-semibold uppercase tracking-wide text-slate-400">{t('Main')}</p>
+            <p className="px-3 text-[10px] font-bold uppercase tracking-wide text-slate-900">{t('Main')}</p>
           )}
           {visiblePrimary.filter((item) => item.module === 'dashboard').map((item) => {
             const active = isItemActive(location.pathname, item.to)
@@ -299,7 +299,7 @@ export const Sidebar: React.FC = () => {
                 key={item.to}
                 to={item.to}
                 className={`${baseItemClasses} ${
-                  active ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'
+                  active ? 'bg-emerald-50' : 'hover:bg-slate-50'
                 }`}
                 title={sidebarCollapsed ? t(item.label) : undefined}
               >
@@ -321,7 +321,7 @@ export const Sidebar: React.FC = () => {
                 key={item.to}
                 to={item.to}
                 className={`${baseItemClasses} ${
-                  active ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'
+                  active ? 'bg-emerald-50' : 'hover:bg-slate-50'
                 }`}
                 title={sidebarCollapsed ? t(item.label) : undefined}
               >
@@ -341,7 +341,7 @@ export const Sidebar: React.FC = () => {
         {/* Masters */}
         <div className="space-y-1">
           {!sidebarCollapsed && (
-            <p className="px-3 text-[10px] font-semibold uppercase tracking-wide text-slate-400">{t('Masters')}</p>
+            <p className="px-3 text-[10px] font-bold uppercase tracking-wide text-slate-900">{t('Masters')}</p>
           )}
           {visibleMasters.map((item) => {
             const active = isItemActive(location.pathname, item.to)
@@ -350,7 +350,7 @@ export const Sidebar: React.FC = () => {
                 key={item.to}
                 to={item.to}
                 className={`${baseItemClasses} ${
-                  active ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'
+                  active ? 'bg-emerald-50' : 'hover:bg-slate-50'
                 }`}
                 title={sidebarCollapsed ? t(item.label) : undefined}
               >
@@ -384,7 +384,7 @@ export const Sidebar: React.FC = () => {
                   key={item.to}
                   to={item.to}
                   className={`${baseItemClasses} ${
-                    active ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'
+                    active ? 'bg-emerald-50' : 'hover:bg-slate-50'
                   }`}
                   title={sidebarCollapsed ? t(item.label) : undefined}
                 >
@@ -427,7 +427,7 @@ export const Sidebar: React.FC = () => {
                     key={item.to}
                     to={item.to}
                     className={`${baseItemClasses} ${
-                      active ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'
+                      active ? 'bg-emerald-50' : 'hover:bg-slate-50'
                     }`}
                     title={sidebarCollapsed ? t(item.label) : undefined}
                   >
@@ -457,7 +457,7 @@ export const Sidebar: React.FC = () => {
                     key={item.to}
                     to={item.to}
                     className={`${baseItemClasses} ${
-                      active ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'
+                      active ? 'bg-emerald-50' : 'hover:bg-slate-50'
                     }`}
                     title={sidebarCollapsed ? t(item.label) : undefined}
                   >
@@ -484,7 +484,7 @@ export const Sidebar: React.FC = () => {
                 {visibleFinanceOperationGroups.map((group) => (
                   <div key={group.label} className="space-y-1">
                     {!sidebarCollapsed && (
-                      <p className="px-3 pt-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">{t(group.label)}</p>
+                      <p className="px-3 pt-1 text-[10px] font-bold uppercase tracking-wide text-slate-900">{t(group.label)}</p>
                     )}
                     {group.items.map((item) => {
                       const active = isItemActive(location.pathname, item.to)
@@ -493,7 +493,7 @@ export const Sidebar: React.FC = () => {
                           key={item.to}
                           to={item.to}
                           className={`${baseItemClasses} ${
-                            active ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'
+                            active ? 'bg-emerald-50' : 'hover:bg-slate-50'
                           }`}
                           title={sidebarCollapsed ? t(item.label) : undefined}
                         >
@@ -526,7 +526,7 @@ export const Sidebar: React.FC = () => {
                     key={item.to}
                     to={item.to}
                     className={`${baseItemClasses} ${
-                      active ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'
+                      active ? 'bg-emerald-50' : 'hover:bg-slate-50'
                     }`}
                     title={sidebarCollapsed ? t(item.label) : undefined}
                   >
@@ -561,7 +561,7 @@ export const Sidebar: React.FC = () => {
                     key={item.to}
                     to={item.to}
                     className={`${baseItemClasses} ${
-                      active ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'
+                      active ? 'bg-emerald-50' : 'hover:bg-slate-50'
                     }`}
                     title={sidebarCollapsed ? t(item.label) : undefined}
                   >
@@ -597,7 +597,7 @@ export const Sidebar: React.FC = () => {
                     key={item.to}
                     to={item.to}
                     className={`${baseItemClasses} ${
-                      active ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'
+                      active ? 'bg-emerald-50' : 'hover:bg-slate-50'
                     }`}
                     title={sidebarCollapsed ? t(item.label) : undefined}
                   >

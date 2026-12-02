@@ -104,7 +104,9 @@ export interface OrganizationSummary {
  * Returns all registered organizations (for the super-user selector).
  */
 export async function getOrganizations(): Promise<OrganizationSummary[]> {
-  const response = await fetch(`${API}/organizations`);
+  const response = await fetch(`${API}/organizations/available`, {
+    headers: getAuthHeader(),
+  });
 
   if (!response.ok) {
     throw await response.json().catch(() => ({ message: "Failed to load organizations" }));

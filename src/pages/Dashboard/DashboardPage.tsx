@@ -49,6 +49,14 @@ interface DispatchOrganizationRecord {
   organization_id?: string | null
 }
 
+interface SuperAdminDashboardSummary {
+  stats: DashboardStats
+  monthlyPurchase: number[]
+  monthlySales: number[]
+  topCustomers: RankedDashboardRow[]
+  topSuppliers: RankedDashboardRow[]
+}
+
 const normalizeDate = (value: string): string => {
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value
   const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value)
@@ -68,7 +76,7 @@ const monthLabels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Se
  */
 const DashboardPage: React.FC = () => {
   const { t } = useTranslation()
-  const { selectedOrganizationId } = useAuthStore()
+  const { selectedOrganizationId, user } = useAuthStore()
   const [loading, setLoading] = useState(true)
   const [dashboardStats, setDashboardStats] = useState<DashboardStats>({
     suppliers: 0,
@@ -82,11 +90,38 @@ const DashboardPage: React.FC = () => {
   const [topSuppliers, setTopSuppliers] = useState<RankedDashboardRow[]>([])
   const [purchaseInvoices, setPurchaseInvoices] = useState<PurchaseInvoiceDTO[]>([])
   const [directSales, setDirectSales] = useState<DirectSales[]>([])
+  const [allOrganizationSummary, setAllOrganizationSummary] = useState<SuperAdminDashboardSummary | null>(null)
 
   useEffect(() => {
     const loadDashboardStats = async () => {
       try {
         setLoading(true)
+        if (user?.isSuperAdmin && !selectedOrganizationId) {
+          const response = await fetch(
+            `${API}/dashboard/summary?date=${encodeURIComponent(todayLocalDate())}`,
+            { headers: getOrgHeader() },
+          )
+          const payload = await response.json().catch(() => ({})) as {
+            data?: SuperAdminDashboardSummary
+            message?: string
+          }
+          if (!response.ok) {
+            throw new Error(payload.message ?? 'Unable to load dashboard summary.')
+          }
+          if (!payload.data) {
+            throw new Error('The dashboard summary response was invalid.')
+          }
+
+          setDashboardStats(payload.data.stats)
+          setTopCustomers(payload.data.topCustomers)
+          setTopSuppliers(payload.data.topSuppliers)
+          setAllOrganizationSummary(payload.data)
+          setPurchaseInvoices([])
+          setDirectSales([])
+          return
+        }
+
+        setAllOrganizationSummary(null)
         const [supplierRows, customerRows, purchaseRows, salesRows, dispatchRows, receiptsResponse] = await Promise.all([
           getSuppliers(),
           getCustomers(),
@@ -170,26 +205,30 @@ const DashboardPage: React.FC = () => {
 
     void loadDashboardStats()
     return onScopeChange(() => { void loadDashboardStats() })
-  }, [selectedOrganizationId, t])
+  }, [selectedOrganizationId, t, user?.isSuperAdmin])
 
   const monthlyPurchase = useMemo(
     () => monthLabels.map((month, idx) => ({
         month: t(month),
-        value: purchaseInvoices
+        value: allOrganizationSummary
+          ? allOrganizationSummary.monthlyPurchase[idx] ?? 0
+          : purchaseInvoices
           .filter((invoice) => new Date(normalizeDate(invoice.invoiceDate)).getMonth() === idx)
           .reduce((sum, invoice) => sum + Number(invoice.grandTotal || 0), 0) / 1000,
       })),
-    [purchaseInvoices, selectedOrganizationId, t]
+    [allOrganizationSummary, purchaseInvoices, selectedOrganizationId, t]
   )
 
   const monthlySales = useMemo(
     () => monthLabels.map((month, idx) => ({
         month: t(month),
-        value: directSales
+        value: allOrganizationSummary
+          ? allOrganizationSummary.monthlySales[idx] ?? 0
+          : directSales
           .filter((sale) => new Date(normalizeDate(sale.invoiceDate)).getMonth() === idx)
           .reduce((sum, sale) => sum + Number(sale.invoiceTotal || 0), 0) / 1000,
       })),
-    [directSales, selectedOrganizationId, t]
+    [allOrganizationSummary, directSales, selectedOrganizationId, t]
   )
 
   if (loading) {

@@ -126,6 +126,13 @@ export const TopBar: React.FC = () => {
       notifyScopeChange()
     }
 
+    if (user.isSuperAdmin && !selectedOrganizationId) {
+      setBranches([])
+      setSelectedBranchId('')
+      localStorage.removeItem('cocoper_branch_id')
+      return
+    }
+
     if (user.isSuperAdmin) {
       getBranches()
         .then((list) => setBranches(list))

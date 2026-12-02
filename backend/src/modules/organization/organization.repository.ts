@@ -85,6 +85,17 @@ export async function listOrganizationsRepo(organizationId: string): Promise<Org
   return rows;
 }
 
+export async function listAllOrganizationsRepo(): Promise<OrganizationSummary[]> {
+  const { rows } = await pool.query(
+    `
+    SELECT id, organization_code, organization_name
+    FROM organizations
+    ORDER BY created_at DESC
+    `
+  );
+  return rows;
+}
+
 export async function updateOrganizationRepo(
   id: string,
   payload: OrganizationUpdatePayload,

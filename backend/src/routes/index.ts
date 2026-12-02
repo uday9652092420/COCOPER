@@ -10,7 +10,9 @@ import labourStaffRoutes from "../modules/labourstaff/labourstaff.routes.js";
 import bagPurchaseRoutes from "../modules/bagpurchase/bagpurchase.routes.js";
 import registerRoutes from "../modules/register/register.routes.js";
 import organizationRoutes from "../modules/organization/organization.routes.js";
+import { listAvailableOrganizationsHandler } from "../modules/organization/organization.admin.controller.js";
 import authRoutes from "../modules/auth/auth.routes.js";
+import dashboardRoutes from "../modules/dashboard/dashboard.routes.js";
 import rolesRoutes from "../modules/roles/roles.routes.js";
 import branchesRoutes from "../modules/branches/branches.routes.js";
 import usersRoutes from "../modules/users/users.routes.js";
@@ -30,6 +32,7 @@ import resourcesRoutes from "../modules/resources/resources.routes.js";
 import financeRoutes from "../modules/finance/finance.routes.js";
 import uomRoutes from "../modules/uom/uom.routes.js";
 import { requireMobileAppCapability } from '../middleware/mobileAppCapability.js';
+import { requireSuperAdmin } from '../middleware/requireSuperAdmin.js';
 import { requireOrganizationScope } from '../utils/requestScope.js';
 
 const router = Router();
@@ -37,6 +40,7 @@ const router = Router();
 router.use(requireMobileAppCapability);
 
 router.use('/health', healthRoutes);
+router.use('/dashboard', dashboardRoutes);
 router.use('/warehouses', requireOrganizationScope, warehouseRoutes);
 router.use("/items", requireOrganizationScope, itemRoutes);
 router.use("/gunny-bags", requireOrganizationScope, gunnyBagRoutes);
@@ -57,6 +61,7 @@ router.use(
   "/auth",
   authRoutes
 );
+router.get('/organizations/available', requireSuperAdmin, listAvailableOrganizationsHandler);
 router.use(
   "/organizations",
   requireOrganizationScope,

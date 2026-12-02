@@ -10,6 +10,7 @@ import {
   getOrganizationDocumentRepo,
   getLatestOrganizationRepo,
   listOrganizationDocumentsRepo,
+  listAllOrganizationsRepo,
   listOrganizationsRepo,
   updateOrganizationRepo,
   upsertOrganizationDocumentRepo,
@@ -54,6 +55,10 @@ export async function getLatestOrganization(): Promise<Organization | null> {
 
 export async function listOrganizations(organizationId: string): Promise<OrganizationSummary[]> {
   return listOrganizationsRepo(organizationId);
+}
+
+export async function listAllOrganizations(): Promise<OrganizationSummary[]> {
+  return listAllOrganizationsRepo();
 }
 
 export async function updateOrganization(

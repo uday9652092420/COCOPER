@@ -24,7 +24,12 @@ import {
 } from '../ui/alert-dialog'
 import { useChartOfAccountsStore } from '../../stores/chartOfAccountsStore'
 import { useLocalizationStore } from '../../stores/localizationStore'
-import { getGeneralLedger, type GeneralLedgerEntry } from '../../services/generalLedgerApi'
+import {
+  getAllGeneralLedger,
+  getGeneralLedger,
+  type GeneralLedgerEntry,
+  type GeneralLedgerResponse,
+} from '../../services/generalLedgerApi'
 import { type BusinessUnitData } from '../../services/businessUnitsApi'
 import { loadBusinessUnitsForUser } from '../../services/userScopedUnitsLoader'
 import { getOrgSettings, getResourcesAsArray } from '../../services/orgSettingsApi'
@@ -100,11 +105,13 @@ export default function GeneralLedgerPage() {
   /** Pagination offset for the GL table (API `offset`). Resets when filters change. */
   const [glPageOffset, setGlPageOffset] = useState(0)
   const [loading, setLoading] = useState(false)
+  const [preparingReport, setPreparingReport] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [baseCurrency, setBaseCurrency] = useState<string>('INR')
   const [dateFrom, setDateFrom] = useState<string>('')
   const [dateTo, setDateTo] = useState<string>('')
   const [showPrintPreview, setShowPrintPreview] = useState(false)
+  const [preparedReport, setPreparedReport] = useState<GeneralLedgerResponse | null>(null)
   const [logoUrl, setLogoUrl] = useState<string | null>(null) // Logo from org settings
   const [refreshKey, setRefreshKey] = useState(0) // Force re-render key for logo
 
@@ -539,8 +546,8 @@ export default function GeneralLedgerPage() {
   /**
    * Handle export to Excel with applied filters
    */
-  const handleExport = () => {
-    if (ledgerEntries.length === 0) {
+  const handleExport = async () => {
+    if (!selectedBusinessUnitId) {
       setAlertDialog({
         isOpen: true,
         title: getResource('validationNoDataExport', 'No data to export'),
@@ -550,10 +557,28 @@ export default function GeneralLedgerPage() {
       })
       return
     }
-
+    setPreparingReport(true)
     try {
+      const report = await getAllGeneralLedger(orgId, {
+        businessUnitId: selectedBusinessUnitId || undefined,
+        accountId: selectedAccountId !== 'all' ? selectedAccountId : undefined,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
+        postingStatus,
+      })
+      if (report.data.length === 0) {
+        setAlertDialog({
+          isOpen: true,
+          title: getResource('validationNoDataExport', 'No data to export'),
+          message: getResource('validationNoDataExport', 'No data to export. Please select filters and load data first.'),
+          confirmText: getResource('buttonOK', 'OK'),
+          onConfirm: () => setAlertDialog({ isOpen: false, title: '', message: '' })
+        })
+        return
+      }
+
       // Prepare data for export with formatted values
-      const exportData = ledgerEntries.map((entry) => ({
+      const exportData = report.data.map((entry) => ({
         [getResource('exportColumnDate', 'Date')]: normalizeDate(entry.date),
         [getResource('headerTransactionNo', 'Transaction No.')]: entry.transaction_no || entry.voucher_no || '',
         [getResource('exportColumnCode', 'Account Code')]: entry.account_code,
@@ -588,9 +613,9 @@ export default function GeneralLedgerPage() {
       summaryRow[getResource('exportColumnCode', 'Account Code')] = '';
       summaryRow[getResource('exportColumnName', 'Account Name')] = getResource('printTotal', 'TOTAL');
       summaryRow[getResource('exportColumnDescription', 'Description')] = '';
-      summaryRow[getResource('exportColumnDebit', 'Debit')] = formatBalance(ledgerEntries.reduce((sum, e) => sum + e.debit, 0));
-      summaryRow[getResource('exportColumnCredit', 'Credit')] = formatBalance(ledgerEntries.reduce((sum, e) => sum + e.credit, 0));
-      summaryRow[getResource('exportColumnBalance', 'Balance')] = formatBalance(netChange);
+      summaryRow[getResource('exportColumnDebit', 'Debit')] = formatBalance(report.period_total_debit ?? 0);
+      summaryRow[getResource('exportColumnCredit', 'Credit')] = formatBalance(report.period_total_credit ?? 0);
+      summaryRow[getResource('exportColumnBalance', 'Balance')] = formatBalance(report.period_net_change ?? 0);
       summaryRow[getResource('exportColumnCurrency', 'Currency')] = baseCurrency;
 
       //empty row before TOTAL
@@ -611,7 +636,7 @@ export default function GeneralLedgerPage() {
         [getResource('filterAccountFilter', 'Account Filter'), selectedAccountName],
         [getResource('exportDateFrom', 'Date From'), dateFrom || 'Any'],
         [getResource('exportDateTo', 'Date To'), dateTo || 'Any'],
-        [getResource('exportTotalRecords', 'Total Records'), ledgerEntries.length],
+        [getResource('exportTotalRecords', 'Total Records'), report.total],
         [getResource('exportGeneratedOn', 'Generated on'), new Date().toLocaleString()]
       ]
       const filterSheet = XLSX.utils.aoa_to_sheet(filterData)
@@ -634,14 +659,16 @@ export default function GeneralLedgerPage() {
         confirmText: getResource('buttonOK', 'OK'),
         onConfirm: () => setAlertDialog({ isOpen: false, title: '', message: '' })
       })
+    } finally {
+      setPreparingReport(false)
     }
   }
 
   /**
    * Handle print functionality - Show print preview modal
    */
-  const handlePrint = () => {
-    if (ledgerEntries.length === 0) {
+  const handlePrint = async () => {
+    if (!selectedBusinessUnitId) {
       setAlertDialog({
         isOpen: true,
         title: getResource('validationNoDataPrint', 'No data to print'),
@@ -651,7 +678,39 @@ export default function GeneralLedgerPage() {
       })
       return
     }
-    setShowPrintPreview(true)
+    setPreparingReport(true)
+    try {
+      const report = await getAllGeneralLedger(orgId, {
+        businessUnitId: selectedBusinessUnitId || undefined,
+        accountId: selectedAccountId !== 'all' ? selectedAccountId : undefined,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
+        postingStatus,
+      })
+      if (report.data.length === 0) {
+        setAlertDialog({
+          isOpen: true,
+          title: getResource('validationNoDataPrint', 'No data to print'),
+          message: getResource('validationNoDataPrint', 'No data to print. Please select filters and load data first.'),
+          confirmText: getResource('buttonOK', 'OK'),
+          onConfirm: () => setAlertDialog({ isOpen: false, title: '', message: '' })
+        })
+        return
+      }
+      setPreparedReport(report)
+      setShowPrintPreview(true)
+    } catch (error) {
+      console.error('[GeneralLedgerPage] Error preparing print report:', error)
+      setAlertDialog({
+        isOpen: true,
+        title: getResource('errorPdf', 'PDF Generation Error'),
+        message: getResource('errorPdf', 'Error generating PDF. Please try again.'),
+        confirmText: getResource('buttonOK', 'OK'),
+        onConfirm: () => setAlertDialog({ isOpen: false, title: '', message: '' })
+      })
+    } finally {
+      setPreparingReport(false)
+    }
   }
 
   /**
@@ -914,10 +973,10 @@ yPosition += 6
           <p className="aq-muted mt-[5px] text-xs leading-[18px]">{getResource('pageDescription', 'Complete transaction history and audit trail.')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="aq-button aq-button--secondary inline-flex h-[38px] !min-h-[38px] items-center justify-center gap-[7px] !px-[13px] !text-xs !font-medium !leading-[18px]" onClick={handlePrint}>
+          <button type="button" disabled={preparingReport} className="aq-button aq-button--secondary inline-flex h-[38px] !min-h-[38px] items-center justify-center gap-[7px] !px-[13px] !text-xs !font-medium !leading-[18px]" onClick={handlePrint}>
             <Printer size={15} strokeWidth={1.65} aria-hidden="true" /> {getResource('buttonPrint', 'Print')}
           </button>
-          <button type="button" className="aq-button aq-button--primary inline-flex h-[38px] !min-h-[38px] items-center justify-center gap-[7px] !px-[13px] !text-xs !font-medium !leading-[18px]" onClick={handleExport}>
+          <button type="button" disabled={preparingReport} className="aq-button aq-button--primary inline-flex h-[38px] !min-h-[38px] items-center justify-center gap-[7px] !px-[13px] !text-xs !font-medium !leading-[18px]" onClick={handleExport}>
             <Download size={15} strokeWidth={1.65} aria-hidden="true" /> {getResource('buttonExport', 'Export')}
           </button>
         </div>
@@ -1288,7 +1347,7 @@ yPosition += 6
                   </tr>
                 </thead>
                 <tbody>
-                  {ledgerEntries.map((entry, idx) => (
+                  {(preparedReport?.data ?? []).map((entry, idx) => (
                     <tr key={entry.id} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}>
                       <td className="border border-slate-300 px-3 py-2 text-slate-700 font-mono">{normalizeDate(entry.date)}</td>
                       <td className="border border-slate-300 px-3 py-2 text-slate-700 font-mono">{entry.transaction_no || entry.voucher_no || '-'}</td>
@@ -1310,13 +1369,13 @@ yPosition += 6
                   <tr className="bg-slate-200 font-bold">
                     <td colSpan={5} className="border border-slate-300 px-3 py-2 text-right">{getResource('printTotal', 'TOTAL')}</td>
                     <td className="border border-slate-300 px-3 py-2 text-right font-mono">
-                      {formatBalance(ledgerEntries.reduce((sum, e) => sum + e.debit, 0))}
+                      {formatBalance(preparedReport?.period_total_debit ?? 0)}
                     </td>
                     <td className="border border-slate-300 px-3 py-2 text-right font-mono">
-                      {formatBalance(ledgerEntries.reduce((sum, e) => sum + e.credit, 0))}
+                      {formatBalance(preparedReport?.period_total_credit ?? 0)}
                     </td>
                     <td className="border border-slate-300 px-3 py-2 text-right font-mono text-blue-600">
-                      {formatBalance(netChange)}
+                      {formatBalance(preparedReport?.period_net_change ?? 0)}
                     </td>
                   </tr>
                 </tbody>

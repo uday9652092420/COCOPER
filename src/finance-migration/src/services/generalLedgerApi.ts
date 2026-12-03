@@ -114,3 +114,43 @@ export async function getGeneralLedger(
     period_net_change: Number(response.data.period_net_change),
   }
 }
+
+export async function getAllGeneralLedger(
+  organizationId: string,
+  filters?: {
+    accountId?: string
+    businessUnitId?: string
+    branchId?: string
+    dateFrom?: string
+    dateTo?: string
+    postingStatus?: 'all' | 'posted' | 'not-posted'
+    partyId?: string
+  },
+): Promise<GeneralLedgerResponse> {
+  const pageSize = 500
+  const entries: GeneralLedgerEntry[] = []
+  let firstPage: GeneralLedgerResponse | undefined
+
+  while (!firstPage || entries.length < firstPage.total) {
+    const page = await getGeneralLedger(organizationId, {
+      ...filters,
+      limit: pageSize,
+      offset: entries.length,
+    })
+    if (!firstPage) {
+      firstPage = page
+    } else if (page.total !== firstPage.total) {
+      throw new Error('The General Ledger changed while the report was being prepared. Please try again.')
+    }
+
+    if (page.data.length === 0 && entries.length < page.total) {
+      throw new Error('COCOPER returned an incomplete General Ledger report.')
+    }
+    entries.push(...page.data)
+  }
+
+  if (!firstPage) {
+    throw new Error('COCOPER returned an invalid General Ledger report response.')
+  }
+  return { ...firstPage, data: entries }
+}

@@ -515,9 +515,9 @@ test('general ledger filters rows by date while retaining prior activity in runn
   assert.equal(report.period_net_change, '25.0000');
   assert.match(reportQuery.text, /WITH ledger AS/);
   assert.match(reportQuery.text, /SUM\(l\.debit \+ \(-l\.credit\)\) OVER/);
+  assert.match(reportQuery.text, /PARTITION BY l\.account_id/);
   assert.match(reportQuery.text, /ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING/);
   assert.match(reportQuery.text, /\), 0\) \+ l\.debit \+ \(-l\.credit\)\)::text AS balance/);
-  assert.doesNotMatch(reportQuery.text, /PARTITION BY l\.account_id/);
   assert.match(reportQuery.text, /ORDER BY j\.entry_date, j\.voucher_number, a\.code, l\.line_number, j\.id, l\.id/);
   assert.match(reportQuery.text, /"journalId", "lineId"/);
   assert.match(reportQuery.text, /j\.status = 'Posted'/);
@@ -839,6 +839,7 @@ test('saving account mappings replaces organization mappings and permits clearin
       const text = typeof sql === 'string' ? sql : sql.text;
       statements.push({ text, values });
       if (text === 'BEGIN' || text === 'COMMIT' || text === 'ROLLBACK') return { rows: [], rowCount: 0 };
+      if (text.includes('FROM finance_accounts') && text.includes("code ILIKE 'SYS-%'")) return { rows: [], rowCount: 0 };
       if (text.includes('INSERT INTO finance_account_mappings')) return { rows: [], rowCount: 1 };
       if (text.includes('SELECT transaction_type AS')) {
         return { rows: [{ transactionType: 'Sales', debitAccountId: 'cash-a', creditAccountId: 'sales-a' }], rowCount: 1 };
@@ -867,6 +868,32 @@ test('saving account mappings replaces organization mappings and permits clearin
   assert.deepEqual(deletion.values[1], ['Sales', 'Purchase']);
   assert.equal(mappings.length, 1);
   assert.equal(statements.at(-1).text, 'COMMIT');
+});
+
+test('saving account mappings rejects system-generated accounts', async () => {
+  const events = [];
+  const tx = {
+    async query(sql) {
+      const text = typeof sql === 'string' ? sql : sql.text;
+      events.push(text);
+      if (text === 'BEGIN' || text === 'ROLLBACK') return { rows: [], rowCount: 0 };
+      if (text.includes("code ILIKE 'SYS-%'")) return { rows: [{ code: 'SYS-CASH' }], rowCount: 1 };
+      throw new Error(`Unexpected account mapping query: ${text}`);
+    },
+    release() {},
+  };
+  pool.connect = async () => tx;
+  pool.query = async (sql) => {
+    const text = typeof sql === 'string' ? sql : sql.text;
+    if (text.includes('FROM auth_sessions')) return { rows: [{}], rowCount: 1 };
+    throw new Error(`Unexpected pool query: ${text}`);
+  };
+
+  await assert.rejects(finance.saveAccountMappings(request({}, {}, {
+    mappings: [{ transactionType: 'Sales', debitAccountId: 'system-cash', creditAccountId: 'sales-a' }],
+  })), /System-generated accounts cannot be mapped/);
+  assert.ok(events.includes('ROLLBACK'));
+  assert.equal(events.some((text) => text.includes('DELETE FROM finance_account_mappings')), false);
 });
 
 test('saving account mappings rejects incomplete pairs and rolls back', async () => {

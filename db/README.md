@@ -160,8 +160,9 @@ following files in dependency order:
   databases should apply it through the numbered migration runner.
 - `migrate/63_backfill_finance_default_account_mappings.sql` provisions default
   Finance accounts and transaction mappings for existing Business Units, so
-  existing organizations can post purchase invoices. Existing databases should
-  apply it through the numbered migration runner.
+  existing organizations can post purchase invoices. Migration 81 later
+  removes system-generated `SYS-*` defaults and leaves transaction mappings
+  ready for administrators to configure with their own accounts.
 - `migrate/64_install_legacy_coa_registration_schema.sql` installs the legacy
   COA/template tables required by organization registration and seeds a minimal
   default template when none is configured. It also initializes existing
@@ -173,6 +174,11 @@ following files in dependency order:
   Units and automatically fills only unmapped purchase-charge account links;
   manually selected links are preserved. Fresh installs include it, and
   existing databases should apply it through the numbered migration runner.
+- `migrate/81_remove_system_generated_finance_accounts.sql` stops provisioning
+  `SYS-*` accounts, removes them from COA templates and Finance mappings, and
+  clears active references. Accounts used by existing journals or budgets are
+  retained as inactive so historical records remain intact. Configure Finance
+  transaction mappings using regular accounts after applying it.
 - `migrate/75_purchase_invoice_stock_timing.sql` defers branch-stock updates
   for new Purchase Orders until their Purchase Invoice is saved, while
   preserving the recorded stock source for existing orders. Fresh installs
@@ -465,10 +471,11 @@ SELECT public.finance_provision_default_accounts(
 );
 ```
 
-That function depends on the migration 46 compatibility row and should only be
-used when explicitly required by the existing application flow. The demo
-dataset instead uses organization-scoped active Finance records. Its default
-debit/credit choices use receivables/revenue for Sales,
+Migration 81 changes this compatibility function to validate the Organization
+Business Unit mapping without generating `SYS-*` accounts. Configure Finance
+transaction mappings with regular accounts after applying that migration. The
+demo dataset instead uses organization-scoped active Finance records. Its
+default debit/credit choices use receivables/revenue for Sales,
 purchases/payables for Purchase, cash/receivables for Customer Receipts,
 payables/cash for Supplier Payments, inventory-adjustment-expense/inventory
 for Inventory Adjustments, and petty-cash-expense/cash for Petty Cash.

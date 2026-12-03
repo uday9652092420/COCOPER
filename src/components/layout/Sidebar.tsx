@@ -59,7 +59,6 @@ type SidebarSection =
   | 'financeOperations'
   | 'accountsPayable'
   | 'accountsReceivable'
-  | 'financeSettings'
   | 'financeMasters'
   | 'reports'
   | 'financeReports'
@@ -106,14 +105,11 @@ const transactionItems: NavItem[] = [
   { to: '/transactions/cash-bank-expense', label: 'Cash & Bank Expenses', icon: <ReceiptIndianRupee className="h-4 w-4" />, module: 'cash-bank-expense', hiddenFromSidebar: true },
 ]
 
-const financeSettingsItems: NavItem[] = [
-  { to: '/finance/settings', label: 'Finance Settings', icon: <Settings2 className="h-4 w-4" />, module: 'finance-settings' },
-  { to: '/finance/accounts-mapping', label: 'Accounts Mapping', icon: <Link2 className="h-4 w-4" />, module: 'accounts-mapping' },
-]
-
 const financeMasterItems: NavItem[] = [
   { to: '/finance/masters/bank-cash-accounts', label: 'Bank & Cash Accounts', icon: <Landmark className="h-4 w-4" />, module: 'bank-cash-accounts' },
   { to: '/finance/masters/vat-categories', label: 'GST', icon: <Percent className="h-4 w-4" />, module: 'vat-categories' },
+  { to: '/finance/settings', label: 'Finance Settings', icon: <Settings2 className="h-4 w-4" />, module: 'finance-settings' },
+  { to: '/finance/accounts-mapping', label: 'Accounts Mapping', icon: <Link2 className="h-4 w-4" />, module: 'accounts-mapping' },
 ]
 
 const financeOperationGroups: { label: string; items: NavItem[] }[] = [
@@ -196,7 +192,6 @@ export const Sidebar: React.FC = () => {
     financeOperations: false,
     accountsPayable: false,
     accountsReceivable: false,
-    financeSettings: false,
     financeMasters: false,
     reports: false,
     financeReports: false,
@@ -208,7 +203,6 @@ export const Sidebar: React.FC = () => {
   const visibleMasters = masterItems.filter(isSidebarItemVisible)
   const visibleTransactions = transactionItems.filter(isSidebarItemVisible)
   const visibleReports = reportItems.filter(isSidebarItemVisible)
-  const visibleFinanceSettings = financeSettingsItems.filter(isSidebarItemVisible)
   const visibleFinanceMasters = financeMasterItems.filter(isSidebarItemVisible)
   const visibleFinanceOperationGroups = financeOperationGroups
     .map((group) => ({ ...group, items: group.items.filter(isSidebarItemVisible) }))
@@ -427,36 +421,6 @@ export const Sidebar: React.FC = () => {
 
         {/* Finance sub-sections */}
         <div className="space-y-4">
-          <div className="space-y-1">
-            {!sidebarCollapsed && (
-              renderSectionToggle('financeSettings', 'Finance Settings')
-            )}
-            <div
-              id="sidebar-section-financeSettings"
-              hidden={!sidebarCollapsed && !expandedSections.financeSettings}
-            >
-              {visibleFinanceSettings.map((item) => {
-                const active = isItemActive(location.pathname, item.to)
-                return (
-                  <Link
-                    key={item.to}
-                    to={item.to}
-                    className={`${baseItemClasses} ${
-                      active ? 'bg-emerald-50' : 'hover:bg-slate-50'
-                    }`}
-                    title={sidebarCollapsed ? t(item.label) : undefined}
-                  >
-                    <span className={`${baseIconClasses} ${
-                      active ? 'border-emerald-500/60 bg-emerald-50 text-emerald-700' : ''
-                    }`}>
-                      {item.icon}
-                    </span>
-                    {!sidebarCollapsed && <span>{t(item.label)}</span>}
-                  </Link>
-                )
-              })}
-            </div>
-          </div>
           <div className="space-y-1">
             {!sidebarCollapsed && (
               renderSectionToggle('financeMasters', 'Finance Masters')

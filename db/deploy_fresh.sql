@@ -88,3 +88,4 @@
 \ir migrate/77_uoms_and_conversions.sql
 \ir migrate/78_item_purchase_uom.sql
 \ir migrate/79_purchase_invoice_stock_posting.sql
+\ir migrate/81_remove_system_generated_finance_accounts.sql

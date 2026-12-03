@@ -226,10 +226,14 @@ CROSS JOIN (VALUES
   ('DEMO-CASH', 'Demo Cash', 'Assets', 'DEMO-ASSET'),
   ('DEMO-BANK', 'Demo Bank', 'Assets', 'DEMO-ASSET'),
   ('DEMO-AR', 'Demo Accounts Receivable', 'Assets', 'DEMO-ASSET'),
+  ('DEMO-INVENTORY', 'Demo Inventory', 'Assets', 'DEMO-ASSET'),
   ('DEMO-AP', 'Demo Accounts Payable', 'Liabilities', 'DEMO-LIAB'),
   ('DEMO-TAX-PAYABLE', 'Demo Tax Payable', 'Liabilities', 'DEMO-LIAB'),
   ('DEMO-RETAINED', 'Demo Retained Earnings', 'Equity', 'DEMO-EQUITY'),
   ('DEMO-SALES', 'Demo Sales Revenue', 'Income', 'DEMO-INCOME'),
+  ('DEMO-PURCHASE', 'Demo Purchases', 'Expenses', 'DEMO-EXPENSE'),
+  ('DEMO-INVENTORY-ADJ', 'Demo Inventory Adjustment Expense', 'Expenses', 'DEMO-EXPENSE'),
+  ('DEMO-PETTY-CASH', 'Demo Petty Cash Expense', 'Expenses', 'DEMO-EXPENSE'),
   ('DEMO-OFFICE', 'Demo Office Expense', 'Expenses', 'DEMO-EXPENSE')
 ) AS a(code, name, account_type, parent_code)
 ON CONFLICT (organization_id, code) DO NOTHING;
@@ -248,10 +252,14 @@ BEGIN
       ('DEMO-CASH', 'Demo Cash', 'Assets', 'Account', 'DEMO-ASSET'),
       ('DEMO-BANK', 'Demo Bank', 'Assets', 'Account', 'DEMO-ASSET'),
       ('DEMO-AR', 'Demo Accounts Receivable', 'Assets', 'Account', 'DEMO-ASSET'),
+      ('DEMO-INVENTORY', 'Demo Inventory', 'Assets', 'Account', 'DEMO-ASSET'),
       ('DEMO-AP', 'Demo Accounts Payable', 'Liabilities', 'Account', 'DEMO-LIAB'),
       ('DEMO-TAX-PAYABLE', 'Demo Tax Payable', 'Liabilities', 'Account', 'DEMO-LIAB'),
       ('DEMO-RETAINED', 'Demo Retained Earnings', 'Equity', 'Account', 'DEMO-EQUITY'),
       ('DEMO-SALES', 'Demo Sales Revenue', 'Income', 'Account', 'DEMO-INCOME'),
+      ('DEMO-PURCHASE', 'Demo Purchases', 'Expenses', 'Account', 'DEMO-EXPENSE'),
+      ('DEMO-INVENTORY-ADJ', 'Demo Inventory Adjustment Expense', 'Expenses', 'Account', 'DEMO-EXPENSE'),
+      ('DEMO-PETTY-CASH', 'Demo Petty Cash Expense', 'Expenses', 'Account', 'DEMO-EXPENSE'),
       ('DEMO-OFFICE', 'Demo Office Expense', 'Expenses', 'Account', 'DEMO-EXPENSE')
     ) AS expected(code, name, account_type, sub_type, parent_code)
     LEFT JOIN finance_accounts actual
@@ -270,86 +278,17 @@ BEGIN
 END
 $$;
 
-INSERT INTO finance_accounts
-  (organization_id, code, name, account_type, sub_type, description)
-SELECT s.organization_id, a.code, a.name, a.account_type, 'Group',
-  'COCOPER system default account required for Finance mappings.'
-FROM finance_demo_scope s
-CROSS JOIN (VALUES
-  ('SYS-ASSET', 'Default Assets', 'Assets'),
-  ('SYS-LIAB', 'Default Liabilities', 'Liabilities'),
-  ('SYS-EQUITY', 'Default Equity', 'Equity'),
-  ('SYS-INCOME', 'Default Income', 'Income'),
-  ('SYS-EXPENSE', 'Default Expenses', 'Expenses')
-) AS a(code, name, account_type)
-ON CONFLICT (organization_id, code) DO NOTHING;
-
-INSERT INTO finance_accounts
-  (organization_id, code, name, account_type, sub_type, parent_id, description)
-SELECT s.organization_id, d.code, d.name, d.account_type, 'Account', parent.id,
-  'COCOPER system default account required for Finance mappings.'
-FROM finance_demo_scope s
-CROSS JOIN (VALUES
-  ('SYS-CASH', 'Cash on Hand', 'Assets', 'SYS-ASSET'),
-  ('SYS-AR', 'Accounts Receivable', 'Assets', 'SYS-ASSET'),
-  ('SYS-INVENTORY', 'Inventory', 'Assets', 'SYS-ASSET'),
-  ('SYS-AP', 'Accounts Payable', 'Liabilities', 'SYS-LIAB'),
-  ('SYS-SALES', 'Sales Revenue', 'Income', 'SYS-INCOME'),
-  ('SYS-PURCHASE', 'Purchases', 'Expenses', 'SYS-EXPENSE'),
-  ('SYS-INVENTORY-ADJ', 'Inventory Adjustment Expense', 'Expenses', 'SYS-EXPENSE'),
-  ('SYS-PETTY-CASH', 'Petty Cash Expense', 'Expenses', 'SYS-EXPENSE')
-) AS d(code, name, account_type, parent_code)
-JOIN finance_accounts parent
-  ON parent.organization_id = s.organization_id
- AND parent.code = d.parent_code AND parent.sub_type = 'Group'
-ON CONFLICT (organization_id, code) DO NOTHING;
-
-DO $$
-BEGIN
-  IF EXISTS (
-    SELECT 1
-    FROM finance_demo_scope s
-    CROSS JOIN (VALUES
-      ('SYS-ASSET', 'Default Assets', 'Assets', 'Group', NULL::text),
-      ('SYS-LIAB', 'Default Liabilities', 'Liabilities', 'Group', NULL::text),
-      ('SYS-EQUITY', 'Default Equity', 'Equity', 'Group', NULL::text),
-      ('SYS-INCOME', 'Default Income', 'Income', 'Group', NULL::text),
-      ('SYS-EXPENSE', 'Default Expenses', 'Expenses', 'Group', NULL::text),
-      ('SYS-CASH', 'Cash on Hand', 'Assets', 'Account', 'SYS-ASSET'),
-      ('SYS-AR', 'Accounts Receivable', 'Assets', 'Account', 'SYS-ASSET'),
-      ('SYS-INVENTORY', 'Inventory', 'Assets', 'Account', 'SYS-ASSET'),
-      ('SYS-AP', 'Accounts Payable', 'Liabilities', 'Account', 'SYS-LIAB'),
-      ('SYS-SALES', 'Sales Revenue', 'Income', 'Account', 'SYS-INCOME'),
-      ('SYS-PURCHASE', 'Purchases', 'Expenses', 'Account', 'SYS-EXPENSE'),
-      ('SYS-INVENTORY-ADJ', 'Inventory Adjustment Expense', 'Expenses', 'Account', 'SYS-EXPENSE'),
-      ('SYS-PETTY-CASH', 'Petty Cash Expense', 'Expenses', 'Account', 'SYS-EXPENSE')
-    ) AS expected(code, name, account_type, sub_type, parent_code)
-    LEFT JOIN finance_accounts actual
-      ON actual.organization_id = s.organization_id AND actual.code = expected.code
-    LEFT JOIN finance_accounts parent
-      ON parent.organization_id = s.organization_id AND parent.code = expected.parent_code
-    WHERE actual.id IS NULL
-       OR actual.name <> expected.name
-       OR actual.account_type <> expected.account_type
-       OR actual.sub_type <> expected.sub_type
-       OR actual.parent_id IS DISTINCT FROM parent.id
-  ) THEN
-    RAISE EXCEPTION 'A required SYS account conflicts with the expected COCOPER mapping account; no data was committed.';
-  END IF;
-END
-$$;
-
 INSERT INTO finance_account_mappings
   (organization_id, transaction_type, debit_account_id, credit_account_id)
 SELECT s.organization_id, d.transaction_type, debit.id, credit.id
 FROM finance_demo_scope s
 CROSS JOIN (VALUES
-  ('Sales', 'SYS-AR', 'SYS-SALES'),
-  ('Purchase', 'SYS-PURCHASE', 'SYS-AP'),
-  ('Customer Receipts', 'SYS-CASH', 'SYS-AR'),
-  ('Supplier Payments', 'SYS-AP', 'SYS-CASH'),
-  ('Inventory Adjustments', 'SYS-INVENTORY-ADJ', 'SYS-INVENTORY'),
-  ('Petty Cash', 'SYS-PETTY-CASH', 'SYS-CASH')
+  ('Sales', 'DEMO-AR', 'DEMO-SALES'),
+  ('Purchase', 'DEMO-PURCHASE', 'DEMO-AP'),
+  ('Customer Receipts', 'DEMO-CASH', 'DEMO-AR'),
+  ('Supplier Payments', 'DEMO-AP', 'DEMO-CASH'),
+  ('Inventory Adjustments', 'DEMO-INVENTORY-ADJ', 'DEMO-INVENTORY'),
+  ('Petty Cash', 'DEMO-PETTY-CASH', 'DEMO-CASH')
 ) AS d(transaction_type, debit_code, credit_code)
 JOIN finance_accounts debit
   ON debit.organization_id = s.organization_id AND debit.code = d.debit_code

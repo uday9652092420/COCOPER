@@ -902,8 +902,9 @@ export default function FinanceModulePage() {
     anchor.click()
     URL.revokeObjectURL(url)
   }
+  const selectableAccounts = accounts.filter((account) => !isSystemFinanceAccount(account.code))
   const accountTree = (() => {
-    const chartAccounts = accounts.filter((account) => !isSystemFinanceAccount(account.code))
+    const chartAccounts = selectableAccounts
     const childrenByParent = new Map<string | null, FinanceAccount[]>()
     chartAccounts.forEach((account) => {
       const parent = account.parentId && chartAccounts.some((candidate) => candidate.id === account.parentId)
@@ -982,7 +983,7 @@ export default function FinanceModulePage() {
         <tbody className="divide-y divide-slate-100">
           {lineItems.map((line, index) => (
             <tr key={index}>
-              <td className="p-2"><select aria-label={t('Account')} value={line.account} onChange={(event) => setLineItems((items) => items.map((item, rowIndex) => rowIndex === index ? { ...item, account: event.target.value } : item))} className="w-48 rounded border border-slate-200 px-2 py-1.5"><option value="">{t('Select account')}</option>{accounts.map((account) => <option key={account.id} value={account.id}>{account.code} — {account.name}</option>)}</select></td>
+              <td className="p-2"><select aria-label={t('Account')} value={line.account} onChange={(event) => setLineItems((items) => items.map((item, rowIndex) => rowIndex === index ? { ...item, account: event.target.value } : item))} className="w-48 rounded border border-slate-200 px-2 py-1.5"><option value="">{t('Select account')}</option>{selectableAccounts.map((account) => <option key={account.id} value={account.id}>{account.code} — {account.name}</option>)}</select></td>
               <td className="p-2"><input aria-label={t('Cost Center')} value={line.costCenter} onChange={(event) => setLineItems((items) => items.map((item, rowIndex) => rowIndex === index ? { ...item, costCenter: event.target.value } : item))} className="w-32 rounded border border-slate-200 px-2 py-1.5" /></td>
               <td className="p-2"><input aria-label={t('Narration')} value={line.narration} onChange={(event) => setLineItems((items) => items.map((item, rowIndex) => rowIndex === index ? { ...item, narration: event.target.value } : item))} className="w-40 rounded border border-slate-200 px-2 py-1.5" /></td>
               <td className="p-2"><select aria-label={t('Tax Category')} value={line.taxCategoryId} onChange={(event) => setLineItems((items) => items.map((item, rowIndex) => rowIndex === index ? { ...item, taxCategoryId: event.target.value } : item))} className="w-40 rounded border border-slate-200 px-2 py-1.5"><option value="">{t('No tax')}</option>{taxCategories.map((tax) => <option key={String(tax.id)} value={String(tax.id)}>{String(tax.code)} — {String(tax.name)} ({String(tax.rate)}%)</option>)}</select></td>
@@ -1284,7 +1285,7 @@ export default function FinanceModulePage() {
                 <tbody className="divide-y divide-slate-100">
                   {loading ? <tr><td colSpan={3} className="px-4 py-10 text-center text-slate-500">{t('Loading account mappings...')}</td></tr>
                     : visibleMappings.length === 0 ? <tr><td colSpan={3} className="px-4 py-10 text-center text-slate-500">{t('No transaction types match your search.')}</td></tr>
-                      : visibleMappings.map((mapping) => <tr key={mapping} className="hover:bg-slate-50"><td className="px-4 py-3 font-medium text-slate-700">{t(mapping)}</td>{(['debitAccountId', 'creditAccountId'] as const).map((field) => <td key={field} className="px-4 py-2"><select aria-label={`${mapping} ${field}`} value={String(getMapping(mapping)[field] ?? '')} onChange={(event) => setMapping(mapping, field, event.target.value)} className="w-full min-w-48 rounded-md border border-slate-200 bg-white px-3 py-2"><option value="">{t('Select account')}</option>{accounts.map((account) => <option key={account.id} value={account.id}>{account.code} — {account.name}</option>)}</select></td>)}</tr>)}
+                      : visibleMappings.map((mapping) => <tr key={mapping} className="hover:bg-slate-50"><td className="px-4 py-3 font-medium text-slate-700">{t(mapping)}</td>{(['debitAccountId', 'creditAccountId'] as const).map((field) => <td key={field} className="px-4 py-2"><select aria-label={`${mapping} ${field}`} value={String(getMapping(mapping)[field] ?? '')} onChange={(event) => setMapping(mapping, field, event.target.value)} className="w-full min-w-48 rounded-md border border-slate-200 bg-white px-3 py-2"><option value="">{t('Select account')}</option>{selectableAccounts.map((account) => <option key={account.id} value={account.id}>{account.code} — {account.name}</option>)}</select></td>)}</tr>)}
                 </tbody>
               </table>
             </div>
@@ -1420,7 +1421,7 @@ export default function FinanceModulePage() {
                   </label>
                 </>
               )}
-              {screen.kind === 'report' && <label className="text-xs font-medium text-slate-600">{t('Account')}<select value={reportAccount} onChange={(event) => setReportAccount(event.target.value)} className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2"><option value="">{t('All Accounts')}</option>{accounts.map((account) => <option key={account.id} value={account.id}>{account.code} — {account.name}</option>)}</select></label>}
+              {screen.kind === 'report' && <label className="text-xs font-medium text-slate-600">{t('Account')}<select value={reportAccount} onChange={(event) => setReportAccount(event.target.value)} className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2"><option value="">{t('All Accounts')}</option>{selectableAccounts.map((account) => <option key={account.id} value={account.id}>{account.code} — {account.name}</option>)}</select></label>}
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
               <button type="button" disabled={loading} onClick={() => void runReport()} className="rounded-md bg-emerald-700 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">{t(loading ? 'Generating...' : 'Generate Report')}</button>
@@ -1554,12 +1555,12 @@ export default function FinanceModulePage() {
                 {field.name === 'parentId' ? (
                   <select name="parentId" className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm">
                     <option value="">{t('No parent')}</option>
-                    {accounts.map((account) => <option key={account.id} value={account.id}>{account.code} — {account.name}</option>)}
+                    {selectableAccounts.map((account) => <option key={account.id} value={account.id}>{account.code} — {account.name}</option>)}
                   </select>
                 ) : field.name === 'ledgerAccountId' && pathname.endsWith('/bank-cash-accounts') ? (
                   <select name="ledgerAccountId" className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm">
                     <option value="">{t('No linked ledger account')}</option>
-                    {accounts.map((account) => <option key={account.id} value={account.id}>{account.code} — {account.name}</option>)}
+                    {selectableAccounts.map((account) => <option key={account.id} value={account.id}>{account.code} — {account.name}</option>)}
                   </select>
                 ) : field.name === 'currency' && pathname.endsWith('/bank-cash-accounts') ? (
                   <select name="currency" required className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm">
@@ -1590,7 +1591,7 @@ export default function FinanceModulePage() {
               <h3 className="text-sm font-semibold text-slate-800">{t('Budget period / account / cost center')}</h3>
               {budgetLines.map((line, index) => (
                 <div key={index} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-                  <select aria-label={t('Account')} required value={line.accountId} onChange={(event) => setBudgetLines((current) => current.map((item, row) => row === index ? { ...item, accountId: event.target.value } : item))} className="rounded border border-slate-200 px-2 py-2 text-sm"><option value="">{t('Select account')}</option>{accounts.map((account) => <option key={account.id} value={account.id}>{account.code} — {account.name}</option>)}</select>
+                  <select aria-label={t('Account')} required value={line.accountId} onChange={(event) => setBudgetLines((current) => current.map((item, row) => row === index ? { ...item, accountId: event.target.value } : item))} className="rounded border border-slate-200 px-2 py-2 text-sm"><option value="">{t('Select account')}</option>{selectableAccounts.map((account) => <option key={account.id} value={account.id}>{account.code} — {account.name}</option>)}</select>
                   <DateInput aria-label={t('Period start')} required value={line.periodStart} onChange={(event) => setBudgetLines((current) => current.map((item, row) => row === index ? { ...item, periodStart: event.target.value } : item))} className="rounded border border-slate-200 px-2 py-2 text-sm" />
                   <input aria-label={t('Cost center')} placeholder={t('Cost center')} value={line.costCenter} onChange={(event) => setBudgetLines((current) => current.map((item, row) => row === index ? { ...item, costCenter: event.target.value } : item))} className="rounded border border-slate-200 px-2 py-2 text-sm" />
                   <input aria-label={t('Budget amount')} required min="0" step="0.0001" type="number" value={line.amount} onChange={(event) => setBudgetLines((current) => current.map((item, row) => row === index ? { ...item, amount: event.target.value } : item))} className="rounded border border-slate-200 px-2 py-2 text-sm" />

@@ -2072,6 +2072,7 @@ export async function getFinanceReport(req: Request) {
                 l.account_id AS "accountId", l.branch_id AS "branchId", j.source_type AS "sourceType",
                 j.source_id AS "sourceId", j.reference AS reference,
                 (COALESCE(SUM(l.debit + (-l.credit)) OVER (
+                  PARTITION BY l.account_id
                   ORDER BY j.entry_date, j.voucher_number, a.code, l.line_number, j.id, l.id
                   ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
                 ), 0) + l.debit + (-l.credit))::text AS balance
@@ -2802,6 +2803,22 @@ export async function saveAccountMappings(req: Request) {
     });
     if (new Set(mappings.map((mapping: { transactionType: string }) => mapping.transactionType)).size !== mappings.length) {
       throw new AppError('Each transaction type can be mapped only once.', 400);
+    }
+    const selectedAccountIds = [...new Set(mappings.flatMap((mapping: { debitAccountId: string; creditAccountId: string }) =>
+      [mapping.debitAccountId, mapping.creditAccountId].filter(Boolean),
+    ))];
+    if (selectedAccountIds.length) {
+      const { rows: systemAccounts } = await client.query(
+        `SELECT code
+         FROM finance_accounts
+         WHERE organization_id = $1
+           AND id::text = ANY($2::text[])
+           AND code ILIKE 'SYS-%'`,
+        [organizationId, selectedAccountIds],
+      );
+      if (systemAccounts.length) {
+        throw new AppError('System-generated accounts cannot be mapped. Select regular Finance accounts instead.', 400);
+      }
     }
     if (mappings.length) {
       await client.query(

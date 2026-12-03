@@ -347,3 +347,23 @@ test('seeds purchase charge accounts into the default COA and links default mapp
   assert.match(migration, /finance_sync_legacy_coa_accounts\(organization\.org_id\)/);
   assert.match(freshDeploy, /\\ir migrate\/74_default_purchase_charge_coa_accounts\.sql/);
 });
+
+test('removes system-generated Finance accounts and stops provisioning them', async () => {
+  const [migration, freshDeploy, demoSeed, purchaseChargeProvisioner] = await Promise.all([
+    readFile(new URL('../../db/migrate/81_remove_system_generated_finance_accounts.sql', import.meta.url), 'utf8'),
+    readFile(new URL('../../db/deploy_fresh.sql', import.meta.url), 'utf8'),
+    readFile(new URL('../../db/seed_finance_demo.sql', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/finance/defaultPurchaseChargeMappings.ts', import.meta.url), 'utf8'),
+  ]);
+
+  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.finance_provision_default_accounts/);
+  assert.doesNotMatch(migration, /INSERT INTO public\.finance_accounts/);
+  assert.match(migration, /DELETE FROM public\.coa_template_accounts[\s\S]*code ILIKE 'SYS-%'/);
+  assert.match(migration, /DELETE FROM public\.finance_account_mappings/);
+  assert.match(migration, /finance_journal_lines/);
+  assert.match(migration, /finance_budget_lines/);
+  assert.match(migration, /UPDATE public\.chart_of_accounts[\s\S]*is_active = FALSE/);
+  assert.match(freshDeploy, /\\ir migrate\/81_remove_system_generated_finance_accounts\.sql/);
+  assert.doesNotMatch(demoSeed, /'SYS-/);
+  assert.doesNotMatch(purchaseChargeProvisioner, /SYS-EXPENSE/);
+});

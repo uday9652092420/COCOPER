@@ -47,7 +47,7 @@ export async function provisionDefaultPurchaseChargeAccounts(
        $1, defaults.code${accountNumberValue}, defaults.name_en, defaults.account_type,
        defaults.parent_code, defaults.is_group, defaults.description
      FROM (VALUES
-       ('EX8200', 8200, 'Stock Expenses', 'Expenses', 'SYS-EXPENSE', TRUE, 'Stock expense subgroup.'),
+       ('EX8200', 8200, 'Stock Expenses', 'Expenses', NULL, TRUE, 'Stock expense subgroup.'),
        ('EX8205', 8205, 'Loading Cost A/c', 'Expenses', 'EX8200', FALSE, 'Loading cost account.'),
        ('EX8206', 8206, 'Market Cess A/c', 'Expenses', 'EX8200', FALSE, 'Market cess account.'),
        ('EX8207', 8207, 'Freight A/c', 'Expenses', 'EX8200', FALSE, 'Freight account.'),

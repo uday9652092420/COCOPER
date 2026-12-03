@@ -355,10 +355,7 @@ export default function ProfitLossReport() {
 
   const totalRevenue = plData.revenue.subtotal
   const totalExpense = plData.expenses.subtotal
-  // Net Profit = Revenue - Expenses
-  // Since totalRevenue is negative (debit - credit for credit accounts),
-  // we invert it to get positive revenue, then subtract expenses
-  const netProfit = -totalRevenue - totalExpense
+  const netProfit = plData.netProfit
   const statementRows: ProfitLossDisplayRow[] = [
     { kind: 'section', key: 'revenue-section', label: getResource('sectionIncome', 'INCOME'), section: 'revenue' },
     ...getHierarchicalProfitLossRows(plData.revenue.items, 'revenue'),

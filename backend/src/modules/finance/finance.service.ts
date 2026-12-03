@@ -2394,25 +2394,94 @@ export async function getAgingReport(req: Request) {
   }
   if (type === 'ar') {
     const { rows } = await pool.query(
-      `WITH receipt_totals AS (
-         SELECT organization_id, invoice_no, SUM(amount) AS paid_amount
-         FROM customer_receipts
-         WHERE organization_id = $1 AND invoice_no IS NOT NULL
-         GROUP BY organization_id, invoice_no
-       ), invoices AS (
-         SELECT ds.id, ds.customer_id AS party_id, COALESCE(c.name, ds.customer_name, ds.customer_id) AS party_name,
-                COALESCE(ds.due_date, ds.sale_date) AS due_date,
-                CASE
-                  WHEN COALESCE(ds.customer_receipt_status, FALSE) THEN 0
-                  WHEN COALESCE(ds.outstanding_amount, 0) > 0 THEN ds.outstanding_amount
-                  ELSE GREATEST(COALESCE(ds.total_amount, 0) - COALESCE(rt.paid_amount, 0), 0)
-                END::numeric AS balance,
-                ds.invoice_no AS reference
-         FROM direct_sales ds LEFT JOIN customers c
-           ON c.id = ds.customer_id AND c.organization_id = ds.organization_id
-         LEFT JOIN receipt_totals rt ON rt.organization_id = ds.organization_id AND rt.invoice_no = ds.invoice_no
-         WHERE ds.organization_id = $1 AND COALESCE(ds.status::text, 'Posted') <> 'Cancelled'
+      `WITH posted_receipts AS (
+         SELECT receipt.id, receipt.customer_id, receipt.invoice_no,
+                receipt.invoice_mode, receipt.amount::numeric AS amount
+         FROM customer_receipts receipt
+         JOIN finance_journals receipt_journal
+           ON receipt_journal.organization_id = receipt.organization_id
+          AND receipt_journal.source_type = 'customer-receipt'
+          AND receipt_journal.source_id::text = receipt.id::text
+          AND receipt_journal.status = 'Posted'
+          AND receipt_journal.entry_date <= $2::date
+          AND ($3::uuid[] IS NULL OR receipt_journal.branch_id = ANY($3))
+         WHERE receipt.organization_id = $1
+       ), direct_receipt_totals AS (
+         SELECT customer_id, invoice_no, SUM(amount) AS paid_amount
+         FROM posted_receipts
+         WHERE invoice_no IS NOT NULL
+         GROUP BY customer_id, invoice_no
+       ), allocation_totals AS (
+         SELECT receipt.customer_id, allocation.invoice_id, SUM(allocation.amount) AS paid_amount
+         FROM finance_invoice_allocations allocation
+         JOIN posted_receipts receipt
+           ON receipt.id::text = allocation.payment_id
+          AND receipt.invoice_no IS NULL
+         WHERE allocation.organization_id = $1 AND allocation.account_type = 'AR'
+           AND allocation.allocated_at < $2::date + INTERVAL '1 day'
+         GROUP BY receipt.customer_id, allocation.invoice_id
+       ), cumulative_receipt_totals AS (
+         SELECT customer_id, SUM(amount) AS paid_amount
+         FROM posted_receipts
+         WHERE invoice_no IS NULL AND invoice_mode = 'Cumulative'
+         GROUP BY customer_id
+       ), posted_sales AS (
+         SELECT ds.id, ds.customer_id, ds.customer_name, ds.invoice_no,
+                ds.sale_date, ds.due_date, ds.created_at, ds.total_amount
+         FROM direct_sales ds
+         WHERE ds.organization_id = $1
+           AND COALESCE(ds.status::text, 'Posted') <> 'Cancelled'
            AND ($3::uuid[] IS NULL OR ds.branch_id = ANY($3))
+           AND EXISTS (
+             SELECT 1
+             FROM finance_journals sales_journal
+             WHERE sales_journal.organization_id = ds.organization_id
+               AND sales_journal.source_type = 'direct-sale'
+               AND sales_journal.source_id::text = ds.id::text
+               AND sales_journal.status = 'Posted'
+               AND sales_journal.entry_date <= $2::date
+               AND ($3::uuid[] IS NULL OR sales_journal.branch_id = ANY($3))
+           )
+       ), base_invoices AS (
+         SELECT sale.id, sale.customer_id AS party_id,
+                COALESCE(customer.name, sale.customer_name, sale.customer_id) AS party_name,
+                COALESCE(sale.due_date, sale.sale_date) AS due_date,
+                sale.sale_date, sale.created_at, sale.invoice_no AS reference,
+                GREATEST(
+                  COALESCE(sale.total_amount, 0)
+                  - COALESCE(direct_receipt.paid_amount, 0)
+                  - COALESCE(allocation.paid_amount, 0),
+                  0
+                )::numeric AS balance_before_cumulative
+         FROM posted_sales sale
+         LEFT JOIN customers customer
+           ON customer.id = sale.customer_id AND customer.organization_id = $1
+         LEFT JOIN direct_receipt_totals direct_receipt
+           ON direct_receipt.customer_id = sale.customer_id
+          AND (direct_receipt.invoice_no = sale.invoice_no OR direct_receipt.invoice_no = sale.id::text)
+         LEFT JOIN allocation_totals allocation
+           ON allocation.customer_id = sale.customer_id AND allocation.invoice_id = sale.id::text
+       ), invoices AS (
+         SELECT base.id, base.party_id, base.party_name, base.due_date, base.reference,
+                GREATEST(
+                  base.balance_before_cumulative
+                  - LEAST(
+                      base.balance_before_cumulative,
+                      GREATEST(
+                        COALESCE(cumulative.paid_amount, 0)
+                        - COALESCE(SUM(base.balance_before_cumulative) OVER (
+                            PARTITION BY base.party_id
+                            ORDER BY base.sale_date, base.created_at, base.id
+                            ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+                          ), 0),
+                        0
+                      )
+                    ),
+                  0
+                )::numeric AS balance
+         FROM base_invoices base
+         LEFT JOIN cumulative_receipt_totals cumulative
+           ON cumulative.customer_id = base.party_id
        )
        SELECT party_id AS "partyId", party_name AS "partyName",
          SUM(CASE WHEN due_date >= $2::date THEN balance ELSE 0 END)::text AS current,
@@ -2420,9 +2489,12 @@ export async function getAgingReport(req: Request) {
          SUM(CASE WHEN $2::date - due_date BETWEEN 31 AND 60 THEN balance ELSE 0 END)::text AS "days31To60",
          SUM(CASE WHEN $2::date - due_date BETWEEN 61 AND 90 THEN balance ELSE 0 END)::text AS "days61To90",
          SUM(CASE WHEN $2::date - due_date > 90 THEN balance ELSE 0 END)::text AS "daysOver90",
-         SUM(balance)::text AS total, json_agg(json_build_object('id', id, 'reference', reference, 'dueDate', due_date, 'balance', balance) ORDER BY due_date)
-           FILTER (WHERE balance > 0) AS invoices
-       FROM invoices WHERE balance > 0 GROUP BY party_id, party_name ORDER BY party_name`,
+         SUM(balance)::text AS total,
+         json_agg(json_build_object('id', id, 'reference', reference, 'dueDate', due_date, 'balance', balance)
+           ORDER BY due_date) FILTER (WHERE balance > 0) AS invoices
+       FROM invoices
+       WHERE balance > 0
+       GROUP BY party_id, party_name ORDER BY party_name`,
       [organizationId, asOf, branchIds],
     );
     return rows;

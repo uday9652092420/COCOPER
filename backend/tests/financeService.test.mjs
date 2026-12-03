@@ -449,6 +449,29 @@ test('aging and financial report queries are tenant-scoped and return database t
   assert.ok(calls.filter((call) => !call.text.includes('FROM auth_sessions')).every((call) => call.text.includes('organization_id')));
 });
 
+test('AR aging uses posted sales and receipts with invoice allocations as of the report date', async () => {
+  let agingQuery;
+  pool.query = async (sql, values) => {
+    const text = typeof sql === 'string' ? sql : sql.text;
+    if (text.includes('FROM auth_sessions')) return { rows: [{}], rowCount: 1 };
+    agingQuery = { text, values };
+    return { rows: [], rowCount: 0 };
+  };
+
+  const rows = await finance.getAgingReport(request({ type: 'ar' }, { asOf: '2026-03-31' }));
+
+  assert.deepEqual(rows, []);
+  assert.match(agingQuery.text, /sales_journal\.status = 'Posted'/);
+  assert.match(agingQuery.text, /receipt_journal\.status = 'Posted'/);
+  assert.match(agingQuery.text, /sales_journal\.entry_date <= \$2::date/);
+  assert.match(agingQuery.text, /receipt_journal\.entry_date <= \$2::date/);
+  assert.match(agingQuery.text, /finance_invoice_allocations allocation/);
+  assert.match(agingQuery.text, /allocation\.account_type = 'AR'/);
+  assert.match(agingQuery.text, /invoice_mode = 'Cumulative'/);
+  assert.doesNotMatch(agingQuery.text, /ds\.outstanding_amount/);
+  assert.deepEqual(agingQuery.values, ['org-a', '2026-03-31', null]);
+});
+
 test('trial balance groups by the lateral opening balance value', async () => {
   let reportQuery;
   pool.query = async (sql, values) => {

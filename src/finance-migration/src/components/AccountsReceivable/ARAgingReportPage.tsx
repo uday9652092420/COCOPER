@@ -10,7 +10,7 @@
  * - Matches AP Aging Summary design and layout
  */
 
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { History, Download, Printer, AlertCircle, X, Lock } from 'lucide-react'
 import * as XLSX from 'xlsx'
 import html2pdf from 'html2pdf.js'
@@ -69,6 +69,7 @@ const ARAgingReportPage: React.FC = () => {
   const [loadingBusinessUnits, setLoadingBusinessUnits] = useState(true)
   const [selectedBusinessUnitId, setSelectedBusinessUnitId] = useState<string>('')
   const [agingData, setAgingData] = useState<CustomerAgingRow[]>([])
+  const agingRequestId = useRef(0)
   const [loadedAgingBusinessUnitId, setLoadedAgingBusinessUnitId] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -181,6 +182,7 @@ const ARAgingReportPage: React.FC = () => {
   // Fetch and transform aging data from backend
   const loadAgingData = async () => {
     const requestedBusinessUnitId = selectedBusinessUnitId
+    const requestId = ++agingRequestId.current
     try {
       setLoadedAgingBusinessUnitId('')
       setLoading(true)
@@ -193,6 +195,7 @@ const ARAgingReportPage: React.FC = () => {
       const query = new URLSearchParams({ businessUnitId: selectedBusinessUnitId })
       if (branchId) query.set('branchId', branchId)
       const result = await apiFetch(`/ar/aging-report?${query.toString()}`)
+      if (requestId !== agingRequestId.current) return
       console.log('[ARAgingReportPage] Data received:', result)
       
       if (result.success && result.data) {
@@ -236,21 +239,44 @@ const ARAgingReportPage: React.FC = () => {
         }
         
         const agingRows = Object.values(customerMap)
+        const agingSummary = agingRows.reduce((totals, row) => ({
+          total_outstanding: totals.total_outstanding + row.total_amount,
+          total_overdue: totals.total_overdue +
+            row.one_to_thirty +
+            row.thirty_one_to_sixty +
+            row.sixty_one_to_ninety +
+            row.ninety_plus,
+          critical_90_plus: totals.critical_90_plus + row.ninety_plus,
+        }), { total_outstanding: 0, total_overdue: 0, critical_90_plus: 0 })
         setAgingData(agingRows)
         setCurrentPage(1)
-        setSummary(result.data.summary || { total_overdue: 0, critical_90_plus: 0, total_outstanding: 0 })
+        setSummary(agingSummary)
       } else {
         throw new Error(result.message || 'Invalid response format')
       }
     } catch (err: any) {
+      if (requestId !== agingRequestId.current) return
       console.error('[ARAgingReportPage] Error loading aging data:', err)
       setError(err?.message || getResource('notifications.loadDataFailed', 'Failed to load aging data'))
       setAgingData([])
+      setSummary({ total_overdue: 0, critical_90_plus: 0, total_outstanding: 0 })
     } finally {
-      setLoading(false)
-      setLoadedAgingBusinessUnitId(requestedBusinessUnitId)
+      if (requestId === agingRequestId.current) {
+        setLoading(false)
+        setLoadedAgingBusinessUnitId(requestedBusinessUnitId)
+      }
     }
   }
+
+  useEffect(() => {
+    const refreshWhenFocused = () => {
+      if (document.visibilityState === 'visible' && selectedBusinessUnitId) {
+        void loadAgingData()
+      }
+    }
+    window.addEventListener('focus', refreshWhenFocused)
+    return () => window.removeEventListener('focus', refreshWhenFocused)
+  }, [selectedBusinessUnitId])
 
   // Pagination computed values
   useEffect(() => {

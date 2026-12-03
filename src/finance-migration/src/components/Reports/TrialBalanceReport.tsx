@@ -53,6 +53,24 @@ import {
 import { REPORT_FIELD_CLASS } from './ReportPageHeader'
 
 const TRIAL_BALANCE_PAGE_SIZE = 50
+const TRIAL_BALANCE_ACCOUNT_TYPE_ORDER = [
+  'Assets',
+  'Liabilities',
+  'Equity',
+  'Income',
+  'Expenses',
+  'Other Accounts',
+]
+
+function orderTrialBalanceRows(rows: TrialBalanceEntry[]): TrialBalanceEntry[] {
+  const knownTypes = new Set(TRIAL_BALANCE_ACCOUNT_TYPE_ORDER)
+  return [
+    ...TRIAL_BALANCE_ACCOUNT_TYPE_ORDER.flatMap((accountType) =>
+      rows.filter((row) => row.account_type === accountType),
+    ),
+    ...rows.filter((row) => !knownTypes.has(row.account_type)),
+  ]
+}
 
 const getNetActivity = (row: TrialBalanceEntry) => {
   const netActivity = row.debit - row.credit
@@ -352,11 +370,12 @@ export default function TrialBalanceReport() {
         const data = await getTrialBalance(orgId, filters)
         
         if (data.success) {
-          setTrialBalanceData(data.data)
+          const orderedData = orderTrialBalanceRows(data.data)
+          setTrialBalanceData(orderedData)
           
           // Calculate totals from actual row data to ensure accuracy
           // Period totals (from date_from to date_to)
-          const accountRows = data.data.filter((row) => row.sub_type === 'Account')
+          const accountRows = orderedData.filter((row) => row.sub_type === 'Account')
           const calculatedTotalDebit = accountRows.reduce((sum, row) => sum + getNetActivity(row).debit, 0)
           const calculatedTotalCredit = accountRows.reduce((sum, row) => sum + getNetActivity(row).credit, 0)
           
@@ -373,8 +392,8 @@ export default function TrialBalanceReport() {
           // Detailed logging for debugging different level filters
           console.group(`[TrialBalanceReport] TB Data Analysis - ${selectedLevel.toUpperCase()} Level`)
           console.log('Filters:', filters)
-          console.log('Number of entries returned:', data.data.length)
-          console.log('Row data sample (first 3 rows):', data.data.slice(0, 3))
+          console.log('Number of entries returned:', orderedData.length)
+          console.log('Row data sample (first 3 rows):', orderedData.slice(0, 3))
           console.log('Calculated net trial-balance totals:', {
             totalDebit: calculatedTotalDebit,
             totalCredit: calculatedTotalCredit,

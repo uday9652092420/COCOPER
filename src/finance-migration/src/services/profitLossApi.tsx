@@ -53,6 +53,7 @@ export async function getProfitLoss(
     branchId?: string
     dateFrom?: string
     dateTo?: string
+    includeGroupPostings?: boolean
   },
 ): Promise<ProfitLossResponse> {
   if (!organizationId) throw new Error('An authenticated COCOPER organization is required.')
@@ -74,12 +75,13 @@ export async function getProfitLoss(
 
   const incomeRows = response.data.filter((row) => row.accountType === 'Income')
   const expenseRows = response.data.filter((row) => row.accountType === 'Expenses')
-  const isPostingAccount = (row: FinanceReportRow) => !row.subType || row.subType === 'Account'
+  const isIncludedAccount = (row: FinanceReportRow) =>
+    filters?.includeGroupPostings || !row.subType || row.subType === 'Account'
   const revenueTotal = incomeRows
-    .filter(isPostingAccount)
+    .filter(isIncludedAccount)
     .reduce((total, row) => total + Number(row.currentPeriod), 0)
   const expenseTotal = expenseRows
-    .filter(isPostingAccount)
+    .filter(isIncludedAccount)
     .reduce((total, row) => total + Number(row.currentPeriod), 0)
   const income = incomeRows.map((row): ProfitLossLineItem => ({
     account_id: row.accountId,
@@ -88,7 +90,7 @@ export async function getProfitLoss(
     account_type: row.accountType,
     sub_type: row.subType ?? 'Account',
     parent_id: row.parentId ?? null,
-    amount: isPostingAccount(row) ? -Number(row.currentPeriod) : 0,
+    amount: isIncludedAccount(row) ? -Number(row.currentPeriod) : 0,
   }))
   const expenses = expenseRows.map((row): ProfitLossLineItem => ({
     account_id: row.accountId,
@@ -97,7 +99,7 @@ export async function getProfitLoss(
     account_type: row.accountType,
     sub_type: row.subType ?? 'Account',
     parent_id: row.parentId ?? null,
-    amount: isPostingAccount(row) ? Number(row.currentPeriod) : 0,
+    amount: isIncludedAccount(row) ? Number(row.currentPeriod) : 0,
   }))
   const netProfit = revenueTotal - expenseTotal
 

@@ -16,6 +16,7 @@ import { useLocalizationStore } from '../../stores/localizationStore'
 import type { BusinessUnitData } from '../../services/businessUnitsApi'
 import { loadBusinessUnitsForUser } from '../../services/userScopedUnitsLoader'
 import { getProfitLoss, type ProfitLossResponse, type ProfitLossLineItem } from '../../services/profitLossApi'
+import { onFinanceTransactionsChanged, onScopeChange } from '@/utils/scopeEvents'
 import { AqPagination } from '../ui/AqPagination'
 import { createCrmPortal } from '../CRM/createCrmPortal'
 import { getOrgSettings, getResourcesAsArray } from '../../services/orgSettingsApi'
@@ -107,7 +108,7 @@ function getHierarchicalProfitLossRows(
     kind,
     key: `${section}-${account.account_id}`,
     section,
-    item: { ...account, amount: value },
+    item: { ...account, amount: kind === 'account' ? value : account.amount },
     depth,
   }))
 }
@@ -188,6 +189,7 @@ export default function ProfitLossReport() {
   })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [refreshKey, setRefreshKey] = useState(0)
   const [showPrintPreview, setShowPrintPreview] = useState(false)
   const [baseCurrency, setBaseCurrency] = useState<string>('INR')
   const [currentPage, setCurrentPage] = useState(1)
@@ -311,6 +313,17 @@ export default function ProfitLossReport() {
    * Load P&L data when filters change
    */
   useEffect(() => {
+    const refresh = () => setRefreshKey((current) => current + 1)
+    const unsubscribeScope = onScopeChange(refresh)
+    const unsubscribeTransactions = onFinanceTransactionsChanged(refresh)
+    return () => {
+      unsubscribeScope()
+      unsubscribeTransactions()
+    }
+  }, [])
+
+  useEffect(() => {
+    let isCurrentRequest = true
     const fetchPLData = async () => {
       try {
         if (!orgId || !selectedBusinessUnitId || !dateFrom || !dateTo) {
@@ -333,25 +346,31 @@ export default function ProfitLossReport() {
           branchId: scopedBranchId,
           dateFrom,
           dateTo,
+          includeGroupPostings: true,
         })
 
-        if (response.success) {
+        if (isCurrentRequest && response.success) {
           setPlData(response.data)
           console.log('[ProfitLossReport] ✅ P&L data loaded:', response.data)
-        } else {
+        } else if (isCurrentRequest) {
           setError(getResource('messageError', 'Failed to load P&L data'))
           console.error('[ProfitLossReport] Failed to fetch P&L data')
         }
       } catch (err) {
-        console.error('[ProfitLossReport] Error fetching P&L data:', err)
-        setError(getResource('messageError', 'Error loading P&L data'))
+        if (isCurrentRequest) {
+          console.error('[ProfitLossReport] Error fetching P&L data:', err)
+          setError(getResource('messageError', 'Error loading P&L data'))
+        }
       } finally {
-        setLoading(false)
+        if (isCurrentRequest) setLoading(false)
       }
     }
 
     fetchPLData()
-  }, [orgId, selectedBusinessUnitId, scopedBranchId, dateFrom, dateTo])
+    return () => {
+      isCurrentRequest = false
+    }
+  }, [orgId, selectedBusinessUnitId, scopedBranchId, dateFrom, dateTo, refreshKey])
 
   const totalRevenue = plData.revenue.subtotal
   const totalExpense = plData.expenses.subtotal
@@ -495,10 +514,10 @@ export default function ProfitLossReport() {
                         {row.item.account_name}
                       </td>
                       <td className="px-4 py-2 text-right font-mono tabular-nums">
-                        {row.kind === 'account' && row.item.amount > 0 ? `${baseCurrency} ${formatAmount(row.item.amount)}` : ''}
+                        {row.item.amount > 0 ? `${baseCurrency} ${formatAmount(row.item.amount)}` : ''}
                       </td>
                       <td className="px-4 py-2 text-right font-mono tabular-nums">
-                        {row.kind === 'account' && row.item.amount < 0 ? `${baseCurrency} ${formatAmount(Math.abs(row.item.amount))}` : ''}
+                        {row.item.amount < 0 ? `${baseCurrency} ${formatAmount(Math.abs(row.item.amount))}` : ''}
                       </td>
                     </tr>
                   )
@@ -645,10 +664,10 @@ export default function ProfitLossReport() {
                         {row.item.account_name}
                       </td>
                       <td className="border border-slate-300 px-4 py-2 text-right font-mono text-blue-600">
-                        {row.kind === 'account' && row.item.amount > 0 ? `${baseCurrency} ${formatAmount(row.item.amount)}` : ''}
+                        {row.item.amount > 0 ? `${baseCurrency} ${formatAmount(row.item.amount)}` : ''}
                       </td>
                       <td className="border border-slate-300 px-4 py-2 text-right font-mono text-indigo-600">
-                        {row.kind === 'account' && row.item.amount < 0 ? `${baseCurrency} ${formatAmount(Math.abs(row.item.amount))}` : ''}
+                        {row.item.amount < 0 ? `${baseCurrency} ${formatAmount(Math.abs(row.item.amount))}` : ''}
                       </td>
                     </tr>
                   ))}
@@ -671,10 +690,10 @@ export default function ProfitLossReport() {
                         {row.item.account_name}
                       </td>
                       <td className="border border-slate-300 px-4 py-2 text-right font-mono text-blue-600">
-                        {row.kind === 'account' && row.item.amount > 0 ? `${baseCurrency} ${formatAmount(row.item.amount)}` : ''}
+                        {row.item.amount > 0 ? `${baseCurrency} ${formatAmount(row.item.amount)}` : ''}
                       </td>
                       <td className="border border-slate-300 px-4 py-2 text-right font-mono text-indigo-600">
-                        {row.kind === 'account' && row.item.amount < 0 ? `${baseCurrency} ${formatAmount(Math.abs(row.item.amount))}` : ''}
+                        {row.item.amount < 0 ? `${baseCurrency} ${formatAmount(Math.abs(row.item.amount))}` : ''}
                       </td>
                     </tr>
                   ))}

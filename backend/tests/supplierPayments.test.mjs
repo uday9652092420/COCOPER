@@ -1185,7 +1185,7 @@ test('migration preflights scoped duplicates and runner records migrations in fi
   assert.match(runner, /"\$MIGRATE_DIR"\/\*\.sql/);
   assert.match(runner, /psql_exec -1 -f "\$file"/);
   assert.match(runner, /INSERT INTO schema_migrations \(version\) VALUES \('\$filename'\)/);
-  assert.match(workflow, /cp db\/migrate\/\*\s+"\$\{ROOT\}\/db\/migrate\/"/);
+  assert.match(workflow, /cp -R db\/migrate\/\*\s+"\$\{ROOT\}\/db\/migrate\/"/);
   assert.match(freshSchema, /CREATE UNIQUE INDEX IF NOT EXISTS idx_supplier_payments_org_number/);
   assert.match(startupSchema, /CREATE UNIQUE INDEX IF NOT EXISTS idx_supplier_payments_org_number/);
   assert.doesNotMatch(freshSchema, /payment_number\s+TEXT\s+NOT NULL\s+UNIQUE/i);

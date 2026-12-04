@@ -837,7 +837,7 @@ test('migration runner stages and applies idempotent schema without rewriting hi
   const deployWorkflow = await readFile(new URL('../../.github/workflows/deploy.yml', import.meta.url), 'utf8');
 
   assert.match(runnerMigration, /ADD COLUMN IF NOT EXISTS latitude/);
-  assert.match(deployWorkflow, /cp db\/migrate\/\*[\s\S]*cp db\/27_branch_attendance_geofence\.sql/);
+  assert.match(deployWorkflow, /cp -R db\/migrate\/\*[\s\S]*cp db\/27_branch_attendance_geofence\.sql/);
   assert.match(migration, /ADD COLUMN IF NOT EXISTS latitude/);
   assert.match(migration, /ADD COLUMN IF NOT EXISTS labour_id TEXT/);
   assert.match(migration, /CREATE UNIQUE INDEX IF NOT EXISTS idx_mobile_attendance_labour_branch_date_unique/);

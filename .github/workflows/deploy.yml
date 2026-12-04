@@ -255,7 +255,7 @@ jobs:
           # never baked into an image.
           cp db/initial/backup.sql "${ROOT}/db/initial/"
           # Stage the whole migration tree; the runner applies only top-level *.sql files.
-          cp db/migrate/* "${ROOT}/db/migrate/"
+          cp -R db/migrate/* "${ROOT}/db/migrate/"
           cp db/27_branch_attendance_geofence.sql "${ROOT}/db/"
           cp db/28_labour_loading_amount_columns.sql "${ROOT}/db/"
           cp db/29_labour_attendance_schema.sql "${ROOT}/db/"

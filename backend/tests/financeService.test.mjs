@@ -205,6 +205,20 @@ test('journal listing can be restricted to a source type', async () => {
   assert.deepEqual(listQuery.values, ['org-a', null, 'petty-cash']);
 });
 
+test('petty cash listing includes legacy PC vouchers without a petty-cash source type', async () => {
+  let listQuery;
+  pool.query = async (sql, values = []) => {
+    const text = typeof sql === 'string' ? sql : sql.text;
+    if (text.includes('FROM auth_sessions')) return { rows: [{}], rowCount: 1 };
+    listQuery = { text, values };
+    return { rows: [], rowCount: 0 };
+  };
+
+  await finance.listJournals(request({}, { sourceType: 'petty-cash' }));
+  assert.match(listQuery.text, /j\.voucher_number ILIKE 'PC-%'/);
+  assert.deepEqual(listQuery.values, ['org-a', null, 'petty-cash']);
+});
+
 test('opening balance listing includes legacy OB vouchers without a source type', async () => {
   let listQuery;
   pool.query = async (sql, values = []) => {

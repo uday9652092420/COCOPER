@@ -1672,6 +1672,7 @@ export async function listJournals(req: Request) {
          $3::text IS NULL
          OR j.source_type = $3
          OR ($3 = 'opening-balance' AND j.voucher_number LIKE 'OB-%')
+         OR ($3 = 'petty-cash' AND j.voucher_number ILIKE 'PC-%')
        )
      GROUP BY j.id ORDER BY j.entry_date DESC, j.created_at DESC LIMIT 500`,
     [organizationId, branchIds, sourceType],

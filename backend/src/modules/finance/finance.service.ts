@@ -2250,7 +2250,9 @@ export async function getFinanceReport(req: Request) {
                 AND bounds.end_date - INTERVAL '1 year'
                 THEN CASE WHEN a.account_type = 'Income' THEN l.credit - l.debit ELSE l.debit - l.credit END ELSE 0 END), 0))::text AS variance
        FROM finance_accounts a CROSS JOIN bounds
-       LEFT JOIN finance_journal_lines l ON l.account_id = a.id AND l.organization_id = a.organization_id
+       LEFT JOIN finance_journal_lines l
+         ON l.account_id = a.id AND l.organization_id = a.organization_id
+        AND a.sub_type = 'Account'
        LEFT JOIN finance_journals j ON j.id = l.journal_id AND j.organization_id = l.organization_id
          AND j.status = 'Posted' AND ($4::uuid[] IS NULL OR l.branch_id = ANY($4))
          AND ($5::text IS NULL OR l.cost_center = $5)
@@ -2259,7 +2261,50 @@ export async function getFinanceReport(req: Request) {
        GROUP BY a.id ORDER BY a.code`,
       [organizationId, from, to, branchIds, costCenter, accountId],
     );
-    return rows;
+    const { rows: unpostedRows } = await pool.query(
+      `WITH bounds AS (
+         SELECT COALESCE($2::date, date_trunc('year', CURRENT_DATE)::date) AS start_date,
+                COALESCE($3::date, CURRENT_DATE) AS end_date
+       )
+       SELECT
+         (SELECT COUNT(*)::int
+          FROM direct_sales sale CROSS JOIN bounds
+          WHERE sale.organization_id = $1 AND sale.approved = TRUE
+            AND sale.sale_date BETWEEN bounds.start_date AND bounds.end_date
+            AND ($4::uuid[] IS NULL OR sale.branch_id = ANY($4))
+            AND NOT EXISTS (
+              SELECT 1 FROM finance_journals journal
+              WHERE journal.organization_id = sale.organization_id
+                AND journal.source_type = 'direct-sale'
+                AND journal.source_id = sale.id::text
+                AND journal.status IN ('Posted', 'Reversed')
+            )) AS sales,
+         (SELECT COUNT(*)::int
+          FROM purchase_invoices invoice CROSS JOIN bounds
+          WHERE invoice.organization_id = $1 AND invoice.status = 'Approved'
+            AND CASE
+              WHEN invoice.invoice_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN invoice.invoice_date::date
+              WHEN invoice.invoice_date ~ '^[0-9]{2}/[0-9]{2}/[0-9]{4}$'
+                THEN to_date(invoice.invoice_date, 'DD/MM/YYYY')
+              ELSE NULL
+            END BETWEEN bounds.start_date AND bounds.end_date
+            AND ($4::text[] IS NULL OR invoice.branch_id = ANY($4::text[]))
+            AND NOT EXISTS (
+              SELECT 1 FROM finance_journals journal
+              WHERE journal.organization_id = invoice.organization_id
+                AND journal.source_type = 'purchase-invoice'
+                AND journal.source_id = invoice.id::text
+                AND journal.status IN ('Posted', 'Reversed')
+            )) AS purchases`,
+      [organizationId, from, to, branchIds],
+    );
+    return {
+      rows,
+      unpostedTransactions: {
+        sales: unpostedRows[0].sales,
+        purchases: unpostedRows[0].purchases,
+      },
+    };
   }
   if (report === 'balance-sheet') {
     const { rows } = await pool.query(

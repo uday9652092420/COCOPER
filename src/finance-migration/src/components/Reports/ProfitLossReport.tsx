@@ -108,7 +108,7 @@ function getHierarchicalProfitLossRows(
     kind,
     key: `${section}-${account.account_id}`,
     section,
-    item: { ...account, amount: kind === 'account' ? value : account.amount },
+    item: { ...account, amount: value },
     depth,
   }))
 }
@@ -186,6 +186,10 @@ export default function ProfitLossReport() {
     revenue: { title: 'Revenue', items: [], subtotal: 0 },
     expenses: { title: 'Expenses', items: [], subtotal: 0 },
     netProfit: 0
+  })
+  const [unpostedTransactions, setUnpostedTransactions] = useState<ProfitLossResponse['unpostedTransactions']>({
+    sales: 0,
+    purchases: 0,
   })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -333,6 +337,7 @@ export default function ProfitLossReport() {
 
         setLoading(true)
         setError(null)
+        setUnpostedTransactions({ sales: 0, purchases: 0 })
 
         console.log('[ProfitLossReport] Fetching P&L data:', {
           orgId,
@@ -346,11 +351,11 @@ export default function ProfitLossReport() {
           branchId: scopedBranchId,
           dateFrom,
           dateTo,
-          includeGroupPostings: true,
         })
 
         if (isCurrentRequest && response.success) {
           setPlData(response.data)
+          setUnpostedTransactions(response.unpostedTransactions)
           console.log('[ProfitLossReport] ✅ P&L data loaded:', response.data)
         } else if (isCurrentRequest) {
           setError(getResource('messageError', 'Failed to load P&L data'))
@@ -467,6 +472,29 @@ export default function ProfitLossReport() {
         </div>
 
       {error && <div className="rounded-[var(--aq-radius-control)] border border-[var(--aq-color-danger-soft)] bg-[var(--aq-color-danger-soft)] p-3 text-sm text-[var(--aq-color-danger)]">{error}</div>}
+
+      {!loading && (unpostedTransactions.sales > 0 || unpostedTransactions.purchases > 0) && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-[var(--aq-radius-control)] border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+        >
+          <p className="font-semibold">
+            {getResource('unpostedTransactionsTitle', 'Approved transactions are excluded from this report until their finance vouchers are posted.')}
+          </p>
+          <p className="mt-1">
+            {[
+              unpostedTransactions.sales > 0
+                ? `${unpostedTransactions.sales} ${getResource('unpostedSalesLabel', 'approved sales')}`
+                : '',
+              unpostedTransactions.purchases > 0
+                ? `${unpostedTransactions.purchases} ${getResource('unpostedPurchaseInvoicesLabel', 'approved purchase invoices')}`
+                : '',
+            ].filter(Boolean).join(` ${getResource('andLabel', 'and')} `)}{' '}
+            {getResource('unpostedTransactionsInstruction', 'are not included in the totals. Use Post on each record in the Sales and Purchase Invoice screens to include them.')}
+          </p>
+        </div>
+      )}
 
       {loading && (
         <div className="flex items-center justify-center gap-3 py-12 text-[13px] aq-muted">

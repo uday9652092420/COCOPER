@@ -26,6 +26,10 @@ export interface ProfitLossResponse {
     netProfit: number
     profitMargin?: number
   }
+  unpostedTransactions: {
+    sales: number
+    purchases: number
+  }
   period: {
     dateFrom: string
     dateTo: string
@@ -53,7 +57,6 @@ export async function getProfitLoss(
     branchId?: string
     dateFrom?: string
     dateTo?: string
-    includeGroupPostings?: boolean
   },
 ): Promise<ProfitLossResponse> {
   if (!organizationId) throw new Error('An authenticated COCOPER organization is required.')
@@ -66,22 +69,35 @@ export async function getProfitLoss(
   if (filters?.dateTo) params.set('to', filters.dateTo)
   if (branchId) params.set('branchId', branchId)
   const query = params.toString()
-  const response = await apiFetch<{ success: boolean; data: FinanceReportRow[] }>(
+  const response = await apiFetch<{
+    success: boolean
+    data: {
+      rows: FinanceReportRow[]
+      unpostedTransactions: { sales: number; purchases: number }
+    }
+  }>(
     `/finance/reports/profit-loss${query ? `?${query}` : ''}`,
   )
-  if (!response?.success || !Array.isArray(response.data)) {
+  const report = response?.data
+  if (
+    !response?.success
+    || !Array.isArray(report?.rows)
+    || !report.unpostedTransactions
+    || !Number.isInteger(report.unpostedTransactions.sales)
+    || !Number.isInteger(report.unpostedTransactions.purchases)
+  ) {
     throw new Error('COCOPER returned an invalid Profit & Loss report response.')
   }
 
-  const incomeRows = response.data.filter((row) => row.accountType === 'Income')
-  const expenseRows = response.data.filter((row) => row.accountType === 'Expenses')
-  const isIncludedAccount = (row: FinanceReportRow) =>
-    filters?.includeGroupPostings || !row.subType || row.subType === 'Account'
+  const incomeRows = report.rows.filter((row) => row.accountType === 'Income')
+  const expenseRows = report.rows.filter((row) => row.accountType === 'Expenses')
+  const isLeafAccount = (row: FinanceReportRow) =>
+    !row.subType || row.subType === 'Account'
   const revenueTotal = incomeRows
-    .filter(isIncludedAccount)
+    .filter(isLeafAccount)
     .reduce((total, row) => total + Number(row.currentPeriod), 0)
   const expenseTotal = expenseRows
-    .filter(isIncludedAccount)
+    .filter(isLeafAccount)
     .reduce((total, row) => total + Number(row.currentPeriod), 0)
   const income = incomeRows.map((row): ProfitLossLineItem => ({
     account_id: row.accountId,
@@ -90,7 +106,7 @@ export async function getProfitLoss(
     account_type: row.accountType,
     sub_type: row.subType ?? 'Account',
     parent_id: row.parentId ?? null,
-    amount: isIncludedAccount(row) ? -Number(row.currentPeriod) : 0,
+    amount: isLeafAccount(row) ? -Number(row.currentPeriod) : 0,
   }))
   const expenses = expenseRows.map((row): ProfitLossLineItem => ({
     account_id: row.accountId,
@@ -99,7 +115,7 @@ export async function getProfitLoss(
     account_type: row.accountType,
     sub_type: row.subType ?? 'Account',
     parent_id: row.parentId ?? null,
-    amount: isIncludedAccount(row) ? Number(row.currentPeriod) : 0,
+    amount: isLeafAccount(row) ? Number(row.currentPeriod) : 0,
   }))
   const netProfit = revenueTotal - expenseTotal
 
@@ -111,6 +127,7 @@ export async function getProfitLoss(
       netProfit,
       profitMargin: revenueTotal === 0 ? 0 : (netProfit / revenueTotal) * 100,
     },
+    unpostedTransactions: report.unpostedTransactions,
     period: { dateFrom: filters?.dateFrom ?? '', dateTo: filters?.dateTo ?? '' },
     businessUnit: { id: organizationId, name: organizationId },
   }

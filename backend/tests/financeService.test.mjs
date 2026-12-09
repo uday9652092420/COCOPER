@@ -449,18 +449,30 @@ test('aging and financial report queries are tenant-scoped and return database t
     if (text.includes('FROM finance_accounts a CROSS JOIN bounds')) {
       return { rows: [{ accountCode: '4000', currentPeriod: '100.0000', previousPeriod: '80.0000', variance: '20.0000' }], rowCount: 1 };
     }
+    if (text.includes('FROM direct_sales sale CROSS JOIN bounds')) {
+      return { rows: [{ sales: 2, purchases: 3 }], rowCount: 1 };
+    }
     throw new Error(`Unexpected report query: ${text}`);
   };
   const aging = await finance.getAgingReport(request({ type: 'ap' }, { asOf: '2026-03-31' }));
   const report = await finance.getFinanceReport(request({ report: 'profit-loss' }, { from: '2026-03-01', to: '2026-03-31' }));
   assert.equal(aging[0].total, '15.0000');
-  assert.equal(report[0].variance, '20.0000');
+  assert.equal(report.rows[0].variance, '20.0000');
+  assert.deepEqual(report.unpostedTransactions, { sales: 2, purchases: 3 });
+  const profitLossQuery = calls.find((call) => call.text.includes('FROM finance_accounts a CROSS JOIN bounds'));
+  assert.match(profitLossQuery.text, /AND a\.sub_type = 'Account'/);
   const agingQuery = calls.find((call) => call.text.includes('FROM invoices WHERE balance > 0'));
   assert.match(agingQuery.text, /'APPROVED', 'POSTED'/);
   assert.match(agingQuery.text, /'dueDate'/);
   assert.match(agingQuery.text, /'balance'/);
   assert.ok(calls.filter((call) => call.values?.[0] === 'org-a').length >= 2);
   assert.ok(calls.filter((call) => !call.text.includes('FROM auth_sessions')).every((call) => call.text.includes('organization_id')));
+  const unpostedQuery = calls.find((call) => call.text.includes('FROM direct_sales sale CROSS JOIN bounds'));
+  assert.match(unpostedQuery.text, /sale\.approved = TRUE/);
+  assert.match(unpostedQuery.text, /invoice\.status = 'Approved'/);
+  assert.match(unpostedQuery.text, /journal\.status IN \('Posted', 'Reversed'\)/);
+  assert.match(unpostedQuery.text, /sale\.branch_id = ANY\(\$4\)/);
+  assert.match(unpostedQuery.text, /invoice\.branch_id = ANY\(\$4::text\[\]\)/);
 });
 
 test('AR aging uses posted sales and receipts with invoice allocations as of the report date', async () => {

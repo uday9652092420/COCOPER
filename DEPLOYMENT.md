@@ -114,9 +114,9 @@ repository, open each package's **Package settings → Manage Actions access** a
 grant `maiprosoft/cocoper` access. The workflow scopes `packages: write` to the
 build job and `packages: read` to the deploy job only.
 
-> The old `github-actions-variables` file in the repository root listed a
-> different, partly obsolete set of names (`DB_CONTAINER_NAME`,
-> `VITE_BASE_API_URL`, …). It is superseded by this section and can be deleted.
+The obsolete `github-actions-variables` file has been removed. The workflow
+uses the automatically provided `GITHUB_TOKEN` for GHCR and the `SERVER_SSH_KEY`
+repository secret for SSH; do not add a personal access token to the repository.
 
 ### 2.3 Environment `production`
 
